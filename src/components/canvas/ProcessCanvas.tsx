@@ -19,16 +19,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { PRESET_THEMES, hexToRgba } from '../../types/theme';
 
-import { StartEventNode } from './custom-nodes/StartEventNode';
-import { EndEventNode } from './custom-nodes/EndEventNode';
-import { TaskNode } from './custom-nodes/TaskNode';
-import { GatewayNode } from './custom-nodes/GatewayNode';
-import { QualityCheckpointNode } from './custom-nodes/QualityCheckpointNode';
-import { TimerBoundaryNode } from './custom-nodes/TimerBoundaryNode';
-import { SubProcessNode } from './custom-nodes/SubProcessNode';
-import { SwimlaneNode } from './custom-nodes/SwimlaneNode';
-import { StickyNoteNode } from './custom-nodes/StickyNoteNode';
-import { SequenceFlowEdge } from './custom-edges/SequenceFlowEdge';
+import { NODE_TYPES, EDGE_TYPES, sortNodesByHierarchy } from './flowTypes';
 import { AlignmentGuidesOverlay, AlignmentGuide } from './AlignmentGuidesOverlay';
 import { PrintFrameOverlay } from './PrintFrameOverlay';
 import { NewerVersionBanner } from './NewerVersionBanner';
@@ -37,27 +28,6 @@ import { CustomMiniMapNode } from './CustomMiniMapNode';
 import { QuickAddNodeToolbar } from './QuickAddNodeToolbar';
 import { getGraphForPath } from '../../store/useCanvasStore';
 import { BpmnNodeType, BpmnNodeData } from '../../types/process';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const NODE_TYPES: any = {
-  StartEvent: StartEventNode,
-  EndEvent: EndEventNode,
-  UserTask: TaskNode,
-  ServiceTask: TaskNode,
-  ManualTask: TaskNode,
-  ExclusiveGateway: GatewayNode,
-  ParallelGateway: GatewayNode,
-  QualityCheckpointEvent: QualityCheckpointNode,
-  TimerBoundaryEvent: TimerBoundaryNode,
-  SubProcess: SubProcessNode,
-  PoolLane: SwimlaneNode,
-  StickyNote: StickyNoteNode,
-};
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const EDGE_TYPES: any = {
-  sequenceFlow: SequenceFlowEdge,
-};
 
 const ProcessCanvasInternal: React.FC = () => {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
@@ -515,20 +485,11 @@ const ProcessCanvasInternal: React.FC = () => {
   // Dynamically set draggable to false if the canvas is locked, in read-only mode, or restricted to comments.
   const hierarchicalNodes = React.useMemo(() => {
     if (!activeGraph?.nodes) return [];
-    const getHierarchyLevel = (type?: string) => {
-      if (type === 'PoolLane') return 0; // Jerarquía más básica (fondo)
-      if (type === 'SubProcess') return 1; // Subprocesos contenedores
-      if (type?.includes('Task')) return 2; // Tareas de usuario / servicio / manual
-      if (type?.includes('Gateway')) return 3; // Compuertas
-      if (type?.includes('Event')) return 4; // Eventos inicio, fin, calidad, timer
-      return 2;
-    };
-
     const isReadOnly = currentCanvasPermission === 'READ_ONLY';
     const isComments = currentCanvasPermission === 'COMMENTS';
 
-    return [...activeGraph.nodes]
-      .map((node) => {
+    return sortNodesByHierarchy(
+      activeGraph.nodes.map((node) => {
         let canDrag = !isCanvasLocked && !node.data?.isLocked;
         if (isReadOnly) {
           canDrag = false;
@@ -540,7 +501,7 @@ const ProcessCanvasInternal: React.FC = () => {
           draggable: canDrag
         };
       })
-      .sort((a, b) => getHierarchyLevel(a.type) - getHierarchyLevel(b.type));
+    );
   }, [activeGraph?.nodes, isCanvasLocked, currentCanvasPermission]);
 
   if (!currentProject) {

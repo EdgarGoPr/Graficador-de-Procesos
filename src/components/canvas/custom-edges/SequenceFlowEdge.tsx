@@ -1,26 +1,54 @@
 import React, { memo, useState, useRef, useCallback } from 'react';
-import { BaseEdge, EdgeLabelRenderer, EdgeProps, useNodes, useReactFlow } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, EdgeProps, useInternalNode, useNodes, useReactFlow, type InternalNode } from '@xyflow/react';
+import { snapToNodeBorder, type NodeBox } from '../../../utils/edgeAnchors';
 import { getSmartEdgePath, getPointOnSvgPath, getClosestRatioOnSvgPath } from '../../../utils/smartRouting';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useProjectStore } from '../../../store/useProjectStore';
 import { GripVertical } from 'lucide-react';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const SequenceFlowEdge = memo(({
   id,
   source,
   target,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
+  sourceX: rawSourceX,
+  sourceY: rawSourceY,
+  targetX: rawTargetX,
+  targetY: rawTargetY,
   sourcePosition,
   targetPosition,
   style = {},
   markerEnd,
   data,
-  selected
+  selected: selectedProp
 }: EdgeProps<any>) => {
+  // En la exportación (PST-117) el conector se dibuja siempre como no seleccionado
+  // y sus extremos se apoyan en el borde del nodo (los handles no se dibujan).
+  const isExportRender = useIsExportRender();
+  const selected = isExportRender ? false : selectedProp;
+  const sourceInternal = useInternalNode(source);
+  const targetInternal = useInternalNode(target);
+  const toBox = (n: InternalNode | undefined): NodeBox | null =>
+    n
+      ? {
+          x: n.internals.positionAbsolute.x,
+          y: n.internals.positionAbsolute.y,
+          width: n.measured?.width ?? 0,
+          height: n.measured?.height ?? 0,
+          type: n.type
+        }
+      : null;
+  const sourcePoint = isExportRender
+    ? snapToNodeBorder({ x: rawSourceX, y: rawSourceY }, sourcePosition, toBox(sourceInternal))
+    : { x: rawSourceX, y: rawSourceY };
+  const targetPoint = isExportRender
+    ? snapToNodeBorder({ x: rawTargetX, y: rawTargetY }, targetPosition, toBox(targetInternal))
+    : { x: rawTargetX, y: rawTargetY };
+  const sourceX = sourcePoint.x;
+  const sourceY = sourcePoint.y;
+  const targetX = targetPoint.x;
+  const targetY = targetPoint.y;
   const nodes = useNodes();
   const { screenToFlowPosition, getEdges } = useReactFlow();
   const updateEdgeData = useCanvasStore((state) => state.updateEdgeData);
@@ -225,8 +253,8 @@ export const SequenceFlowEdge = memo(({
   }, [id, updateEdgeData]);
 
   const selectedEdgeId = useCanvasStore((state) => state.selectedEdgeId);
-  const isEdgeSelected = Boolean(selected || selectedEdgeId === id);
-  const showHandles = isEdgeSelected || draggingIndex !== null;
+  const isEdgeSelected = !isExportRender && Boolean(selected || selectedEdgeId === id);
+  const showHandles = !isExportRender && (isEdgeSelected || draggingIndex !== null);
 
   return (
     <>
@@ -337,7 +365,7 @@ export const SequenceFlowEdge = memo(({
                 : 'bg-theme-surface/95 border-theme-border text-theme-accent hover:border-theme-accent/60'
             }`}
           >
-            <GripVertical className="w-2.5 h-2.5 opacity-40 shrink-0" />
+            {!isExportRender && <GripVertical className="w-2.5 h-2.5 opacity-40 shrink-0" />}
             <span className="truncate max-w-[140px]">{conditionText}</span>
           </div>
         </EdgeLabelRenderer>

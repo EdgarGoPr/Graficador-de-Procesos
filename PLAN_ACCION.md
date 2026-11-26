@@ -2359,3 +2359,122 @@ Reflejar los colores personalizados de fondo y de cada texto visible en los diag
 - `PST-114` – Layout sin superposiciones.
 - `PST-115` – RACI con un único "A", SIPOC sin carriles y regla de tareas sin título.
 - `PST-116` – Simulador determinista y comparador por versiones.
+
+---
+
+## 34. Hoja de Ruta Técnica: Exportación PNG de Alta Resolución fiel al lienzo (`PST-117`)
+
+> **Estado:** aprobado por el usuario el 2026-11-26, con una observación: **las notas adhesivas (`StickyNote`) NO se exportan**, porque son propias del proceso de desarrollo y no material de muestra (se mantiene el criterio de la sección de exportaciones anterior). También se aprobaron las fuentes locales y el fondo sin grilla por defecto.
+> **Alcance:** solo "Centro de Exportación → Imagen PNG de Alta Resolución". El PDF multi-hoja, el SVG y el Manual Oficial PDF quedan **fuera** de esta fase (ver 34.7).
+
+### 34.1. Diagnóstico (causa raíz)
+
+- `ExportCenterModal.tsx:66` llama a `downloadPngFile()` (`imageExportService.ts:345`), que **no captura el lienzo**: rasteriza el SVG de `generateProcessSvg()` (`imageExportService.ts:46-330`), un **renderizador paralelo** escrito a mano que dibuja los nodos de otra forma.
+- Cada defecto del reporte de prueba (PRC-002-2026, 38 nodos) viene de ese renderizador:
+
+| # | Defecto observado | Origen en `generateProcessSvg` |
+|---|---|---|
+| 1 | Títulos truncados | `wrapText(rawTitle, 26, 2)` corta por cantidad de caracteres, no por ancho real (L285) |
+| 2 | Descripciones cortadas en una columna angosta | `wrapText(description, 32, 2)` con 32 caracteres fijos (L286) |
+| 3 | Pie con sistema/responsable en vez de "☰ N etapas"; sin ícono de tipo | Pie fijo `⚙️ sistema / 👤 rol` (L313-314); no hay íconos por tipo |
+| 4 | Temporizadores como tarjeta azul con el ID superpuesto | `TimerBoundaryEvent` no tiene rama propia: cae en "tarjeta de tarea" (L245) |
+| 5 | Rombo transparente, etiqueta truncada, conectores desde la caja | Rombo fijo de 64 px y `wrapText(…, 18, 2)`. Los conectores salen siempre del borde derecho e izquierdo del rectángulo del nodo (L113-116), no de los handles |
+| 6 | Falta la nota adhesiva y su asociación | Filtro explícito `n.type !== 'StickyNote'` (L49). **Es intencional y se conserva** (decisión del usuario): la exportación excluye las notas y los conectores que llegan o salen de ellas |
+| 7 | Conectores azules y gruesos, etiqueta en negrita | Color fijo `#38BDF8` y `stroke-width 2.5` (L119, L140); etiqueta en negrita (L156) |
+| 8 | Selección y handles visibles (en el PDF/visor) | — (en el PNG actual no aplica: se resuelve con la nueva captura, ver 34.2) |
+| 15 | DPI no verificable | El PNG no declara densidad (sin chunk `pHYs`) y el escalado es fijo `×3` sin control de límites del canvas |
+
+- Conclusión: corregir el SVG paralelo es perseguir una copia que siempre diverge. La solución es **capturar los mismos componentes React del lienzo**.
+
+### 34.2. Solución propuesta: "escenario de exportación" con los componentes reales
+
+1. **Fuente única de tipos de nodo y conector.** Mover `NODE_TYPES` y `EDGE_TYPES`, que hoy están duplicados en `ProcessCanvas.tsx:42-60` y `ProcessDiagramPrintView.tsx:39-57`, a un módulo compartido `src/components/canvas/flowTypes.ts`. El lienzo, el visor de impresión y la exportación usan exactamente los mismos componentes.
+2. **Mismo grafo que el lienzo.** Extraer el ordenamiento jerárquico (`ProcessCanvas.tsx:516-544`) a una función pura compartida. Se exporta el **nivel activo** (`getActiveGraph()`), es decir, lo mismo que se ve en el lienzo (raíz o subproceso abierto).
+3. **Nuevo componente `ExportStage`** (`src/components/export/ExportStage.tsx`):
+   - monta un `ReactFlow` propio, en su propio `ReactFlowProvider`, **fuera de pantalla** (`position: fixed`, fuera del viewport visible);
+   - funciona aunque el lienzo no esté montado: el Centro de Exportación también se abre desde Dashboard, Reporte, etc.;
+   - nodos con `selected: false`, `selectable/draggable/connectable: false`;
+   - sin `MiniMap`, `Controls`, `QuickAddNodeToolbar`, `RadialNodeMenu`, guías de alineación, `PrintFrameOverlay`, banners ni migas de pan;
+   - viewport a zoom 1, con traslación al bounding box real;
+   - mismo `canvasBg` del tema activo.
+4. **Modo exportación para los conectores.** `SequenceFlowEdge.tsx:227-228` toma la selección del store (`selectedEdgeId`), así que un conector seleccionado en el lienzo saldría resaltado. Se agrega un contexto `ExportRenderContext` (`useIsExportRender()`): en modo exportación el conector se dibuja como **no seleccionado** y sin puntos de control ni burbujas de arrastre. Los handles de los nodos se ocultan con CSS bajo la clase `.ps-export-stage` y además con el `filter` de la captura.
+5. **Espera de renderizado completo** antes de capturar:
+   - `useNodesInitialized()` (todos los nodos medidos);
+   - `document.fonts.ready`;
+   - dos `requestAnimationFrame` para que se asienten etiquetas y rutas.
+6. **Bounding box real.** Unión de:
+   - `getNodesBounds()` de React Flow (nodos y carriles, sin notas);
+   - los rectángulos DOM de las etiquetas de conectores (`.react-flow__edgelabel-renderer > *`);
+   - el `getBBox()` de los trazados (`.react-flow__edge-path`), para rutas que salen del área de los nodos.
+
+   Con margen uniforme (40 px lógicos).
+7. **Captura** con `html-to-image` (`toCanvas` sobre `.react-flow__viewport`). Es el método que documenta React Flow para descargar imágenes. Versión **fijada `1.11.11`**, la que recomienda la documentación de React Flow porque versiones posteriores tuvieron regresiones.
+8. **Resolución real y verificable:**
+   - escala configurable `2× / 3× / 4×` (por defecto `3×`); dimensiones del PNG = tamaño lógico × escala, exactas;
+   - **límite de seguridad del canvas del navegador** (máx. 16 384 px por lado y ~120 MP de área): si la escala pedida no entra, se baja a la máxima posible y se avisa ("Se exportó a 2,4× por el tamaño del diagrama");
+   - se escribe el chunk **`pHYs` = 300 ppp** en el PNG, para que las aplicaciones de impresión lo interpreten a 300 DPI. Es una función pura con test.
+9. **Tipografías locales (requisito de fidelidad).** Hoy Inter, JetBrains Mono y Plus Jakarta Sans vienen de Google Fonts (`index.html:8-10`). La captura necesita incrustar las fuentes leyendo sus reglas CSS, y la CSP (`connect-src 'self'`) bloquea descargarlas de `fonts.googleapis.com`. Sin las fuentes, el PNG usa una fuente de sistema y **cambian los cortes de línea**, que es justo el defecto 1 y 2.
+   - Propuesta: servirlas desde el propio sitio con `@fontsource/inter`, `@fontsource/jetbrains-mono` y `@fontsource/plus-jakarta-sans` (versiones fijadas) e importarlas en `main.tsx`.
+   - Se quita el `<link>` a Google Fonts y se simplifica la CSP de `vercel.json` (se eliminan `fonts.googleapis.com` y `fonts.gstatic.com`).
+   - Efecto secundario positivo: la app deja de depender de un tercero para las fuentes.
+10. **Opciones en la tarjeta PNG del Centro de Exportación** (panel compacto antes de generar):
+    - Resolución: `2× / 3× (recomendada) / 4×`.
+    - Fondo: `Color del lienzo, sin grilla (recomendado)` / `Con grilla de puntos` / `Transparente`.
+    - Las notas adhesivas se excluyen siempre (sin opción): son material interno de desarrollo.
+    - Al terminar, notificación con las dimensiones reales: "PNG 9.840 × 4.212 px · 300 ppp · 3×".
+
+### 34.3. Archivos a tocar
+
+- **Nuevos:**
+  - `src/components/canvas/flowTypes.ts` (tipos compartidos);
+  - `src/components/export/ExportStage.tsx` (escenario fuera de pantalla);
+  - `src/components/export/ExportRenderContext.ts`;
+  - `src/services/pngExportService.ts` (orquestación: montar escenario → esperar → medir → capturar → `pHYs` → descargar);
+  - `src/utils/pngMetadata.ts` (escritura del chunk `pHYs` con CRC);
+  - `src/utils/exportBounds.ts` (unión de bounding boxes y cálculo de escala segura).
+- **Modificados:**
+  - `ProcessCanvas.tsx` y `ProcessDiagramPrintView.tsx` (importan `flowTypes.ts`; sin cambio visual);
+  - `SequenceFlowEdge.tsx` (respeta `useIsExportRender()`);
+  - `ExportCenterModal.tsx` (opciones y nuevo flujo PNG);
+  - `src/styles/index.css` (reglas `.ps-export-stage`);
+  - `main.tsx` e `index.html` (fuentes locales);
+  - `vercel.json` (CSP);
+  - `package.json` (`html-to-image@1.11.11` y `@fontsource/*` como dependencias de producción).
+- **Sin cambios en esta fase:** `generateProcessSvg`, `downloadSvgFile` y `renderProjectToPngDataUrl` siguen existiendo porque los usan el SVG y el Manual PDF (34.7). `downloadPngFile` deja de usarse y se elimina.
+- **Tests (`tests-client/`):**
+  - `pngMetadata.test.ts`: el chunk `pHYs` queda bien formado, con CRC válido y 11 811 px/m;
+  - `exportBounds.test.ts`: unión de rectángulos, margen y escala segura ante límites de canvas;
+  - `flowTypes.test.ts`: el lienzo y la exportación comparten los mismos componentes por tipo.
+
+### 34.4. Verificación
+
+1. `npm run test` y `npm run build:ci` en verde.
+2. Prueba manual con `npm run dev:local`, importando `src/data/defaultProjects/gestion-de-actas.json` (PRC-002-2026: 38 nodos, 5 subprocesos, 2 temporizadores, 1 nota):
+   - comparar el lienzo con "Ajustar vista" contra el PNG generado: cada nodo, etiqueta y conector debe coincidir en forma, texto, color y posición (la nota adhesiva y su asociación no deben aparecer);
+   - casos puntuales del reporte: título completo de "Proceso de Labrado del Acta Manual e Ingreso al Sistema"; descripciones a 2 líneas con "…"; pie "☰ N etapas" en subprocesos; TMR-01 y TMR-02 como círculo ámbar punteado con reloj y "21 días háb."; rombos de GTW-06, GTW-10 y GTW-11 con fondo y conectores desde los vértices; conectores grises finos con etiqueta mono; nada seleccionado ni handles visibles;
+   - dimensiones del PNG = tamaño lógico × escala, y metadato de 300 ppp verificado (propiedades del archivo).
+3. Repetir con tema claro y oscuro, y dentro de un subproceso abierto.
+
+### 34.5. Riesgos
+
+- **`html-to-image` serializa el DOM en un SVG `foreignObject`.** Los filtros CSS complejos (`backdrop-filter`) pueden no reproducirse exactamente; en los nodos se usan poco. Si alguno difiere, se ajusta su estilo con la clase `.ps-export-stage`.
+- **Diagramas muy grandes:** el límite de canvas del navegador obliga a bajar la escala (se avisa, nunca se recorta en silencio).
+- **Fuentes locales:** el bundle crece alrededor de 300-400 KB (woff2 de los pesos usados). Se importan solo los pesos que hoy pide `index.html`.
+- **Sin cambio de datos:** no hay migraciones ni cambios de API ni del formato del proyecto.
+
+### 34.6. Historia de usuario prevista
+
+- `PST-117` – Exportación PNG de alta resolución idéntica al lienzo (captura de los componentes reales, bounding box real, resolución configurable con 300 ppp declarados, sin notas adhesivas internas, sin selección ni controles).
+
+### 34.6.1. Resultado de la implementación (2026-11-26)
+
+- Verificado en navegador (Chrome, `dev:local`) con el proyecto de ejemplo de Gestión de Actas (38 nodos: 5 subprocesos, 2 temporizadores, 11+1 compuertas, 1 nota): PNG de 15 684 × 1 803 px a 3× con 300 ppp declarados, en unos 5 s; dentro de `SUB-01`, 6 072 × 1 266 px. Tema claro, oscuro y fondo con grilla.
+- Ajustes descubiertos al verificar:
+  - **Conectores flotando:** los handles del lienzo quedan 12-23 px fuera de la tarjeta y React Flow termina el conector en su borde exterior; el círculo visible tapa ese tramo. En la exportación el extremo se apoya en el borde real del nodo (`src/utils/edgeAnchors.ts`), salvo en compuertas, cuyos handles están en los vértices.
+  - **Etiquetas de conectores:** en el lienzo no tienen fondo real (`bg-theme-surface/95` no genera color porque Tailwind no aplica opacidad a una variable CSS, y además React Flow agrega la clase `.light`, que redefine `--theme-*`). Solo las tapa un `backdrop-blur`, que no se puede capturar. En la exportación llevan como fondo sólido el color del lienzo del tema.
+- Pendiente detectado (no corregido, fuera de alcance): en el lienzo, la clase `.light` que React Flow agrega a su contenedor hace que las variables `--theme-*` dentro del diagrama tomen los valores claros fijos de `index.css`, aunque el tema activo sea oscuro.
+
+### 34.7. Fuera de alcance (fases siguientes sugeridas)
+
+- **PDF multi-hoja** (puntos 9-14 del reporte: vectorial o PNG sin pérdida, tema coherente, paginación sin partir nodos, membrete o cajetín, selector de tamaño). Reutilizará `ExportStage` de esta fase.
+- **SVG vectorial y diagrama del Manual Oficial PDF:** hoy usan el mismo renderizador paralelo y tienen los mismos defectos. Se migran después del PDF y entonces se elimina `generateProcessSvg`.

@@ -342,48 +342,9 @@ export function downloadSvgFile(project: ProcessProjectFile) {
   URL.revokeObjectURL(url);
 }
 
-export async function downloadPngFile(project: ProcessProjectFile, scale: number = 3): Promise<void> {
-  const svgString = generateProcessSvg(project);
-  const img = new Image();
-  const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(svgBlob);
-
-  return new Promise((resolve, reject) => {
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width * scale;
-      canvas.height = img.height * scale;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        URL.revokeObjectURL(url);
-        reject(new Error('No se pudo inicializar canvas 2D'));
-        return;
-      }
-      ctx.scale(scale, scale);
-      ctx.drawImage(img, 0, 0);
-
-      canvas.toBlob((blob) => {
-        if (blob) {
-          const pngUrl = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = pngUrl;
-          a.download = `${project.documentControl.documentCode}_${project.documentControl.documentTitle.replace(/[^a-zA-Z0-9_-]/g, '_')}_HD.png`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(pngUrl);
-        }
-        URL.revokeObjectURL(url);
-        resolve();
-      }, 'image/png');
-    };
-    img.onerror = (e) => {
-      URL.revokeObjectURL(url);
-      reject(e);
-    };
-    img.src = url;
-  });
-}
+// La descarga PNG del Centro de Exportación usa pngExportService (captura de los
+// componentes reales del lienzo, PST-117). Este SVG paralelo queda solo para la
+// descarga SVG y el diagrama del Manual PDF, que se migran en una fase posterior.
 
 export async function renderProjectToPngDataUrl(project: ProcessProjectFile, scale: number = 2, _mode: 'light' | 'dark' = 'light'): Promise<string> {
   const svgString = generateProcessSvg(project);

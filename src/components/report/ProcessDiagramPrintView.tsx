@@ -14,16 +14,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { PRESET_THEMES } from '../../types/theme';
 import { exportMultiPageDiagramPdf } from '../../services/pdfDiagramExportService';
 
-import { StartEventNode } from '../canvas/custom-nodes/StartEventNode';
-import { EndEventNode } from '../canvas/custom-nodes/EndEventNode';
-import { TaskNode } from '../canvas/custom-nodes/TaskNode';
-import { GatewayNode } from '../canvas/custom-nodes/GatewayNode';
-import { QualityCheckpointNode } from '../canvas/custom-nodes/QualityCheckpointNode';
-import { TimerBoundaryNode } from '../canvas/custom-nodes/TimerBoundaryNode';
-import { SubProcessNode } from '../canvas/custom-nodes/SubProcessNode';
-import { SwimlaneNode } from '../canvas/custom-nodes/SwimlaneNode';
-import { StickyNoteNode } from '../canvas/custom-nodes/StickyNoteNode';
-import { SequenceFlowEdge } from '../canvas/custom-edges/SequenceFlowEdge';
+import { NODE_TYPES, EDGE_TYPES, sortNodesByHierarchy } from '../canvas/flowTypes';
 import { PrintFrameOverlay } from '../canvas/PrintFrameOverlay';
 
 import {
@@ -34,27 +25,6 @@ import {
   Shield,
   Download
 } from 'lucide-react';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const NODE_TYPES: any = {
-  StartEvent: StartEventNode,
-  EndEvent: EndEventNode,
-  UserTask: TaskNode,
-  ServiceTask: TaskNode,
-  ManualTask: TaskNode,
-  ExclusiveGateway: GatewayNode,
-  ParallelGateway: GatewayNode,
-  QualityCheckpointEvent: QualityCheckpointNode,
-  TimerBoundaryEvent: TimerBoundaryNode,
-  SubProcess: SubProcessNode,
-  PoolLane: SwimlaneNode,
-  StickyNote: StickyNoteNode,
-};
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const EDGE_TYPES: any = {
-  sequenceFlow: SequenceFlowEdge,
-};
 
 const ProcessDiagramRenderer: React.FC = () => {
   const { currentProject } = useProjectStore();
@@ -92,21 +62,13 @@ const ProcessDiagramRenderer: React.FC = () => {
 
   const hierarchicalNodes = React.useMemo(() => {
     if (!currentProject?.nodes) return [];
-    const getHierarchyLevel = (type?: string) => {
-      if (type === 'PoolLane') return 0;
-      if (type === 'SubProcess') return 1;
-      if (type?.includes('Task')) return 2;
-      if (type?.includes('Gateway')) return 3;
-      if (type?.includes('Event')) return 4;
-      return 2;
-    };
-    return [...currentProject.nodes]
-      .map((node) => ({
+    return sortNodesByHierarchy(
+      currentProject.nodes.map((node) => ({
         ...node,
         draggable: false,
         selectable: false
       }))
-      .sort((a, b) => getHierarchyLevel(a.type) - getHierarchyLevel(b.type));
+    );
   }, [currentProject?.nodes]);
 
   if (!currentProject) return null;

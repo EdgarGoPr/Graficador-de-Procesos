@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
-import { downloadPngFile, downloadSvgFile } from '../../services/imageExportService';
+import { useCanvasStore, getGraphForPath } from '../../store/useCanvasStore';
+import { PRESET_THEMES } from '../../types/theme';
+import { downloadSvgFile } from '../../services/imageExportService';
+import { exportDiagramPng, type PngBackground } from '../../services/pngExportService';
 import { exportMultiPageDiagramPdf } from '../../services/pdfDiagramExportService';
 import { exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
 import { downloadBpmnXmlFile } from '../../services/bpmnXmlExporter';
@@ -26,10 +29,17 @@ interface ExportCenterModalProps {
 
 export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, onClose }) => {
   const { currentProject } = useProjectStore();
-  const { showNotification } = useUiStore();
+  const { showNotification, currentThemeId, customThemeColors } = useUiStore();
+  const subProcessPath = useCanvasStore((s) => s.subProcessPath);
   const [isExporting, setIsExporting] = useState<string | null>(null);
+  const [pngScale, setPngScale] = useState<number>(3);
+  const [pngBackground, setPngBackground] = useState<PngBackground>('canvas');
 
   if (!isOpen || !currentProject) return null;
+
+  const activeColors = currentThemeId === 'custom'
+    ? customThemeColors
+    : (PRESET_THEMES[currentThemeId]?.colors || PRESET_THEMES['antigravity-dark'].colors);
 
   const handleExportFullManualPdf = async () => {
     try {
@@ -61,13 +71,34 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
   };
 
   const handleExportPng = async () => {
+    if (isExporting) return;
     try {
       setIsExporting('png');
-      await downloadPngFile(currentProject, 3);
-      showNotification('Imagen PNG HD descargada correctamente', 'success');
+      // Mismo nivel que muestra el lienzo: la raíz o el subproceso abierto.
+      const graph = getGraphForPath(currentProject, subProcessPath);
+      const sanitize = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const current = subProcessPath.length > 0 ? subProcessPath[subProcessPath.length - 1] : null;
+      const levelSuffix = current ? `_${sanitize(current.standardId || current.title || 'subproceso')}` : '';
+      const result = await exportDiagramPng(graph, {
+        scale: pngScale,
+        background: pngBackground,
+        canvasBg: activeColors.canvasBg,
+        dotGridColor: activeColors.dotGridColor,
+        fileBaseName: `${currentProject.documentControl.documentCode}_${sanitize(currentProject.documentControl.documentTitle)}${levelSuffix}_HD`
+      });
+      const fmt = (n: number) => n.toLocaleString('es-AR');
+      const scaleText = `${result.scale.toLocaleString('es-AR')}×`;
+      const dims = `${fmt(result.pixelWidth)} × ${fmt(result.pixelHeight)} px · ${result.dpi} ppp · ${scaleText}`;
+      if (result.scaleReduced) {
+        showNotification(`PNG descargado (${dims}). Se exportó a ${scaleText} en lugar de ${result.requestedScale}× por el tamaño del diagrama.`, 'warning');
+      } else {
+        showNotification(`PNG descargado: ${dims}`, 'success');
+      }
       onClose();
     } catch (e) {
-      showNotification('Error al generar imagen PNG', 'error');
+      console.error('Error al generar imagen PNG:', e);
+      const detail = e instanceof Error && e.message ? `: ${e.message}` : '';
+      showNotification(`Error al generar imagen PNG${detail}`, 'error');
     } finally {
       setIsExporting(null);
     }
@@ -175,30 +206,69 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
           </div>
 
           {/* 2. PNG HD */}
-          <div
-            onClick={handleExportPng}
-            className="p-5 rounded-2xl bg-theme-surface-subtle border border-theme-border hover:border-theme-accent hover:bg-theme-surface cursor-pointer group transition-all flex flex-col justify-between"
-          >
+          <div className="p-5 rounded-2xl bg-theme-surface-subtle border border-theme-border hover:border-theme-accent hover:bg-theme-surface group transition-all flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="p-2.5 rounded-xl bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30 group-hover:scale-110 transition-transform">
                   <Image className="w-5 h-5" />
                 </div>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-theme-surface border border-theme-border text-theme-accent">
-                  .PNG (HD)
+                  .PNG (300 ppp)
                 </span>
               </div>
               <h3 className="text-sm font-bold text-theme-text group-hover:text-theme-accent transition-colors">
                 Imagen PNG de Alta Resolución
               </h3>
               <p className="text-xs text-theme-text-muted mt-1 leading-relaxed">
-                Renderizado nítido del lienzo a 300 DPI, listo para pegar en presentaciones o informes.
+                Copia fiel del nivel abierto en el lienzo, recortada al diagrama y declarada a 300 ppp. No incluye las notas adhesivas.
               </p>
+
+              <div className="mt-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-theme-text-muted">Resolución</span>
+                  <div className="flex rounded-lg border border-theme-border overflow-hidden" role="radiogroup" aria-label="Resolución del PNG">
+                    {[2, 3, 4].map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        role="radio"
+                        aria-checked={pngScale === s}
+                        onClick={() => setPngScale(s)}
+                        title={s === 3 ? 'Recomendada' : undefined}
+                        className={`px-2.5 py-1 text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                          pngScale === s
+                            ? 'bg-theme-accent text-white'
+                            : 'bg-theme-surface text-theme-text-muted hover:text-theme-text'
+                        }`}
+                      >
+                        {s}×
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-theme-text-muted">Fondo</span>
+                  <select
+                    value={pngBackground}
+                    onChange={(e) => setPngBackground(e.target.value as PngBackground)}
+                    className="text-[11px] px-2 py-1 rounded-lg bg-theme-surface border border-theme-border text-theme-text cursor-pointer"
+                  >
+                    <option value="canvas">Color del lienzo, sin grilla</option>
+                    <option value="grid">Con grilla de puntos</option>
+                    <option value="transparent">Transparente</option>
+                  </select>
+                </label>
+              </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-theme-border flex items-center text-xs font-semibold text-theme-accent">
-              <span>{isExporting === 'png' ? 'Generando...' : 'Descargar Imagen HD'}</span>
+            <button
+              type="button"
+              onClick={handleExportPng}
+              disabled={isExporting === 'png'}
+              className="mt-4 pt-3 border-t border-theme-border flex items-center text-xs font-semibold text-theme-accent cursor-pointer disabled:opacity-60 disabled:cursor-wait text-left"
+            >
+              <span>{isExporting === 'png' ? 'Generando imagen…' : `Descargar Imagen HD (${pngScale}×)`}</span>
               <ArrowDownToLine className="w-3.5 h-3.5 ml-1.5 group-hover:translate-y-0.5 transition-transform" />
-            </div>
+            </button>
           </div>
 
           {/* 3. SVG Vectorial */}

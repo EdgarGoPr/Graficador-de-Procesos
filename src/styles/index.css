@@ -245,3 +245,27 @@
 .breadcrumbs-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(99, 102, 241, 0.85);
 }
+
+/* Escenario de exportación PNG (PST-117): sin puntos de conexión ni affordances
+   de interacción; los handles siguen en el DOM para que los conectores se ubiquen. */
+.ps-export-stage .react-flow__handle {
+  opacity: 0 !important;
+}
+.ps-export-stage .react-flow__node,
+.ps-export-stage .react-flow__edge {
+  cursor: default !important;
+  outline: none !important;
+}
+/* En el lienzo la etiqueta del conector tapa la línea con backdrop-blur sobre el
+   fondo del lienzo, que una captura no puede reproducir: en la exportación lleva
+   ese mismo color de fondo, sólido (lo define ExportStage según el tema activo). */
+.ps-export-stage .react-flow__edgelabel-renderer > div {
+  background-color: var(--ps-export-label-bg, transparent) !important;
+  backdrop-filter: none !important;
+}
+.ps-export-stage *,
+.ps-export-stage *::before,
+.ps-export-stage *::after {
+  transition: none !important;
+  animation: none !important;
+}

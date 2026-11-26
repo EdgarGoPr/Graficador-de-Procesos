@@ -1041,6 +1041,15 @@ function generateExcel() {
       criteriosAceptacion: '1. processSimulator.ts elimina Math.random(), propaga probabilidades por topología (XOR en partes iguales, AND al 100 %) y calcula carga vs. capacidad.\n2. SimulationModal agrega Personas / Carril (defecto 1) y Días del Período (defecto 20), calcula efectividad real y muestra los supuestos.\n3. VersionDiffModal lista primero las versiones del mismo projectId, preselecciona la versión anterior y avisa si hay una sola versión.\n4. Cubierto por tests en tests-client/processSimulator.test.ts.',
       fechaImplementacion: '2026-11-16',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-117',
+      modulo: 'Centro de Exportación (PNG)',
+      titulo: 'Exportación PNG de alta resolución idéntica al lienzo',
+      historiaUsuario: 'Como analista de procesos, quiero descargar una imagen PNG del diagrama que sea idéntica a lo que veo en el lienzo, recortada al diagrama y a 300 ppp, para usarla en informes y presentaciones sin textos cortados ni formas distintas.',
+      criteriosAceptacion: '1. El PNG se genera capturando los mismos componentes de nodo y conector del lienzo (ExportStage fuera de pantalla), no un renderizador paralelo; NODE_TYPES/EDGE_TYPES quedan en un único módulo compartido (flowTypes.ts).\n2. Se exporta el nivel abierto en el lienzo (raíz o subproceso), sin selección, handles, puntos de control, minimapa ni controles; los conectores se apoyan en el borde de los nodos.\n3. Las notas adhesivas y sus asociaciones no se exportan (material interno de desarrollo).\n4. Recorte al bounding box real (nodos, trazados y etiquetas) con margen uniforme de 40 px; dimensiones = tamaño lógico × escala (2×/3×/4×), con reducción automática y aviso si excede los límites del canvas.\n5. El PNG declara 300 ppp (chunk pHYs) y se informan las dimensiones reales al terminar.\n6. Fondo configurable: color del lienzo sin grilla (defecto), con grilla de puntos o transparente.\n7. Tipografías Inter, JetBrains Mono y Plus Jakarta Sans servidas desde el propio sitio (@fontsource) para que los cortes de línea coincidan; se quitan Google Fonts de index.html y de la CSP.\n8. Cubierto por tests en tests-client/pngMetadata, exportBounds, exportGraph y edgeAnchors; verificado en navegador con PRC-002 (38 nodos) en tema claro, oscuro y dentro de un subproceso.',
+      fechaImplementacion: '2026-11-26',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');
