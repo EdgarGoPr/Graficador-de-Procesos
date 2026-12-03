@@ -18,11 +18,13 @@ import {
   FileCheck2
 } from 'lucide-react';
 import { BPMN_NODE_TYPES } from '../../types/process';
+import { getLayoutMode } from '../../hooks/useBreakpoint';
+import { getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
 
 export const ProcessHierarchyNavigator: React.FC = () => {
   const { currentProject } = useProjectStore();
   const { selectedNodeId, selectNode } = useCanvasStore();
-  const { setPropertiesPanelOpen, openSubProcessDetail } = useUiStore();
+  const { setPropertiesPanelOpen, openPropertiesForSelection, openSubProcessDetail } = useUiStore();
   const { setCenter, fitView } = useReactFlow();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -81,13 +83,19 @@ export const ProcessHierarchyNavigator: React.FC = () => {
     if (!targetNode) return;
 
     selectNode(nodeId);
-    setPropertiesPanelOpen(true);
 
     // Zoom and center directly onto this node
-    setCenter(targetNode.position.x + 100, targetNode.position.y + 40, {
-      zoom: 1.3,
-      duration: 800,
-    });
+    const focusPoint = { x: targetNode.position.x + 100, y: targetNode.position.y + 40 };
+    if (getLayoutMode() === 'desktop') {
+      setPropertiesPanelOpen(true);
+      setCenter(focusPoint.x, focusPoint.y, { zoom: 1.3, duration: 800 });
+    } else {
+      // Móvil/tablet: pasa a Propiedades (hoja al 40 % / panel derecho) y deja el nodo
+      // en la parte del lienzo que el panel no tapa (PST-118).
+      openPropertiesForSelection();
+      const target = getFocusCenterWithPanelOpen(focusPoint, 1);
+      setCenter(target.x, target.y, { zoom: 1, duration: 600 });
+    }
   };
 
   return (

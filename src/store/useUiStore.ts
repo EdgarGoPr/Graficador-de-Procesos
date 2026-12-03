@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { AppThemeId, ThemeColors, PRESET_THEMES, applyThemeToDocument } from '../types/theme';
+import { getLayoutMode } from '../hooks/useBreakpoint';
+import { SheetSnap } from '../utils/bottomSheetSnap';
 
 export type ActiveView = 'DASHBOARD' | 'CANVAS' | 'FLOWCHART' | 'SIPOC' | 'RACI' | 'REPORT';
 export type ThemeMode = 'dark' | 'light';
@@ -13,6 +15,10 @@ interface UiStoreState {
   customThemeColors: ThemeColors;
   isPropertiesPanelOpen: boolean;
   activeRightTab: RightPanelTab;
+  /** Altura de la hoja inferior de Propiedades/Navegador en móvil (PST-118). */
+  rightSheetSnap: SheetSnap;
+  /** Paleta de modelado abierta como hoja (móvil) o panel superpuesto (tablet) (PST-118). */
+  isPaletteDrawerOpen: boolean;
   activeSubProcessNodeId: string | null;
   activeNotification: { message: string; type: 'success' | 'info' | 'error' | 'warning' } | null;
   isThemeModalOpen: boolean;
@@ -53,6 +59,10 @@ interface UiStoreState {
   togglePropertiesPanel: () => void;
   setPropertiesPanelOpen: (open: boolean) => void;
   setActiveRightTab: (tab: RightPanelTab) => void;
+  setRightSheetSnap: (snap: SheetSnap) => void;
+  setPaletteDrawerOpen: (open: boolean) => void;
+  /** Al seleccionar un nodo o conector: pestaña Propiedades, panel abierto y hoja al 40 %. */
+  openPropertiesForSelection: () => void;
   openSubProcessDetail: (nodeId: string) => void;
   closeSubProcessDetail: () => void;
   showNotification: (message: string, type?: 'success' | 'info' | 'error' | 'warning') => void;
@@ -110,8 +120,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   currentThemeId: initialData.themeId,
   baseThemeId: initialData.baseId,
   customThemeColors: initialData.customColors,
-  isPropertiesPanelOpen: true,
+  // Por debajo de escritorio el lienzo arranca a pantalla completa (PST-118).
+  isPropertiesPanelOpen: getLayoutMode() === 'desktop',
   activeRightTab: 'NAVIGATOR',
+  rightSheetSnap: 'peek',
+  isPaletteDrawerOpen: false,
   activeSubProcessNodeId: null,
   activeNotification: null,
   isThemeModalOpen: false,
@@ -206,9 +219,39 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     get().setAppTheme(nextId);
   },
 
-  togglePropertiesPanel: () => set((state) => ({ isPropertiesPanelOpen: !state.isPropertiesPanelOpen })),
-  setPropertiesPanelOpen: (open) => set({ isPropertiesPanelOpen: open }),
-  setActiveRightTab: (tab) => set({ activeRightTab: tab, isPropertiesPanelOpen: true }),
+  // Por debajo de escritorio nunca hay dos paneles a la vez: abrir uno cierra la paleta (PST-118).
+  togglePropertiesPanel: () =>
+    set((state) => {
+      const open = !state.isPropertiesPanelOpen;
+      return open && getLayoutMode() !== 'desktop'
+        ? { isPropertiesPanelOpen: true, isPaletteDrawerOpen: false }
+        : { isPropertiesPanelOpen: open };
+    }),
+  setPropertiesPanelOpen: (open) =>
+    set(
+      open && getLayoutMode() !== 'desktop'
+        ? { isPropertiesPanelOpen: true, isPaletteDrawerOpen: false }
+        : { isPropertiesPanelOpen: open }
+    ),
+  setActiveRightTab: (tab) =>
+    set(
+      getLayoutMode() !== 'desktop'
+        ? { activeRightTab: tab, isPropertiesPanelOpen: true, isPaletteDrawerOpen: false }
+        : { activeRightTab: tab, isPropertiesPanelOpen: true }
+    ),
+  setRightSheetSnap: (snap) => set({ rightSheetSnap: snap }),
+  setPaletteDrawerOpen: (open) =>
+    set(
+      open && getLayoutMode() !== 'desktop'
+        ? { isPaletteDrawerOpen: true, isPropertiesPanelOpen: false }
+        : { isPaletteDrawerOpen: open }
+    ),
+  openPropertiesForSelection: () =>
+    set(
+      getLayoutMode() !== 'desktop'
+        ? { activeRightTab: 'PROPERTIES', isPropertiesPanelOpen: true, isPaletteDrawerOpen: false, rightSheetSnap: 'peek' }
+        : { activeRightTab: 'PROPERTIES', isPropertiesPanelOpen: true }
+    ),
   openSubProcessDetail: (nodeId) => set({ activeSubProcessNodeId: nodeId }),
   closeSubProcessDetail: () => set({ activeSubProcessNodeId: null }),
   showNotification: (message, type = 'success') => {

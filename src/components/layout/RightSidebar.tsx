@@ -7,18 +7,100 @@ import { PropertiesPanel } from './PropertiesPanel';
 import {
   Compass,
   SlidersHorizontal,
-  PanelRightClose
+  PanelRightClose,
+  X
 } from 'lucide-react';
 
-export const RightSidebar: React.FC = () => {
-  const {
-    isPropertiesPanelOpen,
-    setPropertiesPanelOpen,
-    activeRightTab,
-    setActiveRightTab
-  } = useUiStore();
-
+/**
+ * Pestañas Navegador / Propiedades. `compact` = barra lateral de escritorio (igual que antes);
+ * `touch` = hoja inferior y panel de tablet, con áreas táctiles de 44 px (PST-118).
+ */
+export const RightPanelTabs: React.FC<{ size?: 'compact' | 'touch' }> = ({ size = 'compact' }) => {
+  const { activeRightTab, setActiveRightTab } = useUiStore();
   const { selectedNodeId, selectedEdgeId } = useCanvasStore();
+  const hasSelection = Boolean(selectedNodeId || selectedEdgeId);
+
+  const isTouch = size === 'touch';
+  const base = isTouch
+    ? 'flex-1 flex items-center justify-center space-x-2 min-h-11 px-3 rounded-lg text-sm font-semibold transition-all'
+    : 'flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all';
+  const active = 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] text-white shadow-sm font-bold';
+  const inactive = 'text-theme-text-muted hover:text-theme-text';
+  const iconClass = isTouch ? 'w-4 h-4' : 'w-3.5 h-3.5';
+
+  return (
+    <div
+      role="tablist"
+      className={`flex items-center bg-theme-surface p-1 rounded-lg border border-theme-border/60 ${
+        isTouch ? 'gap-1 w-full' : 'space-x-1'
+      }`}
+    >
+      <button
+        role="tab"
+        aria-selected={activeRightTab === 'NAVIGATOR'}
+        onClick={() => setActiveRightTab('NAVIGATOR')}
+        className={`${base} ${activeRightTab === 'NAVIGATOR' ? active : inactive}`}
+        title="Ver jerarquía de Macroprocesos y Subprocesos"
+      >
+        <Compass className={iconClass} />
+        <span>Navegador</span>
+      </button>
+
+      <button
+        role="tab"
+        aria-selected={activeRightTab === 'PROPERTIES'}
+        onClick={() => setActiveRightTab('PROPERTIES')}
+        className={`${base} ${activeRightTab === 'PROPERTIES' ? active : inactive}`}
+        title="Ver y editar propiedades del elemento seleccionado"
+      >
+        <SlidersHorizontal className={iconClass} />
+        <span>Propiedades</span>
+        {hasSelection && (
+          <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-ping" />
+        )}
+      </button>
+    </div>
+  );
+};
+
+/** Contenido de la pestaña activa. */
+export const RightPanelBody: React.FC = () => {
+  const { activeRightTab } = useUiStore();
+  return (
+    <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+      {activeRightTab === 'NAVIGATOR' ? <ProcessHierarchyNavigator /> : <PropertiesPanel />}
+    </div>
+  );
+};
+
+/** Panel derecho como overlay en tablet (PST-118): pestañas + Cerrar siempre visible. */
+export const RightPanelOverlayContent: React.FC = () => {
+  const { setPropertiesPanelOpen } = useUiStore();
+  const { currentProject } = useProjectStore();
+  if (!currentProject) return null;
+
+  return (
+    <>
+      <div className="px-3 py-2 bg-theme-surface-subtle border-b border-theme-border flex items-center gap-2 shrink-0">
+        <div className="flex-1 min-w-0">
+          <RightPanelTabs size="touch" />
+        </div>
+        <button
+          onClick={() => setPropertiesPanelOpen(false)}
+          aria-label="Cerrar panel lateral"
+          className="h-11 w-11 shrink-0 flex items-center justify-center rounded-xl bg-theme-surface border border-theme-border text-theme-text-muted hover:text-theme-text"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <RightPanelBody />
+    </>
+  );
+};
+
+/** Barra lateral derecha de escritorio (sin cambios visuales). */
+export const RightSidebar: React.FC = () => {
+  const { isPropertiesPanelOpen, setPropertiesPanelOpen } = useUiStore();
   const { currentProject } = useProjectStore();
 
   const [width, setWidth] = useState<number>(360);
@@ -51,8 +133,6 @@ export const RightSidebar: React.FC = () => {
 
   if (!isPropertiesPanelOpen || !currentProject) return null;
 
-  const hasSelection = Boolean(selectedNodeId || selectedEdgeId);
-
   return (
     <aside
       style={{ width: `${width}px` }}
@@ -67,36 +147,7 @@ export const RightSidebar: React.FC = () => {
 
       {/* Top Tab Bar */}
       <div className="h-12 px-3 bg-theme-surface-subtle border-b border-theme-border flex items-center justify-between shrink-0">
-        <div className="flex items-center space-x-1 bg-theme-surface p-1 rounded-lg border border-theme-border/60">
-          <button
-            onClick={() => setActiveRightTab('NAVIGATOR')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-              activeRightTab === 'NAVIGATOR'
-                ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] text-white shadow-sm font-bold'
-                : 'text-theme-text-muted hover:text-theme-text'
-            }`}
-            title="Ver jerarquía de Macroprocesos y Subprocesos"
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Navegador</span>
-          </button>
-
-          <button
-            onClick={() => setActiveRightTab('PROPERTIES')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-              activeRightTab === 'PROPERTIES'
-                ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] text-white shadow-sm font-bold'
-                : 'text-theme-text-muted hover:text-theme-text'
-            }`}
-            title="Ver y editar propiedades del elemento seleccionado"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Propiedades</span>
-            {hasSelection && (
-              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-ping" />
-            )}
-          </button>
-        </div>
+        <RightPanelTabs />
 
         <button
           onClick={() => setPropertiesPanelOpen(false)}
@@ -108,13 +159,7 @@ export const RightSidebar: React.FC = () => {
       </div>
 
       {/* Panel Content Body */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {activeRightTab === 'NAVIGATOR' ? (
-          <ProcessHierarchyNavigator />
-        ) : (
-          <PropertiesPanel />
-        )}
-      </div>
+      <RightPanelBody />
     </aside>
   );
 };

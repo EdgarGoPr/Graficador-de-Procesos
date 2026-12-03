@@ -28,10 +28,12 @@ import { CustomMiniMapNode } from './CustomMiniMapNode';
 import { QuickAddNodeToolbar } from './QuickAddNodeToolbar';
 import { getGraphForPath } from '../../store/useCanvasStore';
 import { BpmnNodeType, BpmnNodeData } from '../../types/process';
+import { getLayoutMode } from '../../hooks/useBreakpoint';
+import { getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
 
 const ProcessCanvasInternal: React.FC = () => {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const { screenToFlowPosition, setCenter, setViewport, getViewport } = useReactFlow();
+  const { screenToFlowPosition, setCenter, setViewport, getViewport, getInternalNode } = useReactFlow();
   const prevSubProcessPathRef = useRef<string | null>(null);
 
   const { currentProject } = useProjectStore();
@@ -64,6 +66,7 @@ const ProcessCanvasInternal: React.FC = () => {
 
   const {
     setPropertiesPanelOpen,
+    openPropertiesForSelection,
     currentThemeId,
     customThemeColors,
     showNotification
@@ -125,9 +128,20 @@ const ProcessCanvasInternal: React.FC = () => {
       } else {
         selectNode(node.id);
       }
-      setPropertiesPanelOpen(true);
+      // Siempre se abre la pestaña Propiedades (PST-118).
+      openPropertiesForSelection();
+
+      // Móvil y tablet: centrar el nodo en la parte del lienzo que el panel no tapa.
+      if (getLayoutMode() !== 'desktop' && node.type !== 'PoolLane') {
+        const w = (node.measured?.width ?? node.width ?? 210) as number;
+        const h = (node.measured?.height ?? node.height ?? 120) as number;
+        const abs = getInternalNode(node.id)?.internals.positionAbsolute ?? node.position;
+        const zoom = getViewport().zoom || 1;
+        const target = getFocusCenterWithPanelOpen({ x: abs.x + w / 2, y: abs.y + h / 2 }, zoom);
+        setCenter(target.x, target.y, { zoom, duration: 300 });
+      }
     },
-    [selectNode, setPropertiesPanelOpen]
+    [selectNode, openPropertiesForSelection, getViewport, setCenter, getInternalNode]
   );
 
   const handleNodeDoubleClick = useCallback(
@@ -146,9 +160,9 @@ const ProcessCanvasInternal: React.FC = () => {
   const onEdgeClick = useCallback(
     (_: React.MouseEvent, edge: any) => {
       selectEdge(edge.id);
-      setPropertiesPanelOpen(true);
+      openPropertiesForSelection();
     },
-    [selectEdge, setPropertiesPanelOpen]
+    [selectEdge, openPropertiesForSelection]
   );
 
   const onPaneClick = useCallback(() => {
@@ -170,9 +184,9 @@ const ProcessCanvasInternal: React.FC = () => {
       const y = (node.position?.y ?? 0) + (node.measured?.height ?? node.height ?? 60) / 2;
       setCenter(x, y, { duration: 400 });
       selectNode(node.id);
-      setPropertiesPanelOpen(true);
+      openPropertiesForSelection();
     },
-    [setCenter, selectNode, setPropertiesPanelOpen]
+    [setCenter, selectNode, openPropertiesForSelection]
   );
 
   // Keydown global shortcuts (Delete, Ctrl+C, Ctrl+V)

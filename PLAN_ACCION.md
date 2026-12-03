@@ -2478,3 +2478,190 @@ Reflejar los colores personalizados de fondo y de cada texto visible en los diag
 
 - **PDF multi-hoja** (puntos 9-14 del reporte: vectorial o PNG sin pérdida, tema coherente, paginación sin partir nodos, membrete o cajetín, selector de tamaño). Reutilizará `ExportStage` de esta fase.
 - **SVG vectorial y diagrama del Manual Oficial PDF:** hoy usan el mismo renderizador paralelo y tienen los mismos defectos. Se migran después del PDF y entonces se elimina `generateProcessSvg`.
+
+---
+
+## 35. Hoja de Ruta Técnica: Experiencia Móvil y Tablet (mobile-first, 360–430 px) (`PST-118` a `PST-122`)
+
+> **Estado:** aprobado por el usuario el 2026-12-03, con las 6 recomendaciones de 35.8 tal como están propuestas.
+> **Restricciones:** no cambia la lógica de negocio, los stores de datos ni el formato JSON de los proyectos. En escritorio (`lg:` ≥ 1024 px) la interfaz se ve igual que hoy.
+> **Breakpoints:** base = móvil (< 768), `md:` = tablet (768–1023), `lg:` = escritorio (≥ 1024). Son los valores por defecto de Tailwind 3.4, así que no hace falta tocar `tailwind.config.js`.
+
+### 35.1. Diagnóstico (causa raíz de cada problema reportado)
+
+| # | Problema (prueba en 376 px) | Causa en el código |
+|---|---|---|
+| 1 | Lienzo con 0 px de ancho | `App.tsx:176-180` monta en fila `SidebarPalette` (ancho fijo de 260 px, `SidebarPalette.tsx:181`) + `ProcessCanvas` (`flex-1`) + `RightSidebar` (360 px, `RightSidebar.tsx:24`), los dos con `shrink-0`. |
+| 2 | El botón "Cerrar panel" queda fuera de pantalla | Consecuencia del #1: el `aside` de 360 px desborda el `main` (`overflow-hidden`). |
+| 3 | Al tocar un nodo se reabre el panel a 360 px, en "Navegador" | `ProcessCanvas.tsx:128` y `:149` llaman a `setPropertiesPanelOpen(true)` sin cambiar de pestaña. Además, `useUiStore.ts:113-114` arranca con el panel abierto y la pestaña `NAVIGATOR`. |
+| 4 | Header de 807 px | `Header.tsx:208-731` es una sola fila sin `flex-wrap` ni variantes por breakpoint. Solo el título se oculta (`hidden lg:flex`). |
+| 5 | 20 controles de Propiedades cortados | `PropertiesPanel.tsx` usa 12 grillas fijas `grid-cols-2/3` sin `min-w-0`, dentro de un panel que ya desborda (#1). |
+| 6 | Nodos fuera de vista, minimapa encima, zoom de 26 px | `getCanvasCenter()` (`SidebarPalette.tsx:186`) mide el `.react-flow__pane`, que mide 0 px por el #1. El `MiniMap` (`ProcessCanvas.tsx:614`) siempre está visible, y `Controls` usa el tamaño por defecto de React Flow. |
+| 7 | Áreas táctiles < 36 px, texto de 6,5–12 px, zoom en iOS | Clases `p-1.5` + iconos `w-3.5`, `text-[10px]`, `text-xs` en los inputs. iOS hace zoom en inputs de menos de 16 px. El texto de 6,5 px es el subtítulo de `LogoPS.tsx:52`. |
+| 8 | Lista de proyectos | Placeholder largo (`ProjectDashboard.tsx:202`) y 5–7 botones de icono por tarjeta (`ProjectCard.tsx:288-331`). |
+| — | `100vh` y scroll horizontal | `h-screen` en `index.html:10`, `App.tsx:137/153/164`, `ErrorBoundary.tsx:38` y `max-h-[calc(100vh-2rem)]` en los modales. En móvil, `100vh` incluye la barra del navegador. |
+
+### 35.2. Piezas reutilizables nuevas (entregable 3)
+
+1. **`src/hooks/useBreakpoint.ts`** (sin dependencias nuevas). Usa `useSyncExternalStore` + `matchMedia`, así que no hay parpadeo ni listeners de `resize`:
+
+   ```ts
+   export const BREAKPOINTS = { md: 768, lg: 1024 } as const; // = Tailwind por defecto
+
+   export function useMediaQuery(query: string): boolean {
+     return useSyncExternalStore(
+       (cb) => { const m = window.matchMedia(query); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
+       () => window.matchMedia(query).matches,
+       () => false
+     );
+   }
+   export const useIsMobile  = () => useMediaQuery(`(max-width: ${BREAKPOINTS.md - 0.02}px)`);
+   export const useIsTablet  = () => useMediaQuery(`(min-width: ${BREAKPOINTS.md}px) and (max-width: ${BREAKPOINTS.lg - 0.02}px)`);
+   export const useIsDesktop = () => useMediaQuery(`(min-width: ${BREAKPOINTS.lg}px)`);
+   export const useIsCoarsePointer = () => useMediaQuery('(pointer: coarse)');
+   export type LayoutMode = 'mobile' | 'tablet' | 'desktop';
+   export const useLayoutMode = (): LayoutMode => (useIsDesktop() ? 'desktop' : useIsTablet() ? 'tablet' : 'mobile');
+   /** Lectura puntual fuera de React (inicialización de stores). */
+   export const getLayoutMode = (): LayoutMode => …
+   ```
+
+   Se usa solo donde cambia la **estructura** (qué componente se monta). Lo puramente visual va con clases `md:` / `lg:`.
+2. **`src/components/common/BottomSheet.tsx`**: hoja inferior genérica, sin librerías.
+   - Puntos de anclaje `['40%', '90%']` en `dvh`. El asa se arrastra con Pointer Events.
+   - Al soltar se elige el anclaje más cercano según posición y velocidad. Un gesto hacia abajo desde el 40 % cierra la hoja.
+   - El botón **Cerrar** está siempre visible en la cabecera.
+   - `padding-bottom: env(safe-area-inset-bottom)`, `role="dialog"`, cierre con `Esc`.
+   - Sin fondo oscuro en el 40 % (el lienzo sigue usable). Con fondo en el 90 %.
+   - La lógica de anclaje queda en una función pura `resolveSheetSnap()`, con test.
+3. **`src/components/common/MobileDrawer.tsx`**: panel lateral superpuesto con fondo, para el menú del header en móvil y los paneles en tablet.
+4. **`src/components/layout/paletteItems.ts`**: se mueve `PALETTE_GROUPS` fuera de `SidebarPalette.tsx` para compartirlo con la hoja de paleta móvil. Es el mismo contenido.
+
+### 35.3. Plan por componente (entregable 1)
+
+**Fase 1: bloqueantes (B, C, A, D + `dvh`)**
+
+| Archivo | Cambio | Por qué |
+|---|---|---|
+| `src/store/useUiStore.ts` | **Estado inicial:** `isPropertiesPanelOpen` arranca abierto solo en escritorio (`getLayoutMode()`).<br>**Estado nuevo, solo de interfaz y no persistido:** `rightSheetSnap: 'peek' \| 'full'`, `isMobilePaletteOpen`, `isMinimapVisible`, `isConnectMode` + `connectSourceId`.<br>**Nueva acción** `openPropertiesForSelection()`: pestaña `PROPERTIES` + panel abierto + anclaje `peek`. | Problemas 1–3. No toca el store de proyectos. |
+| `src/App.tsx` | Ramifica según `useLayoutMode()`:<br>• **escritorio:** igual que hoy;<br>• **tablet:** lienzo a pantalla completa, con la paleta y el panel derecho como `MobileDrawer` superpuestos y excluyentes (abrir uno cierra el otro);<br>• **móvil:** lienzo + `MobilePaletteFab` + `RightPanelSheet`.<br>Además, `h-screen` pasa a `h-dvh` y el toast se mueve sobre el área segura. | B, C, D, I |
+| `src/components/layout/RightSidebar.tsx` | Se extrae `RightPanelContent` (pestañas + contenido). `RightSidebar` (escritorio) lo envuelve igual que hoy. | Una sola implementación para los tres contenedores. |
+| **Nuevo** `src/components/layout/RightPanelSheet.tsx` | `BottomSheet` con `RightPanelContent`. Pestañas de 44 px. | C |
+| **Nuevo** `src/components/layout/MobilePaletteFab.tsx` | FAB "+" de 56 px (abajo a la derecha, sobre el área segura). Abre un `BottomSheet` con grilla de 3–4 columnas: iconos de 48 px con etiqueta visible. Al tocar un elemento:<br>• crea el nodo con el `addNode` existente, en el centro del rectángulo visible del lienzo (`screenToFlowPosition` sobre `reactFlowWrapper`, no sobre `.react-flow__pane`);<br>• cierra la hoja;<br>• centra la vista en el nodo nuevo.<br>Respeta los mismos permisos que la paleta (`isItemEnabled`). | B, problema 6 |
+| `src/components/layout/SidebarPalette.tsx` | Usa `paletteItems.ts`. En tablet se monta dentro de `MobileDrawer`. `getCanvasCenter` mide el contenedor del lienzo. | B, D |
+| `src/components/canvas/ProcessCanvas.tsx` | `onNodeClick` / `onEdgeClick` llaman a `openPropertiesForSelection()`.<br>En móvil, además, se centra la vista en el nodo dentro del 60 % superior libre: `setCenter(x, y + sheetPx/2/zoom)`, así la hoja del 40 % no lo tapa. | C, problema 3 |
+| `src/components/layout/Header.tsx` | **Móvil (< md):** logo + título corto (`truncate`, máx. ~40 % del ancho) + Guardar (44 px) + botón ☰. El ☰ abre `MobileNavDrawer` con Proyectos, Lienzo, Vistas (4 vistas), Herramientas (los 8 ítems actuales), Buscar, Exportar, Permisos, Nueva versión, Nuevo proyecto y Usuario. Se reutilizan las **mismas** funciones `handle*` y las mismas banderas de permisos (`canAccess*`).<br>**Tablet (md):** las etiquetas se acortan ("Vistas"), y los botones secundarios pasan a solo icono con `aria-label`.<br>**Escritorio:** sin cambios. | A, problema 4 |
+| **Nuevo** `src/components/layout/MobileNavDrawer.tsx` | Menú agrupado con etiquetas visibles, filas de 48 px e indicador de la vista activa. | A |
+| **Nuevo** `src/components/canvas/MobileCanvasToolbar.tsx` | Barra flotante del editor en móvil (arriba a la izquierda): Deshacer, Rehacer, Navegador, Minimapa y Conectar. Botones de 44 px con etiqueta accesible. | A ("deshacer/rehacer visibles"), E |
+| `index.html` | `#root` con `h-dvh`. Viewport con `viewport-fit=cover` (para `safe-area`). **No** se agrega `maximum-scale` (bloquearía el zoom de accesibilidad). | I, G |
+| `src/styles/index.css` | `html, body { overflow-x: hidden; }`. Utilidades `.pb-safe` / `.pt-safe`. Las reglas táctiles van en la Fase 2. | I |
+
+**Fase 2: lienzo táctil, accesibilidad táctil y lista de proyectos (E, F, H)**
+
+| Archivo | Cambio |
+|---|---|
+| `ProcessCanvas.tsx` | **Gestos:**<br>• `zoomOnPinch` (ya está), `panOnDrag` con un dedo en el fondo, `zoomOnDoubleClick={false}` en móvil.<br>• Pellizco + arrastre con dos dedos (zoom y paneo, d3-zoom de React Flow).<br>**Encuadre:**<br>• `fitView` con `padding: 0.15` al abrir el proyecto.<br>• `minZoom` 0.1 en móvil (0.2 en escritorio) y zoom inicial que muestra los nodos más compactos.<br>**Controles:**<br>• `MiniMap` oculto por defecto (< lg) con botón para mostrarlo; tamaño 140×100 en móvil.<br>• `Controls` de 44 px.<br>• `connectionRadius` mayor en pantallas táctiles. |
+| **Modo "Conectar"** (`MobileCanvasToolbar` + `ProcessCanvas`) | Se activa con el botón "Conectar". Tocar el nodo origen lo resalta; tocar el destino llama al `onConnect` existente (misma validación de permisos de `handleConnect`); `Esc` o el botón cancela. Los handles se eligen por geometría (lado enfrentado). La forma exacta se define al implementar, reutilizando `utils/edgeAnchors.ts` si aplica. |
+| `src/styles/index.css` | Dentro de `@media (pointer: coarse)`:<br>• `.react-flow__handle` de 20 px con zona táctil invisible de 44 px (`::after`);<br>• `.react-flow__controls-button` de 44 px.<br>Dentro de `@media (max-width: 767px)`:<br>• `input, select, textarea { font-size: 16px }` (evita el zoom de iOS). |
+| `src/components/layout/PropertiesPanel.tsx` | **Solo clases CSS:**<br>• contenedor `w-full min-w-0`;<br>• `grid-cols-2/3` de campos → `grid-cols-1 sm:grid-cols-2`. Las grillas de botones de opción se mantienen si caben a 360 px;<br>• botones de icono `min-h-11 min-w-11 md:min-h-0 md:min-w-0`;<br>• texto de metadatos mínimo 12 px en móvil (`text-xs`).<br>Sin cambios de lógica. |
+| `LogoPS.tsx` | En el header móvil se usa sin subtítulo (hoy el subtítulo es de 6,5 px). |
+| `ProjectDashboard.tsx` | **Buscador:**<br>• placeholder "Buscar proyectos";<br>• input de 16 px y 44 px de alto en móvil.<br>**Banner:**<br>• botones a ancho completo en móvil;<br>• "Nuevo Proyecto" como acción principal. |
+| `ProjectCard.tsx` | **Móvil:**<br>• tarjeta a ancho completo;<br>• "Abrir" como botón principal de 48 px a ancho completo;<br>• menú "⋯" con las acciones secundarias: respaldo JSON, duplicar, eliminar, editar ficha y participantes (las mismas funciones y los mismos permisos).<br>**Escritorio:** sin cambios. |
+| Filtros de 20 px de alto | Se revisan los chips/filtros de `ProcessHierarchyNavigator.tsx` y del panel, y pasan a `min-h-11` en móvil. |
+| Tooltips (`title=`) | En móvil no existen. En las superficies móviles nuevas cada acción lleva **etiqueta visible**. En los botones de icono que quedan, se agrega `aria-label`. No se implementa una pulsación larga genérica: se propone solo si alguna acción queda sin etiqueta. |
+
+**Fase 3: formularios (G)**
+
+- Modales prioritarios: `NewProjectModal`, `EditProjectModal`, `NewRevisionModal`, `ProjectParticipantsModal`, `AuthModal`, `ExportCenterModal` y `CommandPaletteModal`.
+- En móvil pasan a pantalla completa (`h-dvh`):
+  - una columna, ancho 100 % y labels arriba;
+  - pie con los botones primarios `sticky bottom-0` + `pb-safe`;
+  - `max-h-[calc(100vh-2rem)]` pasa a `dvh`.
+- Los ~15 modales restantes (catálogos, admin, presentación, simulación…) quedan **fuera** de esta fase (ver 35.7), salvo el arreglo genérico de `dvh` y ancho máximo `100%`.
+
+### 35.4. Orden de implementación y entregas
+
+| Paso | Historia | Contenido | Commit |
+|---|---|---|---|
+| 1 | `PST-118` | `useBreakpoint`, `BottomSheet`, `MobileDrawer`, estado nuevo de `useUiStore`, editor móvil (B), Propiedades/Navegador en hoja (C), tablet con un solo panel superpuesto (D), `dvh` | `feat(mobile): editor móvil con hoja inferior y paleta FAB` |
+| 2 | `PST-119` | Header responsive + `MobileNavDrawer` + barra del editor (A) | `feat(mobile): header responsive con menú hamburguesa` |
+| 3 | `PST-120` | Lienzo táctil: gestos, encuadre, minimapa, controles de 44 px, handles y modo Conectar (E) | `feat(mobile): lienzo táctil y modo conectar` |
+| 4 | `PST-121` | Accesibilidad táctil global (F) + lista de proyectos (H) | `feat(mobile): áreas táctiles de 44px y lista de proyectos` |
+| 5 | `PST-122` | Formularios prioritarios (G) | `feat(mobile): formularios móviles con acciones fijas` |
+
+Después de cada paso: `npm run test`, `npm run build` (actualiza el Excel de historias), `git add -A`, `git commit` y `git push`, según AGENTS.md. Al final se sube la versión a `3.3.0` en `version.ts` y se agrega una entrada en `CHANGELOG.md`.
+
+### 35.5. Tests automáticos nuevos (`tests-client/`)
+
+- `useBreakpoint.test.ts`: con `matchMedia` simulado, devuelve el modo correcto en 360, 768, 1023 y 1024 px, y reacciona al evento `change`.
+- `bottomSheetSnap.test.ts`: `resolveSheetSnap()` elige el anclaje según posición y velocidad, y cierra con un gesto hacia abajo desde `peek`.
+- `useUiStore.test.ts`: `openPropertiesForSelection()` deja la pestaña `PROPERTIES` y el anclaje `peek`. En tablet, abrir la paleta cierra el panel derecho y viceversa.
+
+### 35.6. Checklist de QA móvil (entregable 4)
+
+**Dispositivos:**
+- Chrome DevTools en 360×740, 390×844, 430×932 (vertical y horizontal), 768×1024 y 1440×900.
+- Si se puede, también un iPhone real (Safari) y un Android real (Chrome).
+
+| # | Verificación | Tamaños |
+|---|---|---|
+| I-1 | Sin scroll horizontal en ninguna vista (`document.documentElement.scrollWidth === innerWidth`). | Todos |
+| I-2 | La altura total coincide con la pantalla visible al mostrar u ocultar la barra del navegador (sin hueco ni corte inferior). | Móviles |
+| A-1 | El header mide como máximo el ancho de pantalla. Se ven logo, título truncado, Guardar y ☰. | 360–430 |
+| A-2 | El ☰ abre el menú y cada entrada funciona (Proyectos, Lienzo, las 4 vistas, los 8 ítems de Herramientas, Buscar, Exportar, Permisos, Nueva versión, Nuevo proyecto, Usuario). Un usuario sin permisos no ve las entradas que hoy tampoco ve. | 390 |
+| A-3 | En el editor, Deshacer y Rehacer están visibles y funcionan. | Móviles |
+| A-4 | El header de escritorio queda igual que antes (comparar captura). | 1440 |
+| B-1 | Al abrir un proyecto, el lienzo ocupa todo el ancho y alto debajo del header. | Móviles |
+| B-2 | El FAB "+" abre la grilla. Los iconos miden ≥ 48 px y tienen etiqueta. | Móviles |
+| B-3 | Al tocar un elemento se crea el nodo en el centro de la vista actual y se ve completo. | Móviles |
+| B-4 | En modo Comentarios solo está habilitada la Nota Adhesiva. En Solo Lectura no hay FAB, o está deshabilitado. | 390 |
+| C-1 | Al tocar un nodo se abre **Propiedades** (no Navegador) al 40 %, y el nodo queda visible encima de la hoja. | Móviles |
+| C-2 | El asa lleva la hoja al 90 % y de vuelta al 40 %. Un gesto hacia abajo desde el 40 % la cierra. | Móviles |
+| C-3 | El botón Cerrar se ve en los dos anclajes. | Móviles |
+| C-4 | Los 20 controles de Propiedades (Título, Descripción, Carril, Eliminar, Estilo & Apariencia…) están dentro de la pantalla y son operables. | 360 |
+| C-5 | El Navegador se abre desde la barra del editor y navega a un subproceso. | 390 |
+| D-1 | Nunca hay dos paneles a la vez. Abrir la paleta cierra Propiedades y viceversa. Los paneles se superponen al lienzo (no lo achican). | 768 |
+| E-1 | Pellizco = zoom. Dos dedos = paneo. Un dedo sobre el fondo = paneo. Un dedo sobre un nodo = mover. | Móvil real |
+| E-2 | Al abrir el proyecto se encuadra el diagrama completo. | Todos |
+| E-3 | Minimapa oculto por defecto, con un botón que lo muestra y lo oculta. | Móviles y 768 |
+| E-4 | Los controles de zoom miden 44×44 px. | Móviles |
+| E-5 | Se puede conectar dos nodos arrastrando desde un handle y también con el modo Conectar (tocar origen → tocar destino). | Móvil real |
+| F-1 | Todos los controles interactivos miden ≥ 44×44 px (auditoría con DevTools) y están separados ≥ 8 px. | Móviles |
+| F-2 | Ningún texto mide menos de 12 px (tampoco el logo) y el texto base es de 14 px. | Móviles |
+| F-3 | Al enfocar cualquier input en iOS no se hace zoom (inputs de 16 px). | iPhone |
+| G-1 | Nuevo proyecto, Editar ficha, Nueva versión, Participantes, Login y Exportar: una columna, labels arriba, botón principal fijo abajo y visible con el teclado abierto, sin quedar tapado por la barra de inicio del iPhone. | Móviles |
+| H-1 | El placeholder "Buscar proyectos" se ve completo. | 360 |
+| H-2 | Las tarjetas ocupan todo el ancho. "Abrir" es grande y el resto de las acciones está en "⋯", con los mismos permisos (eliminar solo para el administrador o el propietario). | Móviles |
+| R-1 | **Regresión de escritorio:** paleta con arrastrar y soltar, redimensionado de los paneles, atajos (Ctrl+S/Z/Y/K/C/V, Supr), minimapa, exportaciones y guardado funcionan igual que antes. | 1440 |
+| R-2 | El JSON guardado de un proyecto editado en móvil tiene la misma estructura que el editado en escritorio (diff de claves). | — |
+
+### 35.7. Riesgos y fuera de alcance
+
+- **`PropertiesPanel.tsx` (124 KB):** solo se tocan clases CSS. Riesgo bajo, pero es el archivo con más superficie. Se verifica con C-4 y R-1.
+- **El arrastrar y soltar nativo (HTML5 DnD) no existe en táctil:** por eso en móvil la paleta funciona con un toque y no con arrastre.
+- **Sin dependencias nuevas:** la hoja inferior y el menú son propios (~200 líneas). Alternativa, si preferís una librería probada: `vaul` (≈ 10 KB, depende de Radix Dialog).
+- **Fuera de alcance:** el modo móvil de las vistas analíticas (SIPOC, RACI, Flujograma, Reporte técnico: tablas anchas que ya tienen scroll propio), los ~15 modales secundarios, la presentación y la consola de administración. Se propone una fase siguiente.
+
+### 35.7.1. Resultado de la entrega 1 (`PST-118`, 2026-12-03)
+
+- **Implementado:**
+  - `useBreakpoint`, `BottomSheet`, `MobileDrawer`, `EditorLayout`, `RightPanelSheet`, `MobilePaletteFab` y `MobileCanvasToolbar`;
+  - `paletteItems.ts` (elementos y permisos de la paleta, compartidos);
+  - `canvasViewport.ts` (zona visible del lienzo descontando paneles).
+- **Verificado en navegador** (Edge headless, `dev:local`, proyecto Gestión de Actas):
+  - **376×812:** lienzo de 376×756 px (antes 0 px). Al tocar un nodo se abre Propiedades al 40 % y el nodo queda encima de la hoja. 0 controles de Propiedades fuera de pantalla. El "+" crea el nodo en la zona visible.
+  - **768×1024:** un solo panel a la vez y el nodo centrado en la parte libre.
+  - **1440×900:** lienzo de 820 px (= 1440 − 260 − 360), sin cambios.
+- **Ajustes descubiertos al verificar:**
+  - las migas de pan del lienzo se acortan para no quedar debajo de la barra flotante;
+  - la insignia de versión se oculta por debajo de `md` (tapaba la hoja inferior);
+  - los campos de texto permiten selección en iOS: `select-none` de los contenedores impedía editarlos.
+- **Diferencia con 35.5:** los tests de 35.5 que dependían de `matchMedia` y de `useUiStore` no se agregaron, porque el entorno de Vitest es `node` (sin DOM ni `localStorage`). La lógica se extrajo a funciones puras y esas sí tienen test: `getLayoutModeForWidth`, `resolveSheetSnap`, `computeVisibleCanvasRect` y `centerTargetForVisibleArea`.
+
+### 35.8. Decisiones a confirmar antes de implementar
+
+1. **Al tocar un nodo, abrir "Propiedades" también en escritorio.** Hoy abre la última pestaña usada. *Recomendado: sí, en todos los tamaños.*
+2. **"Nodos más compactos en móvil" con zoom inicial menor**, sin cambiar el ancho y alto guardados de los nodos. Esos valores son parte del JSON y del auto-layout por carril; cambiarlos alteraría los proyectos. *Recomendado: zoom.*
+3. **Al agregar un nodo, centrar la vista en ese nodo** en lugar de `fitView` de todo el diagrama. En diagramas grandes, `fitView` lo dejaría diminuto. *Recomendado: centrar en el nodo nuevo* (`fitView` completo solo al abrir).
+4. **Un dedo sobre el fondo del lienzo = paneo.** La selección por recuadro queda solo en escritorio. *Recomendado: sí.*
+5. **Alcance de G:** solo los 7 formularios prioritarios en esta entrega. *Recomendado: sí.*
+6. **Entregas:** un commit y push por paso (5 commits), con la versión `3.3.0` al final. *Recomendado: sí.*

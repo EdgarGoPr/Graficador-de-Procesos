@@ -52,11 +52,37 @@
 }
 
 @layer base {
+  /* Sin desplazamiento horizontal del documento en pantallas chicas (PST-118) */
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
   body {
     background-color: var(--theme-bg);
     color: var(--theme-text);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  /* La app usa select-none en los contenedores: en iOS Safari eso impide editar los
+     campos de texto. Los campos siempre permiten seleccionar (PST-118). */
+  input,
+  textarea,
+  [contenteditable='true'] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+@layer utilities {
+  /* Áreas seguras (muesca y barra de inicio del iPhone) (PST-118) */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
 
@@ -153,6 +179,7 @@
   /* Reset all SPA layout wrappers to allow multiple pages */
   #root,
   .h-screen,
+  .h-dvh,
   .w-screen,
   main,
   .overflow-hidden,

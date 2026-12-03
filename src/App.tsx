@@ -4,9 +4,7 @@ import { useProjectStore } from './store/useProjectStore';
 import { useUiStore } from './store/useUiStore';
 import { useAuthStore } from './store/useAuthStore';
 import { Header } from './components/layout/Header';
-import { SidebarPalette } from './components/layout/SidebarPalette';
-import { ProcessCanvas } from './components/canvas/ProcessCanvas';
-import { RightSidebar } from './components/layout/RightSidebar';
+import { EditorLayout } from './components/layout/EditorLayout';
 import { ProjectDashboard } from './components/dashboard/ProjectDashboard';
 import { SipocMatrixView } from './components/sipoc/SipocMatrixView';
 import { RaciMatrixView } from './components/raci/RaciMatrixView';
@@ -45,7 +43,6 @@ export const App: React.FC = () => {
     activeView,
     setActiveView,
     showNotification,
-    isPropertiesPanelOpen,
     activeSubProcessNodeId,
     closeSubProcessDetail,
     activeNotification,
@@ -134,7 +131,7 @@ export const App: React.FC = () => {
 
   if (isLoading || isAuthLoading) {
     return (
-      <div className="h-screen w-screen bg-theme-bg flex flex-col items-center justify-center text-theme-text">
+      <div className="h-dvh w-full bg-theme-bg flex flex-col items-center justify-center text-theme-text px-4 text-center">
         <div className="w-10 h-10 border-4 border-theme-accent border-t-transparent rounded-full animate-spin mb-4" />
         <h2 className="text-sm font-bold tracking-wider font-mono">
           CARGANDO PROCESSTUDIO WEB...
@@ -150,7 +147,7 @@ export const App: React.FC = () => {
   if (!currentUser) {
     return (
       <ErrorBoundary>
-        <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-slate-100 overflow-hidden select-none relative">
+        <div className="h-dvh w-full flex flex-col items-center justify-center bg-slate-950 text-slate-100 overflow-hidden select-none relative">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-950 to-slate-950 pointer-events-none" />
           <AuthModal isGatekeeper={true} />
           <VersionBadge />
@@ -161,7 +158,7 @@ export const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <div className="h-screen w-screen flex flex-col bg-theme-bg text-theme-text overflow-hidden select-none transition-colors">
+      <div className="h-dvh w-full flex flex-col bg-theme-bg text-theme-text overflow-hidden select-none transition-colors">
         {/* Top Header */}
         <Header onOpenNewProjectModal={() => setIsNewProjectModalOpen(true)} />
 
@@ -173,11 +170,7 @@ export const App: React.FC = () => {
 
           {activeView === 'CANVAS' && (
             <ReactFlowProvider>
-              <div className="flex-1 flex w-full h-full overflow-hidden">
-                <SidebarPalette />
-                <ProcessCanvas />
-                {isPropertiesPanelOpen && <RightSidebar />}
-              </div>
+              <EditorLayout />
             </ReactFlowProvider>
           )}
 
@@ -200,7 +193,11 @@ export const App: React.FC = () => {
 
         {/* Notification Toast */}
         {activeNotification && (
-          <div className="fixed bottom-5 right-5 z-50 flex items-center space-x-3 px-4 py-3 rounded-xl bg-theme-surface border border-theme-border shadow-2xl animate-slideUp text-xs">
+          <div
+            role="status"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}
+            className="fixed left-3 right-3 md:left-auto md:right-5 z-50 flex items-center space-x-3 px-4 py-3 rounded-xl bg-theme-surface border border-theme-border shadow-2xl animate-slideUp text-sm md:text-xs"
+          >
             {activeNotification.type === 'success' && (
               <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
             )}
@@ -213,12 +210,13 @@ export const App: React.FC = () => {
             {activeNotification.type === 'warning' && (
               <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
             )}
-            <span className="text-theme-text font-medium">{activeNotification.message}</span>
+            <span className="flex-1 min-w-0 text-theme-text font-medium break-words">{activeNotification.message}</span>
             <button
               onClick={clearNotification}
-              className="text-theme-text-muted hover:text-theme-text p-0.5"
+              aria-label="Cerrar aviso"
+              className="text-theme-text-muted hover:text-theme-text p-0.5 max-md:h-11 max-md:w-11 max-md:-my-2 max-md:-mr-2 flex items-center justify-center shrink-0"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5 max-md:w-5 max-md:h-5" />
             </button>
           </div>
         )}

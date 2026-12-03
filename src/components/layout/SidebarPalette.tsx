@@ -1,166 +1,29 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { BPMN_NODE_TYPES, BpmnNodeType } from '../../types/process';
+import { BpmnNodeType } from '../../types/process';
 import {
-  Play,
-  Square,
-  User,
-  Cpu,
-  Wrench,
   X,
-  Plus,
-  ShieldCheck,
-  Clock,
-  Layers,
   HelpCircle,
   PlusCircle,
   PanelLeftClose,
-  PanelLeftOpen,
-  StickyNote
+  PanelLeftOpen
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useReactFlow } from '@xyflow/react';
+import { PALETTE_GROUPS, isPaletteItemEnabled } from './paletteItems';
+import { getVisibleCanvasCenter } from '../../utils/canvasViewport';
 
-interface PaletteItem {
-  type: BpmnNodeType;
-  title: string;
-  subtitle: string;
-  icon: React.ComponentType<{ className?: string }>;
-  colorClass: string;
-  bgClass: string;
+interface SidebarPaletteProps {
+  /**
+   * `sidebar`: barra lateral de escritorio (igual que antes).
+   * `drawer`: panel superpuesto en tablet, ancho completo del contenedor y botón Cerrar (PST-118).
+   */
+  variant?: 'sidebar' | 'drawer';
+  onClose?: () => void;
 }
 
-const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
-  {
-    groupName: 'Eventos',
-    items: [
-      {
-        type: BPMN_NODE_TYPES.START_EVENT,
-        title: 'Start Event',
-        subtitle: 'Inicio / Notificación',
-        icon: Play,
-        colorClass: 'text-[#10B981] border-[#10B981]/40',
-        bgClass: 'bg-[#10B981]/10 hover:bg-[#10B981]/20'
-      },
-      {
-        type: BPMN_NODE_TYPES.END_EVENT,
-        title: 'End Event',
-        subtitle: 'Fin / Cierre formal',
-        icon: Square,
-        colorClass: 'text-[#EF4444] border-[#EF4444]/40',
-        bgClass: 'bg-[#EF4444]/10 hover:bg-[#EF4444]/20'
-      }
-    ]
-  },
-  {
-    groupName: 'Tareas y Actividades',
-    items: [
-      {
-        type: BPMN_NODE_TYPES.USER_TASK,
-        title: 'User Task',
-        subtitle: 'Intervención de operador',
-        icon: User,
-        colorClass: 'text-[#0284C7] border-[#0284C7]/40',
-        bgClass: 'bg-[#0284C7]/10 hover:bg-[#0284C7]/20'
-      },
-      {
-        type: BPMN_NODE_TYPES.SERVICE_TASK,
-        title: 'Service Task',
-        subtitle: 'Servicio / Herramienta',
-        icon: Cpu,
-        colorClass: 'text-[#0D9488] border-[#0D9488]/40',
-        bgClass: 'bg-[#0D9488]/10 hover:bg-[#0D9488]/20'
-      },
-      {
-        type: BPMN_NODE_TYPES.MANUAL_TASK,
-        title: 'Manual Task',
-        subtitle: 'Acción física / Inspección',
-        icon: Wrench,
-        colorClass: 'text-[#EA580C] border-[#EA580C]/40',
-        bgClass: 'bg-[#EA580C]/10 hover:bg-[#EA580C]/20'
-      },
-      {
-        type: BPMN_NODE_TYPES.SUB_PROCESS,
-        title: 'SubProcess',
-        subtitle: 'Subproceso anidado',
-        icon: Layers,
-        colorClass: 'text-[#6366F1] border-[#6366F1]/40',
-        bgClass: 'bg-[#6366F1]/10 hover:bg-[#6366F1]/20'
-      }
-    ]
-  },
-  {
-    groupName: 'Calidad y Plazos',
-    items: [
-      {
-        type: BPMN_NODE_TYPES.QUALITY_CHECKPOINT_EVENT,
-        title: 'Quality Checkpoint',
-        subtitle: 'Punto de inspección y control',
-        icon: ShieldCheck,
-        colorClass: 'text-[#D946EF] border-[#D946EF]/40',
-        bgClass: 'bg-[#D946EF]/10 hover:bg-[#D946EF]/20'
-      },
-      {
-        type: BPMN_NODE_TYPES.TIMER_BOUNDARY_EVENT,
-        title: 'Temporizador / Plazo',
-        subtitle: 'Control de plazo y vencimiento',
-        icon: Clock,
-        colorClass: 'text-[#EAB308] border-[#EAB308]/40',
-        bgClass: 'bg-[#EAB308]/10 hover:bg-[#EAB308]/20'
-      }
-    ]
-  },
-  {
-    groupName: 'Compuertas de Decisión',
-    items: [
-      {
-        type: BPMN_NODE_TYPES.EXCLUSIVE_GATEWAY,
-        title: 'Exclusive Gateway (XOR)',
-        subtitle: 'Decisión excluyente',
-        icon: X,
-        colorClass: 'text-[#F59E0B] border-[#F59E0B]/40',
-        bgClass: 'bg-[#F59E0B]/10 hover:bg-[#F59E0B]/20'
-      },
-      {
-        type: BPMN_NODE_TYPES.PARALLEL_GATEWAY,
-        title: 'Parallel Gateway (AND)',
-        subtitle: 'Bifurcación concurrente',
-        icon: Plus,
-        colorClass: 'text-[#8B5CF6] border-[#8B5CF6]/40',
-        bgClass: 'bg-[#8B5CF6]/10 hover:bg-[#8B5CF6]/20'
-      }
-    ]
-  },
-  {
-    groupName: 'Carriles y Estructura',
-    items: [
-      {
-        type: BPMN_NODE_TYPES.POOL_LANE,
-        title: 'Carril (Swimlane)',
-        subtitle: 'Banda funcional redimensionable',
-        icon: Layers,
-        colorClass: 'text-[#38BDF8] border-[#38BDF8]/40',
-        bgClass: 'bg-[#38BDF8]/10 hover:bg-[#38BDF8]/20'
-      }
-    ]
-  },
-  {
-    groupName: 'Anotaciones & Auditoría',
-    items: [
-      {
-        type: BPMN_NODE_TYPES.STICKY_NOTE,
-        title: 'Nota Adhesiva (Post-it)',
-        subtitle: 'Comentario / Hallazgo de auditoría',
-        icon: StickyNote,
-        colorClass: 'text-[#EAB308] border-[#EAB308]/40',
-        bgClass: 'bg-[#FEF08A]/20 hover:bg-[#FEF08A]/40'
-      }
-    ]
-  }
-];
-
-export const SidebarPalette: React.FC = () => {
+export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sidebar', onClose }) => {
   const { addNode, addLane } = useCanvasStore();
   const { currentProject } = useProjectStore();
   const { currentCanvasPermission } = useAuthStore();
@@ -168,32 +31,21 @@ export const SidebarPalette: React.FC = () => {
 
   const isReadOnly = currentCanvasPermission === 'READ_ONLY';
   const isCommentsOnly = currentCanvasPermission === 'COMMENTS';
+  const isDrawer = variant === 'drawer';
 
   const isItemEnabled = useCallback(
-    (type: BpmnNodeType) => {
-      if (isReadOnly) return false;
-      if (isCommentsOnly) return type === BPMN_NODE_TYPES.STICKY_NOTE;
-      return true;
-    },
-    [isReadOnly, isCommentsOnly]
+    (type: BpmnNodeType) => isPaletteItemEnabled(type, currentCanvasPermission),
+    [currentCanvasPermission]
   );
 
   const [width, setWidth] = useState<number>(260);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const isResizingRef = useRef<boolean>(false);
 
-  // Computes the exact center of the visible canvas viewport dynamically
+  // Centro de la zona visible del lienzo (descuenta paneles superpuestos)
   const getCanvasCenter = useCallback(() => {
     try {
-      const pane = document.querySelector('.react-flow__pane') || document.querySelector('.react-flow');
-      let x = window.innerWidth / 2;
-      let y = window.innerHeight / 2;
-      if (pane) {
-        const rect = pane.getBoundingClientRect();
-        x = rect.left + rect.width / 2;
-        y = rect.top + rect.height / 2;
-      }
-      const flowPos = screenToFlowPosition({ x, y });
+      const flowPos = screenToFlowPosition(getVisibleCanvasCenter());
       return {
         x: Math.round(flowPos.x + (Math.random() - 0.5) * 60),
         y: Math.round(flowPos.y + (Math.random() - 0.5) * 60),
@@ -253,8 +105,15 @@ export const SidebarPalette: React.FC = () => {
     window.addEventListener('mouseup', onMouseUp);
   }, []);
 
-  // Render Mini-Dock when collapsed
-  if (isCollapsed) {
+  const handleItemClick = (type: BpmnNodeType) => {
+    if (!isItemEnabled(type)) return;
+    addNode(type, getCanvasCenter());
+    // En tablet el panel tapa el lienzo: se cierra para ver el nodo nuevo.
+    if (isDrawer) onClose?.();
+  };
+
+  // Render Mini-Dock when collapsed (solo escritorio)
+  if (isCollapsed && !isDrawer) {
     return (
       <aside className="w-14 h-full bg-theme-surface border-r border-theme-border flex flex-col items-center py-3 space-y-3 shrink-0 select-none transition-all shadow-lg z-20">
         <button
@@ -301,35 +160,47 @@ export const SidebarPalette: React.FC = () => {
 
   return (
     <aside
-      style={{ width: `${width}px` }}
-      className="relative h-full bg-theme-surface border-r border-theme-border flex flex-col shrink-0 select-none transition-colors shadow-lg z-20 group/sidebar"
+      style={isDrawer ? undefined : { width: `${width}px` }}
+      className={`relative h-full bg-theme-surface flex flex-col select-none transition-colors group/sidebar ${
+        isDrawer ? 'w-full' : 'border-r border-theme-border shrink-0 shadow-lg z-20'
+      }`}
     >
       {/* Header */}
       <div className="p-3 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle/50">
         <div className="flex items-center space-x-2 truncate">
           <div className="w-2 h-2 rounded-full bg-theme-accent animate-ping shrink-0" />
-          <span className="text-xs font-bold text-theme-text uppercase tracking-wider truncate">
+          <span className={`${isDrawer ? 'text-sm' : 'text-xs'} font-bold text-theme-text uppercase tracking-wider truncate`}>
             Paleta de Modelado
           </span>
         </div>
         <div className="flex items-center space-x-1 shrink-0">
-          <span className="text-[10px] text-theme-accent font-mono bg-theme-surface-subtle px-1.5 py-0.5 rounded border border-theme-border">
+          <span className={`${isDrawer ? 'text-xs' : 'text-[10px]'} text-theme-accent font-mono bg-theme-surface-subtle px-1.5 py-0.5 rounded border border-theme-border`}>
             BPMN 2.0
           </span>
-          <button
-            onClick={() => setIsCollapsed(true)}
-            className="p-1 rounded-md hover:bg-theme-surface text-theme-text-muted hover:text-theme-text transition-colors"
-            title="Colapsar barra lateral"
-          >
-            <PanelLeftClose className="w-3.5 h-3.5" />
-          </button>
+          {isDrawer ? (
+            <button
+              onClick={onClose}
+              aria-label="Cerrar paleta"
+              className="h-11 w-11 flex items-center justify-center rounded-xl bg-theme-surface border border-theme-border text-theme-text-muted hover:text-theme-text"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          ) : (
+            <button
+              onClick={() => setIsCollapsed(true)}
+              className="p-1 rounded-md hover:bg-theme-surface text-theme-text-muted hover:text-theme-text transition-colors"
+              title="Colapsar barra lateral"
+            >
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Subtitle instructions */}
-      <div className="px-3 py-2 bg-theme-surface border-b border-theme-border flex items-center space-x-1.5 text-[11px] text-theme-text-muted">
+      <div className={`px-3 py-2 bg-theme-surface border-b border-theme-border flex items-center space-x-1.5 ${isDrawer ? 'text-xs' : 'text-[11px]'} text-theme-text-muted`}>
         <HelpCircle className="w-3.5 h-3.5 shrink-0 text-theme-accent" />
-        <span className="truncate">Haz clic o arrastra para agregar.</span>
+        <span className="truncate">{isDrawer ? 'Tocá un elemento para agregarlo.' : 'Haz clic o arrastra para agregar.'}</span>
       </div>
 
       {/* Items List */}
@@ -348,10 +219,8 @@ export const SidebarPalette: React.FC = () => {
                     key={item.type}
                     draggable={enabled}
                     onDragStart={(e) => handleDragStart(e, item.type)}
-                    onClick={() => {
-                      if (enabled) addNode(item.type, getCanvasCenter());
-                    }}
-                    className={`flex items-center p-2 rounded-lg border transition-all ${
+                    onClick={() => handleItemClick(item.type)}
+                    className={`flex items-center ${isDrawer ? 'p-2.5 min-h-12' : 'p-2'} rounded-lg border transition-all ${
                       enabled
                         ? `cursor-grab active:cursor-grabbing shadow-sm hover:shadow-md ${item.bgClass} ${item.colorClass}`
                         : 'opacity-25 cursor-not-allowed bg-theme-surface border-theme-border/30 text-theme-text-muted/40 pointer-events-none'
@@ -361,10 +230,10 @@ export const SidebarPalette: React.FC = () => {
                       <Icon className="w-4 h-4 text-current" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-xs font-semibold text-theme-text truncate">
+                      <div className={`${isDrawer ? 'text-sm' : 'text-xs'} font-semibold text-theme-text truncate`}>
                         {item.title}
                       </div>
-                      <div className="text-[10px] text-theme-text-muted truncate">
+                      <div className={`${isDrawer ? 'text-xs' : 'text-[10px]'} text-theme-text-muted truncate`}>
                         {item.subtitle}
                       </div>
                     </div>
@@ -379,8 +248,11 @@ export const SidebarPalette: React.FC = () => {
         {!isReadOnly && !isCommentsOnly && (
           <div className="pt-2 border-t border-theme-border">
             <button
-              onClick={handleAddLaneClick}
-              className="w-full flex items-center justify-center space-x-2 py-2 px-3 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface text-theme-accent text-xs font-medium border border-theme-border transition-colors shadow-sm"
+              onClick={() => {
+                handleAddLaneClick();
+                if (isDrawer) onClose?.();
+              }}
+              className="w-full flex items-center justify-center space-x-2 py-2 px-3 min-h-11 lg:min-h-0 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface text-theme-accent text-xs font-medium border border-theme-border transition-colors shadow-sm"
             >
               <PlusCircle className="w-4 h-4" />
               <span>Agregar Carril (Swimlane)</span>
@@ -389,12 +261,14 @@ export const SidebarPalette: React.FC = () => {
         )}
       </div>
 
-      {/* Manual Drag Resizer on Right Edge */}
-      <div
-        onMouseDown={startResizing}
-        className="absolute top-0 right-[-3px] w-2 h-full cursor-col-resize hover:bg-theme-accent/50 active:bg-theme-accent transition-colors z-30"
-        title="Arrastrar con el ratón para ajustar ancho de la paleta"
-      />
+      {/* Manual Drag Resizer on Right Edge (solo escritorio) */}
+      {!isDrawer && (
+        <div
+          onMouseDown={startResizing}
+          className="absolute top-0 right-[-3px] w-2 h-full cursor-col-resize hover:bg-theme-accent/50 active:bg-theme-accent transition-colors z-30"
+          title="Arrastrar con el ratón para ajustar ancho de la paleta"
+        />
+      )}
     </aside>
   );
 };

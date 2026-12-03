@@ -5,6 +5,8 @@ import { useUiStore } from '../../store/useUiStore';
 import { PRESET_THEMES } from '../../types/theme';
 import { getAllProjectProcesses } from '../../services/processHierarchyService';
 import { Home, ChevronRight, Layers, ArrowLeft } from 'lucide-react';
+import { useLayoutMode } from '../../hooks/useBreakpoint';
+import { TABLET_PANEL_WIDTH } from '../../utils/canvasViewport';
 
 export const SubProcessBreadcrumbs: React.FC = () => {
   const { currentProject } = useProjectStore();
@@ -13,7 +15,11 @@ export const SubProcessBreadcrumbs: React.FC = () => {
     leaveSubProcess,
     navigateToSubProcessPath
   } = useCanvasStore();
-  const { theme, currentThemeId, customThemeColors } = useUiStore();
+  const { theme, currentThemeId, customThemeColors, isPropertiesPanelOpen } = useUiStore();
+  const layoutMode = useLayoutMode();
+  // En tablet, con el panel derecho abierto, la barra del lienzo se corre a su izquierda (PST-118).
+  const rightInset =
+    layoutMode === 'tablet' && isPropertiesPanelOpen ? TABLET_PANEL_WIDTH + 68 : undefined;
   const [hoveredProc, setHoveredProc] = useState<{ title: string; sigla: string; level: number } | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -51,10 +57,13 @@ export const SubProcessBreadcrumbs: React.FC = () => {
   const isAtRoot = !subProcessPath || subProcessPath.length === 0;
 
   return (
-    <div className="absolute top-3 left-4 z-30 flex flex-col items-start gap-1 pointer-events-none">
+    <div
+      style={rightInset !== undefined ? { right: rightInset } : undefined}
+      className="absolute top-3 left-3 right-[4.25rem] lg:left-4 lg:right-auto z-30 flex flex-col items-start gap-1 pointer-events-none"
+    >
       <div
         ref={scrollContainerRef}
-        className="pointer-events-auto flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3.5 pt-1.5 pb-2 rounded-xl shadow-xl space-x-1.5 text-xs select-none animate-in fade-in slide-in-from-top-2 duration-200 max-w-[560px] overflow-x-auto breadcrumbs-scrollbar"
+        className="pointer-events-auto flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3.5 pt-1.5 pb-2 rounded-xl shadow-xl space-x-1.5 text-xs select-none animate-in fade-in slide-in-from-top-2 duration-200 max-w-full lg:max-w-[560px] overflow-x-auto breadcrumbs-scrollbar"
         title="Navegación de Procesos (Desplaza horizontalmente con la rueda del ratón)"
       >
         {/* Botón Volver a la izquierda de P01N00 (PST-058) */}
