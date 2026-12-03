@@ -2995,6 +2995,34 @@ El indicador del encabezado muestra el primer problema en el tooltip. Al Auditor
 
   Total del cliente: 87.
 
+### 36.7.4. Resultado de la entrega 4 (`PST-126`, 2026-12-03)
+
+- **`textToBpmn/ai.ts`:**
+  - `generateDraftWithAi(texto, catálogo)` llama a Gemini por el servidor (`/api/ai/generate`, la clave nunca llega al navegador) con `responseMimeType: application/json` y un `responseSchema` estricto:
+    - carriles;
+    - nodos con id, tipo permitido, título, carril, paso, frase de origen, plazo y herramienta;
+    - conexiones con etiqueta.
+  - El prompt fija las mismas reglas del analizador (infinitivo, preguntas afirmativas, Sí/No, uniones, bucles, sin roles inventados) y pasa los nombres del catálogo de roles.
+- **Validación manual (`aiJsonToDraft`):**
+  - **Rechaza:** estructura incompleta, tipos no permitidos, ids repetidos, tareas sin título, referencias a nodos inexistentes, falta de inicio o fin, nodos sueltos y bucles sin salida.
+  - **Corrige:**
+    - fusiona alias de carriles y normaliza con el catálogo;
+    - asigna el carril del predecesor a los nodos con carril desconocido, con aviso "rol inferido";
+    - descarta conexiones duplicadas y autoconexiones;
+    - marca los bucles;
+    - convierte el plazo al formato del proyecto.
+  - El resultado es el mismo diagrama intermedio del analizador local: pasa por la misma validación y la misma vista previa.
+- **Bandera:** `TEXT_TO_BPMN_AI_ENABLED`. El interruptor "Usar IA (Gemini)" solo aparece si el servidor tiene la IA configurada y arranca apagado. La vista previa indica el origen: "Generado con IA (Gemini)" o "Analizador local".
+- **Fallback:** ante un error del servicio, un tiempo agotado (25 s), una respuesta cortada, vacía o que no es JSON, o un diagrama incoherente, se usa el analizador local. Aparece el aviso "La IA no devolvió un diagrama válido (motivo); se usó el analizador local".
+- **Tests:** 21 nuevos en `tests-client/textToBpmnAi.test.ts`, con respuestas simuladas:
+  - conversión completa (0 errores del Auditor) y catálogo;
+  - 10 rechazos;
+  - payload con esquema y JSON envuelto en ```;
+  - 5 fallbacks, tiempo agotado y texto vacío.
+
+  Total del cliente: 108.
+- **Prueba en navegador:** con la IA simulada como disponible y el servicio devolviendo error, el interruptor aparece apagado, el botón muestra "Analizando con IA…" y la vista previa sale del analizador local con el aviso. Hubo 1 llamada y 0 errores en la consola. No se probó contra Gemini real porque el entorno local no tiene clave.
+
 ### 36.8. Decisiones a confirmar antes de implementar
 
 1. **Temporizador:** no existe un evento intermedio de temporizador en el esquema. Se usaría el tipo `TimerBoundaryEvent` ya existente como nodo dentro del flujo (los proyectos de ejemplo ya lo usan así), sin tipos nuevos. *Recomendado: sí.*

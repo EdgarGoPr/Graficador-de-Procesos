@@ -111,7 +111,7 @@ const REPEAT_RE = /^(?:y\s+)?se\s+repite\s+(?:desde\s+)?(?:el\s+paso\s+(\d+)|(.+
 const PASSTHROUGH_RE = /^(?:se\s+)?(?:pasa|contin[uú]a|sigue|avanza|prosigue)\b(?:\s+(?:directo|directamente))?(?:\s+(?:a|al|con|hacia)\s+(.+))?$/i;
 const BRANCH_NO_COMMA_RE = /^[Ss]i\s+((?:no\s+)?[a-záéíóúñ]+)\s+([A-ZÁÉÍÓÚÑ].*)$/;
 
-const PREFIX: Partial<Record<BpmnNodeType, string>> = {
+export const PREFIX: Partial<Record<BpmnNodeType, string>> = {
   StartEvent: 'INI',
   EndEvent: 'FIN',
   UserTask: 'TSK',

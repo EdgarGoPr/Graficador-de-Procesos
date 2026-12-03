@@ -1122,6 +1122,15 @@ function generateExcel() {
       criteriosAceptacion: '1. El Auditor marca como crítico ERR-TOP-005 cuando desde uno o más elementos no se alcanza ningún Evento de Fin; se informa una vez y lista los elementos.\n2. Las ramas muertas siguen informándose solo como ERR-TOP-004, sin duplicarse en ERR-TOP-005.\n3. Salud PDF pasa de 6 a 8 controles: suma "sin errores críticos del Auditor" y "sin advertencias de topología/BPMN".\n4. Con algún error crítico el puntaje queda topeado en 60 % y el tooltip muestra primero ese error.\n5. El indicador es verde desde 80 %, ámbar desde 50 % y rojo por debajo.\n6. Los diagramas generados desde texto de los 3 casos de prueba dan 100 %; los proyectos de ejemplo no presentan falsos positivos.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-126',
+      modulo: 'Generador Texto a BPMN',
+      titulo: 'Modo IA opcional (Gemini) con esquema estricto, validación y fallback al analizador local',
+      historiaUsuario: 'Como analista de procesos, quiero poder usar la IA para interpretar textos poco estructurados, para obtener un diagrama aunque la redacción no siga el formato que entiende el analizador local, sin perder la validación ni la vista previa.',
+      criteriosAceptacion: '1. El interruptor "Usar IA (Gemini)" aparece solo si el servidor tiene la IA configurada y está apagado por defecto (bandera TEXT_TO_BPMN_AI_ENABLED).\n2. La IA se consulta por el servidor con respuesta JSON y esquema estricto (carriles, nodos con tipo permitido, título, carril, paso, plazo, herramienta; conexiones con etiqueta).\n3. La respuesta se valida: se rechazan tipos inválidos, ids repetidos, tareas sin título, referencias inexistentes, falta de inicio o fin, nodos sueltos y bucles sin salida.\n4. Se fusionan alias de carriles, se normalizan con el catálogo y los nodos sin carril válido heredan el del predecesor con aviso.\n5. El resultado pasa por la misma validación y vista previa, que indica si vino de la IA o del analizador local.\n6. Ante error, 25 s sin respuesta, respuesta cortada o inválida se usa el analizador local con un aviso que explica el motivo.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

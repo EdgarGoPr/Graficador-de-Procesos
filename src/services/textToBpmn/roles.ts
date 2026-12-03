@@ -57,7 +57,7 @@ export function sameRole(a: string, b: string): boolean {
   return levenshtein(ka, kb) / longest <= 0.2;
 }
 
-function findInCatalog(candidate: string, catalog: RoleCatalogEntry[]): RoleMatch | null {
+export function findInCatalog(candidate: string, catalog: RoleCatalogEntry[]): RoleMatch | null {
   for (const r of catalog) {
     if (r.isActive === false) continue;
     if (r.organizationUnit && sameRole(candidate, r.organizationUnit)) return { name: r.organizationUnit, catalog: r };
