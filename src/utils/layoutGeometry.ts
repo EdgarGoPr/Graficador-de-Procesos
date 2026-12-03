@@ -351,13 +351,14 @@ export function autoLayoutProcessCanvas(project: ProcessProjectFile): ProcessPro
       data: {
         ...(existingLaneNode?.data || {}),
         standardId: existingLaneNode?.data?.standardId || `CAR-0${idx + 1}`,
-        title: `${lane.name} — ${lane.role}`,
+        // Sin repetir el nombre cuando el rol coincide con el carril ("Compras — Compras") (PST-123)
+        title: lane.role && lane.role.trim().toLowerCase() !== lane.name.trim().toLowerCase() ? `${lane.name} — ${lane.role}` : lane.name,
         description: existingLaneNode?.data?.description || '',
         nodeType: 'PoolLane',
         laneId: lane.id,
         laneName: lane.name,
         roleName: lane.role,
-        itSystem: lane.system || 'GDE',
+        itSystem: lane.system || '',
         legalFramework: '',
         inputs: [],
         outputs: [],

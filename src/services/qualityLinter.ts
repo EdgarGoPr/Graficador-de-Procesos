@@ -165,8 +165,8 @@ export function runQualityAudit(
       });
     }
 
-    // D. Gateways with only 1 outgoing branch
-    if (isGateway && outgoing.length === 1) {
+    // D. Gateways with only 1 outgoing branch (las compuertas de unión —2 o más entradas— son válidas)
+    if (isGateway && outgoing.length === 1 && incoming.length <= 1) {
       issues.push({
         id: `gtw-single-${node.id}`,
         code: 'WARN-BPMN-002',

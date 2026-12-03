@@ -2720,3 +2720,252 @@ Después de cada paso: `npm run test`, `npm run build` (actualiza el Excel de hi
 4. **Un dedo sobre el fondo del lienzo = paneo.** La selección por recuadro queda solo en escritorio. *Recomendado: sí.*
 5. **Alcance de G:** solo los 7 formularios prioritarios en esta entrega. *Recomendado: sí.*
 6. **Entregas:** un commit y push por paso (5 commits), con la versión `3.3.0` al final. *Recomendado: sí.*
+
+---
+
+## 36. Hoja de Ruta Técnica: Generador "Texto a BPMN" de alta precisión (`PST-123` a `PST-126`)
+
+**Estado:** aprobado por el usuario el 2026-12-03 ("Hagamos lo que consideres"), con todas las recomendaciones de 36.8 tal como están propuestas.
+
+**Restricciones del pedido:**
+- no cambia el esquema JSON del proyecto (`ProcessProjectFile`, `BpmnNodeData`, `SequenceFlowData`, `LaneDefinition`);
+- no cambia el deshacer: una sola instantánea (`pushSnapshot`) antes de aplicar, como hoy.
+
+### 36.1. Diagnóstico del código actual
+
+| Archivo / función | Qué hace hoy | Problema (n.º de error del pedido) |
+|---|---|---|
+| `src/services/textToBpmn.ts` → `splitSentences` | Corta por salto de línea, `.` y `;`, y quita viñetas y numeración. | Pierde el número de paso (necesario para "vuelve al paso 4"). No separa ", si no", "caso contrario" dentro de la misma oración si no hay `;`. No quita comillas. |
+| `splitSubject` | Sujeto = palabras iniciales en mayúscula. Solo excluye `se, luego, después…` como **primera palabra**. | Toma "El", "En", "Fin" como rol (1). Deja "Luego, el Área Técnica" (2). En "Rol: Verbo" el verbo en mayúscula entra en el sujeto (3). No ve roles después de una cláusula inicial ("Después del informe, Asuntos Jurídicos…") (4, 6). |
+| `LaneRegistry.resolve` + `keywordProfile` | Busca en el catálogo por `includes` y, si no, arma un perfil por palabras clave. | Inventa rol ("Responsable de X", "Analista Contable") y sistema ("GDE", "ERP Financiero", "Portafirmas") (5). Si no hay sujeto, hereda el carril anterior sin avisar (4). |
+| `makeTask` | Título = resto de la frase en mayúscula inicial; `ServiceTask` si dice "sistema". | Sin infinitivo ni limpieza ("El expediente", "Que la documentación…") (6). "carga en el sistema SAP" pasa a Service Task (7). No hay Manual, Quality Checkpoint, Temporizador ni SubProcess (7). |
+| `classifySentence` / `BRANCH_RE` | Rama = "Si …, …"; decisión = "verifica si…" o "¿…?". | La pregunta repite la condición ("¿Ninguna cotización cumple?") (13, 14). Las etiquetas son la condición, no "Sí"/"No" (9). |
+| Construcción del grafo | Toda rama negativa termina en "Trámite rechazado". | "si no, pasa directo a Compras" acaba en un fin (10). "vuelve al paso 4" pasa a ser una tarea (11). Sin AND (12). Sin evento de inicio con disparador (8). "termina como 'X'", "Fin: X" y "se archiva" se ignoran (16, 17). |
+| `extractDuration` | "en/dentro de/en un plazo de" + N + unidad. | No acepta "dentro de **los** 5 días hábiles", "N días corridos" sin "en", "antes de las 48 h" (15). |
+| `TextToDiagramModal.tsx` → `handleGenerateFromText` | Genera y reemplaza el diagrama de inmediato. | Sin vista previa, sin confirmación y sin opción de agregar (18). |
+| `autoLayoutAndGeneratorService.ts` → `calculateProcessReadinessScore` | 6 controles de presencia (inicio, fin, ≥2 tareas, carril, n.º de conectores, descripciones). | No consulta al Auditor (`qualityLinter.ts`): da 100 % con ramas muertas o compuertas sin etiquetas (18). |
+
+**Medición inicial con el parser actual** (ejecutado sobre los 3 casos del pedido):
+
+| Caso | Carriles correctos | Carriles sobrantes | Tipos correctos | Conexiones correctas | Etiquetas de compuerta correctas |
+|---|---|---|---|---|---|
+| 1 (numerado) | 6 / 7 (falta Tesorería) | 2 ("En", "Fin") | 12 / 19 (+4 nodos sobrantes) | 10 / 21 | 0 / 6 |
+| 2 (prosa) | 2 / 4 (faltan Asuntos Jurídicos y Dirección) | 3 ("El", "Luego, el Área Técnica", "Finalmente, Mesa de Entradas") | 11 / 11 (+1 sobrante) | 9 / 10 | 0 / 2 |
+| 3 (Rol: tarea) | 4 / 4 | 5 ("Mesa de Entradas: Recibe"…) | 11 / 15 (+1 sobrante) | 12 / 17 | 0 / 5 |
+
+> **Criterio de conteo:** se compara contra el grafo esperado de 36.6 (nodo por nodo y conexión por conexión). Una conexión es correcta si une los nodos que corresponden, aunque el título no coincida. Las etiquetas se cuentan aparte. La entrega 1 incluye un script que recalcula esta tabla de forma automática.
+
+### 36.2. Arquitectura propuesta: pipeline por etapas (funciones puras)
+
+El módulo pasa de un archivo a una carpeta. Se conserva la importación `./textToBpmn` (el `index.ts` reexporta `buildDiagramFromText` con la misma firma), así que `autoLayoutAndGeneratorService.ts` no cambia de contrato.
+
+```
+src/services/textToBpmn/
+  lexicon.ts      stopwords que nunca son rol, conectores, verbos de control/espera/fin, herramientas, irregulares
+  normalize.ts    1) normalizar y separar oraciones y cláusulas (conserva el n.º de paso)
+  connectors.ts   2) quitar conectores iniciales ("Luego,", "Después del informe,", "Cuando …,", "En paralelo,")
+  roles.ts        3) extraer rol: "Rol: acción" → catálogo ABM (acentos, alias, fuzzy) → sujeto antes del verbo
+  action.ts       4) título = verbo en infinitivo + objeto (≤ 8 palabras, sin rol, artículos ni herramienta)
+  classify.ts     5) tipo por léxico: Service, User, Manual, QualityCheckpoint, Timer, SubProcess, Start, End
+  attributes.ts   7) plazo (SLA) y herramienta nombrada en el texto
+  flow.ts         6) representación intermedia (IR): pasos, compuertas XOR/AND, ramas, bucles, uniones
+  build.ts        IR → lanes/nodes/edges con el esquema actual (ids INI/TSK/SRV/MAN/QC/TMR/SUB/GTW/FIN)
+  lint.ts         C) validación y correcciones del resultado generado + advertencias de ambigüedad
+  ai.ts           B) modo IA opcional (Gemini) → misma IR → mismo build y lint
+  index.ts        buildDiagramFromText(text, roles) y analyzeText(text, roles) → { ir, diagram, warnings }
+```
+
+**Detalle por etapa:**
+
+1. **Normalización:**
+   - quita viñetas, numeración (guardando `stepNumber` para los bucles), comillas tipográficas y espacios dobles;
+   - separa oraciones por `.`/salto de línea y cláusulas por `;`, `, si no`, `caso contrario`, `en caso contrario`, `de lo contrario`;
+   - cuida no cortar montos como `$500.000`.
+2. **Conectores:** elimina al inicio `luego, después (de …), finalmente, entonces, a continuación, posteriormente, cuando …, una vez que …, en paralelo, simultáneamente, al mismo tiempo`. "En paralelo/simultáneamente/al mismo tiempo" se registra como marca de paralelismo para la etapa 6.
+3. **Rol (en orden de prioridad):**
+   - (a) `Rol: acción`, solo si lo que está antes de `:` no es una stopword como "Fin" o "Nota";
+   - (b) catálogo ABM de roles y unidades, normalizando acentos y mayúsculas, con alias (sin artículos ni plural simple) y fuzzy (Levenshtein ≤ 20 %);
+   - (c) secuencia de palabras en mayúscula antes del primer verbo conjugado, en cualquier posición después de la cláusula inicial ("…, la Dirección firma");
+   - **stopwords que nunca son rol:** El, La, Los, Las, Se, En, Fin, Si, Luego, Proceso, Cuando, Después, Finalmente, Una, Un…;
+   - sin rol → hereda el carril del paso anterior y queda marcado como **inferido** (se muestra en la vista previa).
+4. **Acción:**
+   - 3.ª persona → infinitivo (reglas `-a→-ar`; `-e→-er/-ir` con una lista de verbos en `-ir` e irregulares: resuelve→resolver, devuelve→devolver, pide→pedir…);
+   - quita artículos, clíticos ("le", "la"), complementos de herramienta ("en el sistema SAP", "por correo electrónico") y el plazo;
+   - "controla que la documentación esté completa" → "Controlar documentación";
+   - límite de 8 palabras.
+5. **Tipo:**
+
+   | Tipo | Pistas en el texto |
+   |---|---|
+   | Service Task | "el sistema …", "automáticamente", "mail automático" |
+   | User Task | persona + sistema ("carga en SAP") o caso por defecto |
+   | Manual Task | recibe mercadería/bienes, firma en papel, traslada, devuelve mercadería |
+   | Quality Checkpoint | controla, verifica, inspecciona, audita, valida |
+   | Temporizador | "se espera", "esperar X", "transcurridos X días" |
+   | SubProcess | "(subproceso)", "subproceso de", "se ejecuta el procedimiento" |
+   | Inicio | "el proceso comienza/inicia cuando …": el nombre es el disparador en participio ("Reclamo presentado por la web") |
+   | Fin | "Fin: X", "termina como 'X'", "se archiva el expediente" → "Expediente archivado" |
+
+   Una oración "X y Y" del mismo rol se separa en dos nodos solo si el segundo verbo es de control (→ Quality Checkpoint) o de cierre (→ Fin). Si no, queda un título compuesto ("Registrar factura y pagar al proveedor").
+6. **Flujo:**
+   - **XOR de 2 vías:** pregunta afirmativa y sin artículo ("¿Monto > $500.000?", "¿Alguna cotización cumple?", "¿Documentación completa?", "¿Mercadería conforme?"), con salidas **Sí/No**.
+   - **Rama sin acción** ("pasa directo a X", "continúa"): se une al paso siguiente o al primer paso del carril X; **no** a un fin.
+   - **XOR de N vías:** "si es bajo…; si es medio…; si es alto…" → "¿Nivel de riesgo?" con salidas Bajo/Medio/Alto y compuerta de unión.
+   - **Bucles:** "vuelve al paso N" busca por número de paso; "vuelve a recibir…" busca por título (similitud). Si el destino no existe, la rama sigue y se agrega una advertencia.
+   - **Paralelo:** marca de paralelismo o "X … y Y …" con dos roles distintos → AND de división + una tarea por rol + AND de unión.
+   - **Uniones:** con 2 o más ramas que continúan y tienen tareas → compuerta de unión; con una sola rama con tareas, conexión directa.
+   - **Fin:** una rama solo termina en un fin si el texto lo dice. El flujo principal cierra con el fin explícito o, si no lo hay, con uno nombrado según 36.8-3.
+7. **Atributos:**
+   - **SLA:** `N horas|hs|h`, `N días hábiles|corridos`, `N semanas`, con `en/dentro de (los)/en un plazo de/antes de (las)`; también acepta números en palabras.
+   - **Herramienta:** solo si el texto la nombra: SAP, GDE, ERP, correo electrónico/mail, Excel, portal web/la web, sistema X. Si no, queda vacía.
+   - **Responsable:** vacío salvo coincidencia real con el catálogo.
+
+### 36.3. Validación del resultado (C)
+
+`lint.ts` recorre el diagrama generado antes de mostrarlo:
+
+| Regla | Acción |
+|---|---|
+| Exactamente un inicio | Advertencia si hay 0 o más de 1 |
+| Cada nodo alcanza un fin (recorrido inverso desde los fines, contemplando bucles) | Advertencia con el nombre del nodo |
+| Sin nodos huérfanos | Advertencia |
+| Cada XOR con ≥ 2 salidas etiquetadas | Advertencia |
+| Carril sin tareas | Se elimina automáticamente (se informa) |
+| Carriles duplicados por alias ("Mesa de Entradas" / "Mesa de entrada") | Se fusionan automáticamente (se informa) |
+| Ambigüedad del parser | "No encontré el rol del paso 7 (se usó *Compras*)", "El paso 6 vuelve al paso 12, que no existe", "No entendí la oración: …" |
+
+### 36.4. Vista previa antes de aplicar (D)
+
+`TextToDiagramModal.tsx` pasa a tener dos pasos:
+1. El botón **"Analizar texto"** muestra la vista previa.
+2. La vista previa contiene:
+   - **Carriles detectados:** cada uno se puede renombrar en línea o fusionar con otro desde un selector.
+   - **Pasos:** n.º, ícono de tipo, título, carril (cambiable desde un selector), SLA, herramienta y la marca "rol inferido".
+   - **Advertencias** del linter.
+   - Botones **"Reemplazar diagrama"** (pide confirmación si el lienzo tiene nodos), **"Agregar al diagrama"** (ver 36.8-2), **"Volver a editar"** y **"Cancelar"**.
+   - El modo IA (si está activo) usa la misma vista previa.
+3. **Deshacer** sigue igual: una sola instantánea antes de aplicar.
+4. Usa las clases móviles de `PST-122` (pantalla completa en celular).
+
+### 36.5. "Salud PDF" refleja el Auditor (E)
+
+`calculateProcessReadinessScore` suma dos controles:
+- **Sin errores críticos del Auditor:** usa `runQualityAudit`, ya existente.
+- **Sin advertencias de topología/BPMN:** compuertas sin etiqueta, ramas sin fin.
+
+El indicador del encabezado muestra el primer problema en el tooltip. Al Auditor se le agrega la regla `ERR-TOP-005` ("el elemento no alcanza ningún fin"), para que los bucles sin salida también cuenten. Ver 36.8-5.
+
+### 36.6. Tests (F)
+
+`tests-client/textToBpmn.cases.test.ts` toma los 3 textos como fixtures y verifica lo indicado como ESPERADO en el pedido. Los títulos se comparan normalizados: "empieza con" verbo + sustantivo clave.
+
+**Caso 1:**
+- 7 carriles exactos, sin "En" ni "Fin";
+- SAP en el paso 1 y 48 h en el paso 2;
+- XOR "¿Monto > $500.000?": Sí → Autorizar compra → Solicitar cotizaciones; No → Solicitar cotizaciones;
+- XOR "¿Alguna cotización cumple?" con No de vuelta a "Solicitar cotizaciones";
+- AND de división y unión con "Emitir orden de compra" (Compras) y "Reservar fondos" (Tesorería);
+- "Inspeccionar calidad" como Quality Checkpoint;
+- XOR "¿Mercadería conforme?": No → Devolver al proveedor → Fin "Compra rechazada"; Sí → Registrar factura… → Fin "Compra cerrada".
+
+**Caso 2:**
+- inicio "Reclamo presentado por la web";
+- 4 carriles;
+- SLA de 5 días hábiles en "Emitir dictamen";
+- No → "Notificar rechazo" → Fin "Expediente archivado";
+- "correo electrónico" como herramienta de la última tarea;
+- ningún título con "Luego", "Después del informe", "Cuando…" ni "Finalmente".
+
+**Caso 3:**
+- 4 carriles;
+- "Controlar documentación" como Quality Checkpoint;
+- XOR "¿Documentación completa?": No → Solicitar subsanación, que vuelve a "Recibir expediente";
+- "Realizar inspección en campo" como SubProcess;
+- XOR "¿Nivel de riesgo?" con salidas Bajo, Medio y Alto, y unión;
+- Temporizador "10 días corridos";
+- Fin "Expediente archivado".
+
+**Casos borde:**
+- texto vacío → `null` sin excepción;
+- un solo paso → inicio, tarea y fin;
+- rol inexistente → hereda y advierte;
+- bucle a un paso inexistente → advertencia y la rama continúa;
+- "Fin: X" sin tareas;
+- sin herramienta en el texto → `itSystem` vacío.
+
+**Unitarios por etapa:** infinitivo, conectores, rol, SLA, herramienta y pregunta afirmativa.
+
+**Además:**
+- `0` errores críticos de `runQualityAudit` y `0` superposiciones tras `autoLayoutProcessCanvas` en los 3 casos;
+- los 4 tests actuales de `textToBpmn.test.ts` se revisan: los que esperan "Trámite rechazado" en toda rama negativa cambian, porque ese comportamiento es justamente el error 10;
+- un script de precisión recalcula la tabla de 36.1 con el parser nuevo, y el resultado se anota en este plan.
+
+**Modo IA:** tests con respuestas de Gemini simuladas: una válida, una con JSON inválido, una que no cumple el esquema y un error de red. En los tres últimos casos se usa el parser.
+
+### 36.7. Modo IA opcional (B)
+
+- `ai.ts` arma el pedido para el proxy ya existente `/api/ai/generate`; la clave sigue solo en el servidor. Usa:
+  - instrucción de sistema BPMN en español;
+  - `responseMimeType: application/json` y `responseSchema` estricto: lanes, nodes (type, title, lane, sla, tool) y edges (from, to, label).
+- La respuesta se valida a mano (tipos permitidos, referencias de carril y nodo existentes, sin ciclos sin salida) y se convierte a la misma IR. Pasa por `build` y `lint`, y se muestra en la misma vista previa.
+- **Bandera:** constante `TEXT_TO_BPMN_AI_ENABLED` más un interruptor "Usar IA (Gemini)" en el modal, visible solo si `hasGeminiAccess()` y apagado por defecto.
+- **Fallback:** si hay error, tiempo agotado (25 s) o validación fallida, se usa el parser y aparece el aviso "La IA no devolvió un diagrama válido; se usó el analizador local".
+
+### 36.7.1. Resultado de la entrega 1 (`PST-123`, 2026-12-03)
+
+- **Implementado:**
+  - `src/services/textToBpmn/` con las etapas de 36.2 (`lexicon`, `normalize`, `roles`, `action`, `attributes`, `flow`, `build`, `index`). Reemplaza a `textToBpmn.ts` con la misma firma de `buildDiagramFromText`, y suma `analyzeText`, que devuelve el diagrama intermedio y las advertencias para la vista previa.
+  - **Auditor:** las compuertas de unión (2 o más entradas) ya no se marcan como "Compuerta con única salida".
+  - **Carriles:** el encabezado no repite el nombre cuando el rol coincide ("Compras — Compras") y no completa "GDE" por defecto.
+- **Tabla de precisión** (recalculada por `tests-client/textToBpmnCases.test.ts`):
+
+  | Caso | Carriles | Tipos | Conexiones | Etiquetas |
+  |---|---|---|---|---|
+  | 1 (numerado) | antes 6/7 (+2) → **7/7 (+0)** | antes 12/19 (+4) → **19/19 (+0)** | antes 10/21 → **21/21 (+0)** | antes 0/6 → **6/6** |
+  | 2 (prosa) | antes 2/4 (+3) → **4/4 (+0)** | antes 11/11 (+1) → **11/11 (+0)** | antes 9/10 → **10/10 (+0)** | antes 0/2 → **2/2** |
+  | 3 (Rol: tarea) | antes 4/4 (+5) → **4/4 (+0)** | antes 11/15 (+1) → **15/15 (+0)** | antes 12/17 → **17/17 (+0)** | antes 0/5 → **5/5** |
+
+  "Tipos" exige además el carril correcto en cada tarea. Los 3 casos dan 0 errores y 0 advertencias del Auditor, y 0 superposiciones tras Auto-Ordenar.
+- **Tests:**
+  - 25 nuevos: 3 casos × 2, 3 verificaciones de atributos, la tabla, 6 por etapa (infinitivo, conectores, rol, SLA/herramienta, preguntas, títulos) y 9 casos borde;
+  - 2 tests anteriores actualizados: las salidas pasan a ser "Sí"/"No" y el título "Emitir dictamen";
+  - total del cliente: 70.
+- **Prueba de robustez:** 9 textos que no son fixtures (viñetas, prosa sin roles, punto y coma, "de lo contrario", "el sistema…", un texto de 5000 caracteres sin espacios). Ninguno produjo excepciones. Se corrigieron:
+  - actores externos en minúscula ("El cliente envía…");
+  - cierres sin objeto ("y se rechaza" → "Pedido rechazado");
+  - "el sistema" en el título;
+  - tope de 120 caracteres en títulos y nombres.
+- **Pendiente para la entrega 2:** el modal sigue aplicando el diagrama directamente; la vista previa y la confirmación llegan con `PST-124`.
+
+### 36.8. Decisiones a confirmar antes de implementar
+
+1. **Temporizador:** no existe un evento intermedio de temporizador en el esquema. Se usaría el tipo `TimerBoundaryEvent` ya existente como nodo dentro del flujo (los proyectos de ejemplo ya lo usan así), sin tipos nuevos. *Recomendado: sí.*
+2. **"Agregar al diagrama"** (los carriles son franjas horizontales y "Auto-Ordenar" reacomoda todo el lienzo):
+   - el fragmento se ubica a la derecha del contenido actual, sin mover los nodos existentes;
+   - los carriles con el mismo nombre se reutilizan y los nuevos se agregan abajo;
+   - el fragmento **no** se conecta solo al flujo existente (queda con su propio inicio y fin para que el usuario lo enlace).
+
+   *Recomendado: así.* Alternativa: agregar y ejecutar Auto-Ordenar sobre todo el lienzo.
+3. **Fin del flujo principal cuando el texto no lo nombra:** usar el participio de la última tarea ("Resolución notificada") y, si no se puede, "Fin del proceso". *Recomendado: sí* (hoy es "Fin del procedimiento").
+4. **Rol y sistema del carril:**
+   - el rol del carril es el texto detectado (el carril "Jefe de Área" tiene rol "Jefe de Área"); se deja de inventar "Responsable de…" y "Analista…";
+   - sistema del carril vacío salvo coincidencia con el catálogo.
+
+   *Recomendado: sí.*
+5. **Salud PDF:**
+   - pasa de 6 a 8 controles (36.5);
+   - con algún error crítico del Auditor, el puntaje queda topeado en 60 % y el indicador en ámbar o rojo.
+
+   *Recomendado: sí.*
+6. **Edición en la vista previa:** carriles (renombrar o fusionar) y carril de cada paso. El tipo y el título se corrigen luego en el lienzo. *Recomendado: sí*, para no duplicar el panel de Propiedades.
+7. **Alcance y expectativa:** el parser sigue siendo de reglas, en español. Se exige 100 % en los 3 casos y en los casos borde. Textos con estructuras muy distintas pueden necesitar ajustes; las advertencias de la vista previa indican dónde. Conviene sumar más textos reales como fixtures a futuro.
+8. **Entregas:** un commit y push por entrega, con la versión `3.4.0` al final:
+
+   | Entrega | Historia | Contenido |
+   |---|---|---|
+   | 1 | `PST-123` | Pipeline A + tests de los 3 casos y casos borde + tabla de precisión |
+   | 2 | `PST-124` | Linter C + vista previa D + Reemplazar/Agregar con confirmación |
+   | 3 | `PST-125` | Salud PDF E + regla `ERR-TOP-005` |
+   | 4 | `PST-126` | Modo IA B con bandera, validación y fallback |
+
+   *Recomendado: sí.*

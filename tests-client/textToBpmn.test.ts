@@ -61,7 +61,8 @@ describe('Generador Texto a BPMN (PST-112)', () => {
 
     const gtwOutgoing = res.edges.filter((e) => e.source === gtw.id);
     expect(gtwOutgoing).toHaveLength(2);
-    expect(gtwOutgoing.map((e) => e.data?.conditionText)).toEqual(['Cumple', 'No cumple']);
+    // PST-123: salidas Sí/No (antes, el texto de la condición)
+    expect(gtwOutgoing.map((e) => e.data?.conditionText)).toEqual(['Sí', 'No']);
 
     const dictamenTask = res.nodes.find((n) => n.data.title.toLowerCase().includes('dictamen'));
     expect(dictamenTask).toBeDefined();
@@ -107,7 +108,7 @@ describe('Generador Texto a BPMN (PST-112)', () => {
     const built = buildDiagramFromText(text)!;
     const gateways = built.nodes.filter((n) => n.type === 'ExclusiveGateway');
     expect(gateways).toHaveLength(1);
-    expect(built.nodes.some((n) => n.data.title.includes('Emite el dictamen'))).toBe(true);
+    expect(built.nodes.some((n) => n.data.title.includes('Emitir dictamen'))).toBe(true);
 
     const laidOut = autoLayoutProcessCanvas(wrapInProject(built));
     const audit = runQualityAudit(laidOut.nodes, laidOut.edges, laidOut.pools);

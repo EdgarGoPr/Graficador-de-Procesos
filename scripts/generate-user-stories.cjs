@@ -1095,6 +1095,15 @@ function generateExcel() {
       criteriosAceptacion: '1. En celular (< 768 px) los modales de Iniciar sesión, Nuevo proyecto, Editar ficha, Nueva versión, Participantes, Exportar y Paleta de comandos ocupan toda la pantalla (100dvh) sin bordes redondeados.\n2. Campos en una sola columna con la etiqueta arriba.\n3. La barra de acciones principales queda fija al pie, respeta el área segura del dispositivo y sus botones miden al menos 48 px.\n4. Cabecera fija con botón Cerrar de 44 px; el cuerpo desplaza por su cuenta.\n5. Controles de al menos 44 px y campos de 16 px dentro de los formularios.\n6. En tableta y escritorio los formularios se ven igual que antes (tarjeta centrada); los máximos de altura usan dvh.\n7. Verificado en navegador a 360×740, 430×932 y 1440×900.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-123',
+      modulo: 'Generador Texto a BPMN',
+      titulo: 'Analizador por etapas de alta precisión: roles, títulos en infinitivo, tipos, XOR/AND, bucles, SLA y herramientas',
+      historiaUsuario: 'Como analista de procesos, quiero pegar la descripción de un procedimiento en español y obtener carriles, tareas, compuertas y conectores correctos, para no tener que corregir a mano el diagrama generado.',
+      criteriosAceptacion: '1. Carriles sin palabras sueltas ("El", "En", "Fin"), sin conectores ("Luego, …") ni verbos ("Mesa de Entradas: Recibe"); los alias se fusionan y los roles a mitad de oración se detectan.\n2. Títulos con verbo en infinitivo + objeto (máx. 8 palabras), sin rol, artículos, destinatarios ni conectores.\n3. Tipos por léxico: Service (el sistema/automático), User, Manual (acción física), Punto de Control (controla/verifica/inspecciona), Temporizador (se espera), Subproceso, Inicio con disparador y Fin con nombre.\n4. XOR con pregunta afirmativa y salidas Sí/No; N vías con "¿Nivel de …?" y unión; "pasa directo a X" no termina en un fin; bucles "vuelve al paso N / a <acción>" como conexión hacia atrás; paralelo AND con división y unión.\n5. SLA en horas, días hábiles/corridos, semanas y meses; herramienta solo si el texto la nombra; sin responsables inventados.\n6. Los 3 casos de prueba reales dan 100 % en carriles, tipos, conexiones y etiquetas, con 0 errores y 0 advertencias del Auditor.\n7. Casos borde: texto vacío, un solo paso, sin rol (hereda y avisa), bucle a un paso inexistente (avisa y continúa).\n8. El Auditor deja de marcar como "Compuerta con única salida" a las compuertas de unión.\n9. Sin cambios en el esquema JSON ni en el deshacer.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');
