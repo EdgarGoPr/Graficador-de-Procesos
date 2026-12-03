@@ -1,5 +1,25 @@
 # CHANGELOG – ProcesStudio
 
+## 3.3.0 – Experiencia móvil y táctil (2026-12-03) · `PST-118` a `PST-122`
+
+Rama: `main`. **Sin migraciones de base** ni cambios en el formato JSON de los proyectos ni en la lógica de negocio.
+
+**Qué cambió**
+- **Breakpoints (`src/hooks/useBreakpoint.ts`):** `useIsMobile`, `useIsTablet`, `useIsDesktop` y `useLayoutMode` (celular < 768 px, tableta < 1024 px, escritorio).
+- **Editor en celular y tableta (`PST-118`, `EditorLayout.tsx`):**
+  - **celular:** lienzo a pantalla completa; botón "+" con una grilla de elementos que crea el nodo en el centro visible; Propiedades y Navegador en una hoja inferior (40 % / 90 %) que se arrastra, se cierra deslizando hacia abajo y tiene un botón Cerrar.
+  - **tableta:** un solo panel lateral superpuesto a la vez.
+  - **tocar un nodo** abre Propiedades y lo centra sobre el área visible.
+- **Encabezado (`PST-119`):** menú hamburguesa en celular con todas las acciones según permisos. Deshacer y Rehacer quedan en la barra del lienzo en celular y tableta.
+- **Lienzo táctil (`PST-120`):** encuadre legible al abrir (zoom mínimo de 35 %), minimapa ocultable, controles de 44 px, zona táctil ampliada en los handles y modo "Conectar" (tocar origen y luego destino).
+- **Accesibilidad táctil y lista de proyectos (`PST-121`):** controles de 44 px y textos de al menos 12 px en los paneles táctiles; campos de 16 px en celular; tarjetas con un botón "Abrir" grande y un menú "⋯" para las acciones secundarias.
+- **Formularios (`PST-122`):** en celular, 7 formularios a pantalla completa, en una columna, con la barra de acciones fija abajo y respetando el área segura.
+- **Base:** `100dvh` en lugar de `100vh`, `viewport-fit=cover` y sin scroll horizontal.
+
+**Pendiente de prueba en un dispositivo real:** pellizco y paneo con dos dedos (no se pueden simular en el navegador automatizado).
+
+**Tests:** 45 en `tests-client/` (11 nuevos: modo de layout, snap de la hoja inferior y centrado sobre el área visible).
+
 ## 3.2.0 – Fase 3: Lógica de modelado y métricas (2026-11-16) · `PST-112` a `PST-116`
 
 Rama: `fase-3-modelado`. **Sin migraciones de base**: publicación directa.
