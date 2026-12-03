@@ -35,8 +35,11 @@ import {
   Users,
   Pencil,
   Wand2,
-  Search
+  Search,
+  Menu
 } from 'lucide-react';
+import { MobileNavDrawer, NavSection } from './MobileNavDrawer';
+import { useLayoutMode } from '../../hooks/useBreakpoint';
 
 interface HeaderProps {
   onOpenNewProjectModal: () => void;
@@ -203,25 +206,132 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
 
   const isAnalyticalViewActive = ['FLOWCHART', 'SIPOC', 'RACI', 'REPORT'].includes(activeView);
 
+  // ── Menú ☰ de móvil (PST-119): mismas acciones y permisos que el header de escritorio ──
+  const layoutMode = useLayoutMode();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const openNavigator = () => {
+    setPropertiesPanelOpen(true);
+    setActiveRightTab('NAVIGATOR');
+  };
+
+  const mobileSections: NavSection[] = [
+    {
+      title: 'Navegación',
+      items: [
+        ...(canAccessDashboard
+          ? [{ key: 'dashboard', label: 'Proyectos', icon: LayoutDashboard, onClick: handleGoToDashboard, active: activeView === 'DASHBOARD' }]
+          : []),
+        ...(canAccessCanvas && currentProject
+          ? [{ key: 'canvas', label: 'Lienzo', icon: GitGraph, onClick: () => setActiveView('CANVAS'), active: activeView === 'CANVAS' }]
+          : []),
+        {
+          key: 'search',
+          label: 'Buscar',
+          description: 'Buscador global y comandos',
+          icon: Search,
+          onClick: () => setCommandPaletteOpen(true)
+        }
+      ]
+    },
+    {
+      title: 'Vistas',
+      items: currentProject
+        ? [
+            ...(canAccessReport
+              ? [{ key: 'report', label: 'Manual PDF', description: `Completitud documental: ${readiness.scorePercentage}%`, icon: FileCheck, iconClass: 'text-amber-400', onClick: () => setActiveView('REPORT'), active: activeView === 'REPORT' }]
+              : []),
+            ...(canAccessSipoc
+              ? [{ key: 'sipoc', label: 'Matriz SIPOC', icon: Table, iconClass: 'text-emerald-400', onClick: () => setActiveView('SIPOC'), active: activeView === 'SIPOC' }]
+              : []),
+            ...(canAccessRaci
+              ? [{ key: 'raci', label: 'Matriz RACI', icon: GitGraph, iconClass: 'text-purple-400', onClick: () => setActiveView('RACI'), active: activeView === 'RACI' }]
+              : []),
+            ...(canAccessFlowchart
+              ? [{ key: 'flowchart', label: 'Flujograma Secuencial', icon: Workflow, iconClass: 'text-sky-400', onClick: () => setActiveView('FLOWCHART'), active: activeView === 'FLOWCHART' }]
+              : [])
+          ]
+        : []
+    },
+    {
+      title: 'Proyecto',
+      items: [
+        ...(currentProject && canAccessExportCenter
+          ? [{ key: 'export', label: 'Exportar', description: 'PDF, PNG, SVG, BPMN XML y Word', icon: ArrowDownToLine, onClick: () => setExportCenterModalOpen(true) }]
+          : []),
+        ...(currentProject && canManageParticipants
+          ? [
+              { key: 'participants', label: 'Permisos y participantes', icon: Users, onClick: () => setIsParticipantsModalOpen(true) },
+              { key: 'edit', label: 'Editar ficha del proceso', description: 'Título, código, autor y unidad', icon: Pencil, iconClass: 'text-amber-400', onClick: () => setIsEditModalOpen(true) }
+            ]
+          : []),
+        ...(currentProject && canAccessCanvas
+          ? [{ key: 'revision', label: 'Guardar nueva versión', description: 'Versión inmutable del proyecto', icon: GitCommit, onClick: () => setIsRevisionModalOpen(true) }]
+          : []),
+        ...(canCreateProjects
+          ? [{ key: 'new', label: 'Nuevo proyecto', icon: Plus, onClick: onOpenNewProjectModal }]
+          : [])
+      ]
+    },
+    {
+      title: 'Herramientas',
+      items:
+        currentProject && canAccessToolsMenu
+          ? [
+              { key: 'text2bpmn', label: 'Texto a BPMN / Plantillas', icon: Wand2, iconClass: 'text-sky-400', onClick: () => setTextToDiagramModalOpen(true) },
+              { key: 'autolayout', label: 'Auto-Ordenar Lienzo', icon: Sparkles, iconClass: 'text-emerald-400', onClick: handleAutoLayout },
+              { key: 'vault', label: 'Bóveda Documental IA', icon: Sparkles, iconClass: 'text-violet-400', onClick: () => setDocumentationModalOpen(true) },
+              { key: 'audit', label: 'Auditor de Calidad', icon: Shield, iconClass: 'text-emerald-400', onClick: () => setQualityAuditModalOpen(true) },
+              { key: 'simulation', label: 'Simulador de Flujos', icon: Flame, iconClass: 'text-amber-400', onClick: () => setSimulationModalOpen(true) },
+              { key: 'diff', label: 'Comparar Versiones', icon: GitCompare, iconClass: 'text-sky-400', onClick: () => setVersionDiffModalOpen(true) },
+              ...(activeView === 'CANVAS'
+                ? [{ key: 'navigator', label: 'Navegador de Jerarquías', icon: Compass, iconClass: 'text-purple-400', onClick: openNavigator }]
+                : [])
+            ]
+          : []
+    }
+  ];
+
+  const isMobile = layoutMode === 'mobile';
+  const isDesktop = layoutMode === 'desktop';
+
   return (
     <>
       <header
         style={{ backgroundColor: 'var(--theme-surface)' }}
-        className="h-14 border-b border-theme-border bg-theme-surface px-4 flex items-center justify-between z-30 shrink-0 select-none shadow-sm transition-colors"
+        className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-30 shrink-0 select-none shadow-sm transition-colors"
       >
         {/* Left: Logo & Project Details */}
-        <div className="flex items-center space-x-3 shrink-0">
-          <div
+        {/* lg: el bloque puede achicarse (el título se trunca) para que el resto del header nunca quede fuera */}
+        <div className="flex items-center space-x-2 lg:space-x-3 min-w-0 flex-1 md:flex-none md:shrink-0 lg:shrink lg:min-w-0">
+          <button
+            type="button"
             onClick={handleGoToDashboard}
-            className="cursor-pointer group hover:opacity-90 transition-opacity"
+            className="cursor-pointer group hover:opacity-90 transition-opacity shrink-0 min-h-11 min-w-11 flex items-center justify-center"
             title="Ir al panel de proyectos"
+            aria-label="Ir al panel de proyectos"
           >
-            <LogoPS size="sm" />
+            {/* Móvil y tablet: solo isotipo (el header no tiene lugar). Escritorio: igual que antes (PST-119). */}
+            <LogoPS size="sm" showText={isDesktop} />
+          </button>
+
+          {/* Móvil: título corto del proyecto o de la sección */}
+          <div className="md:hidden min-w-0 flex-1">
+            <div className="text-sm font-bold text-theme-text truncate leading-tight">
+              {currentProject && activeView !== 'DASHBOARD'
+                ? currentProject.documentControl.documentTitle
+                : 'Proyectos'}
+            </div>
+            {currentProject && activeView !== 'DASHBOARD' && (
+              <div className="text-xs text-theme-text-muted font-mono truncate leading-tight">
+                {currentProject.documentControl.documentCode} · v{currentProject.documentControl.version}
+              </div>
+            )}
           </div>
 
           {currentProject ? (
-            <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border">
-              <div className="max-w-xs xl:max-w-sm truncate">
+            <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0">
+              <div className="max-w-xs xl:max-w-sm truncate min-w-0">
                 <div className="flex items-center space-x-1.5">
                   <span className="text-xs font-bold text-theme-text truncate block">
                     {currentProject.documentControl.documentTitle}
@@ -282,19 +392,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
         </div>
 
         {/* Center: Primary View Options & Dropdowns (Unified "Herramientas" Design) */}
-        <div className="flex items-center space-x-2">
+        {/* Tablet: solo íconos (etiqueta accesible); móvil: dentro del menú ☰ (PST-119) */}
+        <div className="hidden md:flex items-center space-x-1.5 lg:space-x-2">
           {/* Projects Dashboard */}
           {canAccessDashboard && (
             <button
               onClick={() => setActiveView('DASHBOARD')}
-              className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              aria-label="Proyectos"
+              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 activeView === 'DASHBOARD'
                   ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                   : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
               }`}
             >
-              <LayoutDashboard className="w-3.5 h-3.5 text-theme-accent" />
-              <span>Proyectos</span>
+              <LayoutDashboard className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
+              <span className="hidden lg:inline">Proyectos</span>
             </button>
           )}
 
@@ -302,14 +414,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           {canAccessCanvas && (
             <button
               onClick={() => setActiveView('CANVAS')}
-              className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              aria-label="Lienzo"
+              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 activeView === 'CANVAS'
                   ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                   : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
               }`}
             >
-              <GitGraph className="w-3.5 h-3.5 text-theme-accent" />
-              <span>Lienzo</span>
+              <GitGraph className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
+              <span className="hidden lg:inline">Lienzo</span>
             </button>
           )}
 
@@ -321,14 +434,17 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   setIsViewsMenuOpen((v) => !v);
                   setIsToolsMenuOpen(false);
                 }}
-                className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                aria-label="Vistas y Manual PDF"
+                aria-expanded={isViewsMenuOpen}
+                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
                   isAnalyticalViewActive || isViewsMenuOpen
                     ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                     : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
                 }`}
               >
-                <Table className="w-3.5 h-3.5 text-theme-accent" />
-                <span>Vistas & Manual PDF</span>
+                <Table className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
+                <span className="hidden lg:inline xl:hidden">Vistas</span>
+                <span className="hidden xl:inline">Vistas & Manual PDF</span>
                 <ChevronDown className={`w-3 h-3 text-theme-text-muted transition-transform ${isViewsMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
@@ -426,14 +542,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   setIsToolsMenuOpen((t) => !t);
                   setIsViewsMenuOpen(false);
                 }}
-                className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                aria-label="Herramientas"
+                aria-expanded={isToolsMenuOpen}
+                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
                   isToolsMenuOpen
                     ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                     : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-theme-accent" />
-                <span>Herramientas</span>
+                <Sparkles className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
+                <span className="hidden lg:inline">Herramientas</span>
                 <ChevronDown className={`w-3 h-3 text-theme-text-muted transition-transform ${isToolsMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
@@ -601,11 +719,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
         </div>
 
         {/* Right: Unified Action Cluster & Integrated User Profile Menu */}
-        <div className="flex items-center space-x-2 shrink-0">
+        <div className="flex items-center space-x-1.5 lg:space-x-2 shrink-0">
           {/* Quick Search / Command Palette (Ctrl+K) */}
           <button
             onClick={() => setCommandPaletteOpen(true)}
-            className="p-2 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface border border-theme-border/80 text-theme-text-muted hover:text-theme-accent transition-all cursor-pointer"
+            aria-label="Buscar"
+            className="hidden md:block md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-2 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface border border-theme-border/80 text-theme-text-muted hover:text-theme-accent transition-all cursor-pointer"
             title="Buscador Global y Paleta de Comandos Rápida (Ctrl + K)"
           >
             <Search className="w-3.5 h-3.5" />
@@ -615,12 +734,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           {currentProject && (
             <div className="flex items-center space-x-1.5">
               {/* History Undo / Redo */}
+              {/* En móvil y tablet, Deshacer/Rehacer están en la barra del lienzo (PST-119) */}
               {canAccessCanvas && (
-                <div className="flex items-center bg-theme-surface-subtle p-0.5 rounded-xl border border-theme-border/80">
+                <div className="hidden lg:flex items-center bg-theme-surface-subtle p-0.5 rounded-xl border border-theme-border/80">
                   <button
                     onClick={handleUndo}
                     disabled={!canUndo}
-                    className={`p-1.5 rounded-lg transition-all ${
+                    className={`md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg transition-all ${
                       canUndo
                         ? 'text-theme-text hover:text-theme-accent hover:bg-theme-surface cursor-pointer'
                         : 'text-theme-text-muted/40 cursor-not-allowed opacity-40'
@@ -632,7 +752,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   <button
                     onClick={handleRedo}
                     disabled={!canRedo}
-                    className={`p-1.5 rounded-lg transition-all ${
+                    className={`md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg transition-all ${
                       canRedo
                         ? 'text-theme-text hover:text-theme-accent hover:bg-theme-surface cursor-pointer'
                         : 'text-theme-text-muted/40 cursor-not-allowed opacity-40'
@@ -645,12 +765,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
               )}
 
               {/* Document Workspace Action Group */}
-              <div className="flex items-center space-x-1 bg-theme-surface-subtle p-1 rounded-xl border border-theme-border/80">
+              <div className="hidden md:flex items-center space-x-1 bg-theme-surface-subtle p-1 rounded-xl border border-theme-border/80">
                 {/* Manage Participants (Admin or Creator) */}
                 {canManageParticipants && (
                   <button
                     onClick={() => setIsParticipantsModalOpen(true)}
-                    className="p-1.5 rounded-lg text-theme-text hover:text-theme-accent hover:bg-theme-surface transition-all cursor-pointer"
+                    className="md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg text-theme-text hover:text-theme-accent hover:bg-theme-surface transition-all cursor-pointer"
                     title="Gestionar participantes y permisos de este proyecto"
                   >
                     <Users className="w-3.5 h-3.5" />
@@ -661,7 +781,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                 {canAccessExportCenter && (
                   <button
                     onClick={() => setExportCenterModalOpen(true)}
-                    className="p-1.5 rounded-lg text-theme-text hover:text-theme-accent hover:bg-theme-surface transition-all cursor-pointer"
+                    className="md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg text-theme-text hover:text-theme-accent hover:bg-theme-surface transition-all cursor-pointer"
                     title="Centro de Exportación: Manual Oficial PDF, PNG HD, SVG, BPMN XML y Word"
                   >
                     <ArrowDownToLine className="w-3.5 h-3.5" />
@@ -673,7 +793,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   <button
                     onClick={() => setIsRevisionModalOpen(true)}
                     disabled={isSaving}
-                    className="p-1.5 rounded-lg text-theme-text hover:text-theme-accent hover:bg-theme-surface transition-all cursor-pointer"
+                    className="md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg text-theme-text hover:text-theme-accent hover:bg-theme-surface transition-all cursor-pointer"
                     title="Guardar como nueva versión inmutable"
                   >
                     <GitCommit className="w-3.5 h-3.5" />
@@ -686,7 +806,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                 <button
                   onClick={handleSave}
                   disabled={isSaving}
-                  className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
+                  aria-label={isSaving ? 'Guardando cambios' : hasUnsavedChanges ? 'Guardar cambios' : 'Todos los cambios guardados'}
+                  className={`flex items-center justify-center space-x-1.5 px-3 py-1.5 max-lg:h-11 max-lg:min-w-11 max-lg:px-3 rounded-xl text-sm md:text-xs font-bold transition-all shadow-sm cursor-pointer ${
                     hasUnsavedChanges
                       ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white animate-pulse shadow-blue-500/20'
                       : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
@@ -699,7 +820,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                       : 'Todos los cambios guardados (Ctrl+S)'
                   }
                 >
-                  <Save className="w-3.5 h-3.5" />
+                  <Save className="w-5 h-5 md:w-3.5 md:h-3.5" />
                   {(isSaving || hasUnsavedChanges) && (
                     <span className="hidden md:inline">
                       {isSaving ? 'Guardando...' : 'Guardar'}
@@ -714,10 +835,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           {canCreateProjects && (
             <button
               onClick={onOpenNewProjectModal}
-              className={`flex items-center space-x-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              aria-label="Crear un nuevo proyecto"
+              className={`hidden md:flex items-center space-x-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 !currentProject
                   ? 'px-3 py-1.5 bg-theme-accent/15 hover:bg-theme-accent hover:text-white border-theme-accent/30 text-theme-accent shadow-sm'
-                  : 'p-1.5 bg-theme-surface-subtle hover:bg-theme-surface text-theme-text hover:text-theme-accent border-theme-border/80'
+                  : 'md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 bg-theme-surface-subtle hover:bg-theme-surface text-theme-text hover:text-theme-accent border-theme-border/80'
               }`}
               title="Crear un nuevo proyecto"
             >
@@ -726,10 +848,31 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             </button>
           )}
 
-          {/* Unified User Profile & Preferences Dropdown */}
-          <UserProfileMenu />
+          {/* Unified User Profile & Preferences Dropdown (en móvil, dentro del menú ☰) */}
+          <div className="hidden md:block">
+            <UserProfileMenu />
+          </div>
+
+          {/* Móvil: menú hamburguesa (PST-119) */}
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            aria-label="Abrir menú"
+            aria-expanded={isMobileMenuOpen}
+            className="md:hidden h-11 w-11 flex items-center justify-center rounded-xl bg-theme-surface-subtle border border-theme-border text-theme-text"
+          >
+            <Menu className="w-6 h-6" />
+          </button>
         </div>
       </header>
+
+      {isMobile && (
+        <MobileNavDrawer
+          isOpen={isMobileMenuOpen}
+          onClose={() => setIsMobileMenuOpen(false)}
+          sections={mobileSections}
+        />
+      )}
 
       {/* Modales renderizados FUERA de <header> para evitar recorte en la parte superior */}
       {isRevisionModalOpen && (

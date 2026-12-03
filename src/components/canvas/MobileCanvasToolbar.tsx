@@ -1,7 +1,8 @@
 import React from 'react';
-import { Compass, SlidersHorizontal, Shapes } from 'lucide-react';
+import { Compass, SlidersHorizontal, Shapes, Undo2, Redo2 } from 'lucide-react';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useProjectStore } from '../../store/useProjectStore';
 import { LayoutMode } from '../../hooks/useBreakpoint';
 
 interface ToolbarButtonProps {
@@ -41,9 +42,19 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
     activeRightTab,
     setActiveRightTab,
     isPaletteDrawerOpen,
-    setPaletteDrawerOpen
+    setPaletteDrawerOpen,
+    showNotification
   } = useUiStore();
   const { currentCanvasPermission } = useAuthStore();
+  const { undo, redo, canUndo, canRedo } = useProjectStore();
+
+  // Mismo comportamiento que los botones del header de escritorio.
+  const handleUndo = () => {
+    if (canUndo && undo()) showNotification('↩️ Acción deshecha', 'info');
+  };
+  const handleRedo = () => {
+    if (canRedo && redo()) showNotification('↪️ Acción rehecha', 'info');
+  };
 
   const isNavigatorOpen = isPropertiesPanelOpen && activeRightTab === 'NAVIGATOR';
   const isPropertiesOpen = isPropertiesPanelOpen && activeRightTab === 'PROPERTIES';
@@ -63,6 +74,13 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
       role="toolbar"
       aria-label="Herramientas del lienzo"
     >
+      {/* En móvil y tablet el header no tiene lugar para Deshacer/Rehacer: van acá (PST-119) */}
+      {(mode === 'mobile' || mode === 'tablet') && (
+        <>
+          <CanvasToolbarButton label="Deshacer" icon={Undo2} onClick={handleUndo} disabled={!canUndo} />
+          <CanvasToolbarButton label="Rehacer" icon={Redo2} onClick={handleRedo} disabled={!canRedo} />
+        </>
+      )}
       {mode === 'tablet' && currentCanvasPermission !== 'READ_ONLY' && (
         <CanvasToolbarButton
           label={isPaletteDrawerOpen ? 'Cerrar paleta de modelado' : 'Abrir paleta de modelado'}

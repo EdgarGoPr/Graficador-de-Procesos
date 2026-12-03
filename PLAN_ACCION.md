@@ -2657,6 +2657,18 @@ Después de cada paso: `npm run test`, `npm run build` (actualiza el Excel de hi
   - los campos de texto permiten selección en iOS: `select-none` de los contenedores impedía editarlos.
 - **Diferencia con 35.5:** los tests de 35.5 que dependían de `matchMedia` y de `useUiStore` no se agregaron, porque el entorno de Vitest es `node` (sin DOM ni `localStorage`). La lógica se extrajo a funciones puras y esas sí tienen test: `getLayoutModeForWidth`, `resolveSheetSnap`, `computeVisibleCanvasRect` y `centerTargetForVisibleArea`.
 
+### 35.7.2. Resultado de la entrega 2 (`PST-119`, 2026-12-03)
+
+- **Implementado:**
+  - `MobileNavDrawer` (menú ☰ con secciones armadas por el header y la sección de Usuario);
+  - variantes del header por breakpoint;
+  - Deshacer y Rehacer en `MobileCanvasToolbar`.
+- **Verificado en navegador:** el ancho del header es igual al de la pantalla en 360, 390, 430, 768, 1024, 1280 y 1440 px, con un proyecto abierto. El menú ☰ tiene 25 entradas para el administrador y 8 para el lector sin proyecto (mismos permisos que en escritorio). Elegir "Matriz SIPOC" cambia de vista y cierra el menú.
+- **Cambios respecto del plan:**
+  - en tablet el logo queda solo con el isotipo y Deshacer/Rehacer pasan a la barra del lienzo, porque con botones de 44 px el header medía 858 px en 768;
+  - entre 1024 y 1279 px la etiqueta "Vistas & Manual PDF" se acorta a "Vistas".
+- **Defecto previo corregido:** en escritorio, con un proyecto abierto, el header desbordaba (1480 px en 1440 y 1075 en 1024) y el menú de usuario quedaba fuera. Ahora el bloque del título puede achicarse.
+
 ### 35.8. Decisiones a confirmar antes de implementar
 
 1. **Al tocar un nodo, abrir "Propiedades" también en escritorio.** Hoy abre la última pestaña usada. *Recomendado: sí, en todos los tamaños.*

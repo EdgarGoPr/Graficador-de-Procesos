@@ -1059,6 +1059,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Hook reutilizable useBreakpoint (useIsMobile / useIsTablet / useIsDesktop / useLayoutMode) con los breakpoints de Tailwind: base < 768, md 768–1023, lg ≥ 1024.\n2. Móvil: el lienzo ocupa todo el ancho; la paleta es un botón "+" que abre una hoja inferior con los elementos en grilla (iconos de 48 px con etiqueta) y el nodo se crea en el centro de la vista visible, con los mismos permisos de Solo Lectura y Comentarios.\n3. Móvil: Propiedades y Navegador en una hoja inferior con anclajes al 40 % y 90 %, asa para arrastrar, botón Cerrar siempre visible y cierre con gesto hacia abajo.\n4. Al tocar un nodo o conector se abre la pestaña Propiedades (en todos los tamaños); en móvil y tablet la vista se centra en el nodo dentro de la zona que el panel no tapa.\n5. Tablet: paleta y panel derecho superpuestos al lienzo, uno solo a la vez, con barra flotante de 44 px (Paleta, Navegador, Propiedades).\n6. Escritorio sin cambios visuales; 100dvh en lugar de 100vh, sin desplazamiento horizontal y campos editables en iOS.\n7. Cubierto por tests en tests-client/responsiveLayout.test.ts y verificado en navegador a 376×812, 768×1024 y 1440×900.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-119',
+      modulo: 'Header y Navegación Móvil',
+      titulo: 'Header responsive con menú hamburguesa y Deshacer/Rehacer en la barra del lienzo',
+      historiaUsuario: 'Como usuario que trabaja desde el celular o la tablet, quiero un header que entre en la pantalla y un menú con todas las opciones, para acceder a proyectos, vistas, herramientas, exportación, permisos, versiones y mi cuenta sin que nada quede fuera de la pantalla.',
+      criteriosAceptacion: '1. Móvil (< 768 px): el header muestra isotipo, título corto del proyecto (código y versión), botón Guardar de 44 px y botón ☰; nada queda fuera del ancho de pantalla en 360, 390 y 430 px.\n2. El menú ☰ es una hoja lateral con etiquetas visibles y filas de 48 px: Proyectos, Lienzo, Buscar, las 4 vistas, Exportar, Permisos, Editar ficha, Nueva versión, Nuevo proyecto, las herramientas y la sección de Usuario (consola de administración, tutoriales, tour, tema y cerrar sesión).\n3. El menú respeta los mismos permisos que el header de escritorio y se cierra al elegir una opción.\n4. Deshacer y Rehacer están en la barra flotante del lienzo en móvil y tablet.\n5. Tablet: botones de solo ícono de 44 px con etiqueta accesible; entre 1024 y 1279 px la etiqueta "Vistas & Manual PDF" se acorta a "Vistas".\n6. El bloque del título del proyecto se trunca en escritorio, así el menú de usuario nunca queda fuera del header (antes desbordaba con un proyecto abierto).\n7. Verificado en navegador a 360, 390, 430, 768, 1024, 1280 y 1440 px, con usuario administrador y de solo lectura.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -72,12 +72,13 @@ export const UserProfileMenu: React.FC = () => {
       {/* Trigger Button: Sleek Interactive Avatar Pill */}
       <button
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`flex items-center space-x-2 pl-1.5 pr-2.5 py-1 rounded-xl border transition-all cursor-pointer ${
+        className={`flex items-center space-x-2 pl-1.5 pr-2.5 py-1 max-lg:min-h-11 rounded-xl border transition-all cursor-pointer ${
           isOpen
             ? 'bg-theme-surface border-theme-accent/60 shadow-md ring-2 ring-theme-accent/20'
             : 'bg-theme-surface-subtle hover:bg-theme-surface border-theme-border/80 hover:border-theme-border'
         }`}
         title={`Mi Cuenta: ${currentUser.fullName} (${currentUser.role})`}
+        aria-label={`Mi cuenta: ${currentUser.fullName}`}
         aria-expanded={isOpen}
       >
         {/* Avatar Circle with Active Presence Dot */}
@@ -89,7 +90,7 @@ export const UserProfileMenu: React.FC = () => {
         </div>
 
         {/* User Info Text */}
-        <div className="text-left hidden sm:block">
+        <div className="text-left hidden lg:block">
           <div className="flex items-center space-x-1.5">
             <span className="text-xs font-semibold text-theme-text leading-none truncate max-w-[90px]">
               {firstName}
