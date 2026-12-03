@@ -24,3 +24,11 @@ Este archivo establece las directivas y reglas permanentes de pair-programming y
   - **Criterios de Aceptación:** Lista de condiciones verificables.
   - **Fecha de Implementación:** Formato `AAAA-MM-DD`.
   - **Estado:** Estado del requerimiento (`Implementado / Producción`).
+
+## 4. Versionado Semántico Obligatorio tras Cada Cambio (SemVer)
+- **Todo cambio implementado en la aplicación debe registrarse con una nueva versión semántica (`Mayor.Menor.Parche`, visualizado como `V xx.xx.xx`)** determinada según el tipo de cambio:
+  - **Mayor (`MAJOR`, `X.0.0`):** cambios incompatibles, rediseños arquitectónicos mayores o rupturas de esquema.
+  - **Menor (`MINOR`, `x.Y.0`):** nuevas funcionalidades retrocompatibles (`feat`), nuevas pantallas, módulos o capacidades.
+  - **Parche (`PATCH`, `x.y.Z`):** correcciones de errores (`fix`), ajustes visuales/documentales menores o refactors internos sin nueva funcionalidad.
+- En cada entrega se deben sincronizar simultáneamente: `src/constants/version.ts` (`APP_VERSION`), `package.json`, `package-lock.json` y `CHANGELOG.md`.
+

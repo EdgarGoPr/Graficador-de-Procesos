@@ -3138,3 +3138,44 @@ Incorporar dentro del modal **"Texto a BPMN"** (`TextToDiagramModal.tsx`) una op
 1. **Botones de acción rápida ("Agregar al editor" / "Cargar ejemplo en el editor"):** además de consultar y leer los comandos, ¿querés incluir estos botones para cargar un comando o el ejemplo completo directamente en el campo de texto (ya sin llaves `{ }`)? *Recomendado: sí.*
 2. **Ubicación del botón "Comandos de Carga":** colocarlo en el Paso 1 del modal "Texto a BPMN" junto al título/label del editor de pasos (visible siempre apenas se abre el modal). *Recomendado: sí.*
 3. **Resaltado visual de `[ ]` y `{ }`:** mostrar literalmente los corchetes `[...]` en las plantillas y las llaves `{...}` en los ejemplos, además de estilizarlos con color distintivo para lectura rápida. *Recomendado: sí.*
+
+---
+
+## 38. Política obligatoria de versionado semántico por cambio y Release `3.5.0` (`PST-127`)
+
+**Fecha de propuesta:** 2026-12-03  
+**Estado:** Implementado / Producción (`V 03.05.00`, 2026-12-03).
+
+### 38.1. Objetivo
+
+1. Formalizar como regla permanente del proyecto que **todo cambio implementado debe registrarse en la aplicación con una nueva versión semántica (SemVer `Mayor.Menor.Parche`)** según la naturaleza del cambio.
+2. Registrar el release correspondiente a **`PST-127`** (pantalla **"Comandos de Carga"** en *Texto a BPMN*) como versión **`3.5.0`** (`V 03.05.00`) —nueva funcionalidad retrocompatible (`feat`)—, sincronizando todos los puntos de versión del repositorio.
+
+### 38.2. Criterio SemVer obligatorio por tipo de cambio
+
+| Incremento | Formato | Cuándo aplica |
+|---|---|---|
+| **Mayor (`MAJOR`)** | `X.0.0` | Cambios incompatibles con versiones anteriores, rediseños mayores de arquitectura o cambios disruptivos en el esquema JSON/DB. |
+| **Menor (`MINOR`)** | `x.Y.0` | Nuevas funcionalidades retrocompatibles (`feat`), nuevas pantallas, módulos o capacidades visibles para el usuario (como `PST-127`). |
+| **Parche (`PATCH`)** | `x.y.Z` | Correcciones de errores (`fix`), ajustes visuales menores, mejoras de textos, rendimiento o refactors internos sin nueva funcionalidad. |
+
+### 38.3. Archivos a modificar
+
+| Archivo | Cambio |
+|---|---|
+| `src/constants/version.ts` | Actualizar `APP_VERSION` de `'3.4.0'` a `'3.5.0'` (`V 03.05.00`). |
+| `package.json` | Actualizar `"version": "3.5.0"`. |
+| `package-lock.json` | Actualizar las referencias de versión raíz (`"version": "3.5.0"`). |
+| `CHANGELOG.md` | Agregar entrada de la versión `3.5.0 – Pantalla "Comandos de Carga" en Texto a BPMN (2026-12-03) · PST-127`. |
+| `AGENTS.md` | Incorporar la **Directiva 4: Versionado Semántico Obligatorio tras Cada Cambio** (criterio `MAJOR` / `MINOR` / `PATCH` y archivos a sincronizar). |
+| `.agents/rules/directivas.md` | Incorporar la regla #4 de versionado semántico obligatorio en sintonía con `AGENTS.md`. |
+
+### 38.4. Verificación y publicación
+
+1. Ejecutar `npm run build` (`tsc`, `tsc -p tsconfig.server.json`, `vite build`, `check-bundle.cjs` y `generate-user-stories.cjs`).
+2. Ejecutar `npm test` para confirmar que los 185 tests siguen en verde.
+3. Realizar `git add -A`, commit (`chore(release): versión 3.5.0 - Comandos de Carga y regla de versionado obligatorio (PST-127)`) y `git push origin main`.
+
+### 38.5. Punto a confirmar antes de implementar
+
+- **Número de versión para `PST-127`:** al tratarse de una nueva funcionalidad retrocompatible (`feat`, nueva pantalla dentro de *Texto a BPMN*), se propone **`3.5.0`** (`V 03.05.00`). Si preferís registrarlo como parche **`3.4.1`** (`V 03.04.01`), indicalo y ajustamos el número antes de ejecutar.

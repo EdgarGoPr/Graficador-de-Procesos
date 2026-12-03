@@ -1,5 +1,20 @@
 # CHANGELOG – ProcesStudio
 
+## 3.5.0 – Pantalla "Comandos de Carga" en Texto a BPMN (2026-12-03) · `PST-127`
+
+Rama: `main`. **Sin migraciones de base** ni cambios en el formato JSON de los proyectos. Incremento **MINOR** por nueva funcionalidad retrocompatible (`feat`).
+
+**Qué cambió**
+- **Opción "Comandos de Carga" en "Texto a BPMN" (`TextToDiagramModal.tsx`):** nuevo botón en el Paso 1 que abre una pantalla de referencia dedicada sin perder el texto ni el título cargados al regresar al editor.
+- **Guía interactiva estructurada (`TextToBpmnCommandsView.tsx` y `src/services/textToBpmn/commandsCatalog.ts`):**
+  - leyenda de formatos y 5 reglas de oro compatibles con el analizador local y la IA integrada (Gemini);
+  - 13 comandos con plantilla resaltada con campos a completar entre `[ ]` y ejemplo individual con valores entre `{ }`;
+  - buscador instantáneo, filtros por categoría y acciones rápidas para copiar o insertar plantillas;
+  - ejemplo práctico integrador de 14 pasos con carga directa al editor sin llaves `{ }`.
+- **Directiva permanente de versionado:** registrada la regla #4 en `AGENTS.md` y `.agents/rules/directivas.md` para asignar nueva versión SemVer (`MAJOR` / `MINOR` / `PATCH`) tras cada cambio según su tipo.
+
+**Tests:** 185 en verde (3 nuevos en `tests-client/textToBpmnCommands.test.ts`).
+
 ## 3.4.0 – Generador "Texto a BPMN" de alta precisión (2026-12-03) · `PST-123` a `PST-126`
 
 Rama: `main`. **Sin migraciones de base** ni cambios en el formato JSON de los proyectos. Cada aplicación del generador se deshace con un solo Ctrl+Z.
