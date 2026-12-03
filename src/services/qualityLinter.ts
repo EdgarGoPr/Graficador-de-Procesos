@@ -288,6 +288,42 @@ export function runQualityAudit(
     }
   });
 
+  // 4. TOPOLOGY: elementos que no alcanzan ningún fin (bucles sin salida) — ERR-TOP-005 (PST-125).
+  //    Las ramas muertas ya se informan como ERR-TOP-004: se toman como "salida" para no duplicar.
+  if (endEvents.length > 0) {
+    const reaches = new Set<string>(
+      functionalNodes
+        .filter((n) => n.type === 'EndEvent' || (outgoingMap.get(n.id) || []).length === 0)
+        .map((n) => n.id)
+    );
+    let grew = true;
+    while (grew) {
+      grew = false;
+      edges.forEach((e) => {
+        if (reaches.has(e.target) && !reaches.has(e.source) && outgoingMap.has(e.source)) {
+          reaches.add(e.source);
+          grew = true;
+        }
+      });
+    }
+    const trapped = functionalNodes.filter((n) => !reaches.has(n.id));
+    if (trapped.length > 0) {
+      const names = trapped.map((n) => n.data?.title || n.data?.standardId || n.id);
+      const first = trapped[0];
+      issues.push({
+        id: `no-end-${first.id}`,
+        code: 'ERR-TOP-005',
+        title: `Bucle sin salida: ${names[0]}`,
+        description: `Desde ${trapped.length === 1 ? 'este elemento' : `${trapped.length} elementos (${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''})`} no se alcanza ningún Evento de Fin: el flujo queda girando en un ciclo.`,
+        severity: 'CRITICAL',
+        category: 'TOPOLOGY',
+        nodeId: first.id,
+        nodeTitle: first.data?.title,
+        suggestion: 'Agrega una salida al ciclo (por ejemplo, una decisión con una rama hacia el siguiente paso o un Evento de Fin).'
+      });
+    }
+  }
+
   // Calculate Health Score (100 base, -15 critical, -5 warning, -2 suggestion)
   const criticalCount = issues.filter((i) => i.severity === 'CRITICAL').length;
   const warningCount = issues.filter((i) => i.severity === 'WARNING').length;

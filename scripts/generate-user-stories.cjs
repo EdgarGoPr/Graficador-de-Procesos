@@ -1113,6 +1113,15 @@ function generateExcel() {
       criteriosAceptacion: '1. "Analizar texto" muestra una vista previa sin tocar el lienzo: resumen, advertencias, carriles y pasos (número del texto, tipo, título, carril, SLA, herramienta, "rol inferido" y salidas de cada decisión).\n2. Los carriles se pueden renombrar y fusionar, y el carril de cada tarea se puede cambiar; al asignarlo a mano desaparece el aviso de rol inferido.\n3. La validación fusiona carriles alias, quita los vacíos y avisa de inicio faltante o múltiple, elementos huérfanos, elementos que no llegan a un fin y decisiones con menos de 2 salidas o sin etiquetas.\n4. "Reemplazar diagrama" pide confirmación si el lienzo tiene figuras.\n5. "Agregar al diagrama" ubica el fragmento a la derecha sin mover lo existente, reutiliza carriles por nombre, agrega los nuevos al final y genera ids y códigos únicos y correlativos, sin superposiciones.\n6. Cada aplicación se deshace con un solo Ctrl+Z; el esquema JSON no cambia.\n7. En celular la vista previa ocupa la pantalla completa con las acciones fijas al pie.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-125',
+      modulo: 'Auditor de Calidad / Salud PDF',
+      titulo: 'Salud PDF refleja los errores del Auditor y nueva regla ERR-TOP-005 "Bucle sin salida"',
+      historiaUsuario: 'Como responsable de calidad, quiero que el indicador Salud PDF baje cuando el Auditor encuentra errores estructurales, para no publicar un manual con un diagrama que no cierra.',
+      criteriosAceptacion: '1. El Auditor marca como crítico ERR-TOP-005 cuando desde uno o más elementos no se alcanza ningún Evento de Fin; se informa una vez y lista los elementos.\n2. Las ramas muertas siguen informándose solo como ERR-TOP-004, sin duplicarse en ERR-TOP-005.\n3. Salud PDF pasa de 6 a 8 controles: suma "sin errores críticos del Auditor" y "sin advertencias de topología/BPMN".\n4. Con algún error crítico el puntaje queda topeado en 60 % y el tooltip muestra primero ese error.\n5. El indicador es verde desde 80 %, ámbar desde 50 % y rojo por debajo.\n6. Los diagramas generados desde texto de los 3 casos de prueba dan 100 %; los proyectos de ejemplo no presentan falsos positivos.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

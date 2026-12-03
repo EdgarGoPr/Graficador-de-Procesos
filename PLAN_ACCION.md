@@ -2975,6 +2975,26 @@ El indicador del encabezado muestra el primer problema en el tooltip. Al Auditor
   - Reemplazar pide confirmación y deja 7;
   - 0 errores en la consola.
 
+### 36.7.3. Resultado de la entrega 3 (`PST-125`, 2026-12-03)
+
+- **Auditor, regla `ERR-TOP-005` "Bucle sin salida" (crítica):** detecta los elementos desde los que no se llega a ningún Evento de Fin.
+  - Se informa una sola vez por diagrama y la descripción enumera los elementos atrapados.
+  - Las ramas muertas cuentan como salida porque ya las informa `ERR-TOP-004`, así un mismo error no resta dos veces.
+  - Solo se evalúa si existe algún fin; si no hay ninguno, ya lo informa `ERR-TOP-002`.
+- **Salud PDF:** pasa de 6 a 8 controles.
+  - **Nuevo 1, sin errores críticos del Auditor.** Va primero, así que el tooltip muestra "Corrige en el Auditor: <primer error> (+N)".
+  - **Nuevo 2, sin advertencias de topología o BPMN.** Cubre compuertas sin etiquetas o con una sola salida y el inicio con entradas.
+  - **Tope:** con un error crítico, el puntaje no supera 60 %.
+  - **Color del indicador:** verde desde 80 %, ámbar desde 50 % y rojo por debajo.
+- **Impacto en los proyectos de ejemplo:**
+  - "Gestión de Actas" sigue en 100 %;
+  - "WiseCX Soporte" baja a 88 % por 2 compuertas XOR sin etiquetas, un problema real que antes no se reflejaba.
+- **Tests:** 8 nuevos en `tests-client/readinessScore.test.ts`:
+  - bucle sin salida (una sola vez), bucle con salida (no se marca), rama muerta sin duplicar, proyectos de ejemplo sin falsos positivos;
+  - los 3 casos generados al 100 %, tope de 60 % con error crítico, descuento por decisión sin etiquetas, proyecto nulo.
+
+  Total del cliente: 87.
+
 ### 36.8. Decisiones a confirmar antes de implementar
 
 1. **Temporizador:** no existe un evento intermedio de temporizador en el esquema. Se usaría el tipo `TimerBoundaryEvent` ya existente como nodo dentro del flujo (los proyectos de ejemplo ya lo usan así), sin tipos nuevos. *Recomendado: sí.*

@@ -4,6 +4,7 @@ import type { BpmnNodeData, SequenceFlowData } from '../types/process';
 import { MasterCatalogsService } from './masterCatalogsService';
 import { autoLayoutProcessCanvas, estimateNodeSize } from '../utils/layoutGeometry';
 import { buildDiagramFromText, sameRole, type TextToBpmnResult } from './textToBpmn';
+import { runQualityAudit } from './qualityLinter';
 
 export { autoLayoutProcessCanvas };
 
@@ -214,7 +215,7 @@ export interface ProcessReadinessEvaluation {
 
 export function calculateProcessReadinessScore(project: ProcessProjectFile | null): ProcessReadinessEvaluation {
   if (!project) {
-    return { scorePercentage: 0, passedChecks: 0, totalChecks: 6, missingTips: [] };
+    return { scorePercentage: 0, passedChecks: 0, totalChecks: 8, missingTips: [] };
   }
 
   const workNodes = project.nodes.filter((n) => n.type !== 'PoolLane' && n.type !== 'StickyNote');
@@ -225,17 +226,29 @@ export function calculateProcessReadinessScore(project: ProcessProjectFile | nul
   const hasConnections = project.edges.length >= Math.max(1, workNodes.length - 1);
   const hasDescriptions = workNodes.some((n) => (n.data?.description || '').trim().length > 5);
 
+  // Controles 7 y 8 (PST-125): el puntaje refleja lo que marca el Auditor de Calidad.
+  const audit = runQualityAudit(project.nodes, project.edges, project.pools);
+  const critical = audit.issues.filter((i) => i.severity === 'CRITICAL');
+  const structural = audit.issues.filter(
+    (i) => i.severity === 'WARNING' && (i.category === 'TOPOLOGY' || i.category === 'BPMN_STANDARDS')
+  );
+
+  // El orden define qué sugerencia se muestra primero: los errores críticos van adelante.
   const checks = [
+    { ok: critical.length === 0, tip: critical.length ? `Corrige en el Auditor: ${critical[0].title}${critical.length > 1 ? ` (+${critical.length - 1})` : ''}` : '' },
     { ok: hasStart, tip: 'Agrega un Evento de Inicio' },
     { ok: hasEnd, tip: 'Agrega un Evento de Fin' },
     { ok: hasTasks, tip: 'Incorpora al menos 2 tareas operativas' },
     { ok: hasLanes, tip: 'Define al menos 1 Carril / Área responsable' },
     { ok: hasConnections, tip: 'Conecta todas las figuras del flujo' },
+    { ok: structural.length === 0, tip: structural.length ? `Revisa en el Auditor: ${structural[0].title}${structural.length > 1 ? ` (+${structural.length - 1})` : ''}` : '' },
     { ok: hasDescriptions, tip: 'Completa la descripción en las tareas clave' }
   ];
 
   const passedChecks = checks.filter((c) => c.ok).length;
-  const scorePercentage = Math.round((passedChecks / checks.length) * 100);
+  let scorePercentage = Math.round((passedChecks / checks.length) * 100);
+  // Con errores críticos el manual no está listo: tope de 60 %.
+  if (critical.length > 0) scorePercentage = Math.min(scorePercentage, 60);
   const missingTips = checks.filter((c) => !c.ok).map((c) => c.tip);
 
   return {

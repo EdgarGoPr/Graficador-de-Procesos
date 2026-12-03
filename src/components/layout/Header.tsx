@@ -378,7 +378,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                         className={`px-1.5 py-0.2 rounded font-bold cursor-pointer ${
                           readiness.scorePercentage >= 80
                             ? 'bg-emerald-500/15 text-emerald-400'
-                            : 'bg-amber-500/15 text-amber-400'
+                            : readiness.scorePercentage >= 50
+                              ? 'bg-amber-500/15 text-amber-400'
+                              : 'bg-red-500/15 text-red-400'
                         }`}
                       >
                         Salud PDF: {readiness.scorePercentage}%
