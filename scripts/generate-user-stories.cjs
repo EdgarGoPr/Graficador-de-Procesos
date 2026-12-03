@@ -1104,6 +1104,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Carriles sin palabras sueltas ("El", "En", "Fin"), sin conectores ("Luego, …") ni verbos ("Mesa de Entradas: Recibe"); los alias se fusionan y los roles a mitad de oración se detectan.\n2. Títulos con verbo en infinitivo + objeto (máx. 8 palabras), sin rol, artículos, destinatarios ni conectores.\n3. Tipos por léxico: Service (el sistema/automático), User, Manual (acción física), Punto de Control (controla/verifica/inspecciona), Temporizador (se espera), Subproceso, Inicio con disparador y Fin con nombre.\n4. XOR con pregunta afirmativa y salidas Sí/No; N vías con "¿Nivel de …?" y unión; "pasa directo a X" no termina en un fin; bucles "vuelve al paso N / a <acción>" como conexión hacia atrás; paralelo AND con división y unión.\n5. SLA en horas, días hábiles/corridos, semanas y meses; herramienta solo si el texto la nombra; sin responsables inventados.\n6. Los 3 casos de prueba reales dan 100 % en carriles, tipos, conexiones y etiquetas, con 0 errores y 0 advertencias del Auditor.\n7. Casos borde: texto vacío, un solo paso, sin rol (hereda y avisa), bucle a un paso inexistente (avisa y continúa).\n8. El Auditor deja de marcar como "Compuerta con única salida" a las compuertas de unión.\n9. Sin cambios en el esquema JSON ni en el deshacer.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-124',
+      modulo: 'Generador Texto a BPMN',
+      titulo: 'Vista previa editable, validación del diagrama y opciones Reemplazar / Agregar',
+      historiaUsuario: 'Como analista de procesos, quiero revisar y corregir carriles y pasos detectados antes de aplicarlos y elegir si reemplazan o se suman al diagrama actual, para no perder mi trabajo ni aceptar un diagrama con errores sin verlo.',
+      criteriosAceptacion: '1. "Analizar texto" muestra una vista previa sin tocar el lienzo: resumen, advertencias, carriles y pasos (número del texto, tipo, título, carril, SLA, herramienta, "rol inferido" y salidas de cada decisión).\n2. Los carriles se pueden renombrar y fusionar, y el carril de cada tarea se puede cambiar; al asignarlo a mano desaparece el aviso de rol inferido.\n3. La validación fusiona carriles alias, quita los vacíos y avisa de inicio faltante o múltiple, elementos huérfanos, elementos que no llegan a un fin y decisiones con menos de 2 salidas o sin etiquetas.\n4. "Reemplazar diagrama" pide confirmación si el lienzo tiene figuras.\n5. "Agregar al diagrama" ubica el fragmento a la derecha sin mover lo existente, reutiliza carriles por nombre, agrega los nuevos al final y genera ids y códigos únicos y correlativos, sin superposiciones.\n6. Cada aplicación se deshace con un solo Ctrl+Z; el esquema JSON no cambia.\n7. En celular la vista previa ocupa la pantalla completa con las acciones fijas al pie.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -2937,6 +2937,44 @@ El indicador del encabezado muestra el primer problema en el tooltip. Al Auditor
   - tope de 120 caracteres en títulos y nombres.
 - **Pendiente para la entrega 2:** el modal sigue aplicando el diagrama directamente; la vista previa y la confirmación llegan con `PST-124`.
 
+### 36.7.2. Resultado de la entrega 2 (`PST-124`, 2026-12-03)
+
+- **Validación (`textToBpmn/lint.ts`):**
+  - fusiona carriles alias y quita los carriles vacíos;
+  - avisa si falta el inicio o hay más de uno, si hay elementos huérfanos o elementos desde los que no se llega a ningún fin, y si una decisión XOR tiene menos de 2 salidas o salidas sin etiqueta.
+- **Ediciones de la vista previa:** `renameLane`, `mergeLanes` y `setNodeLane`. Devuelven copias, y asignar el carril de un paso a mano quita su aviso de "rol inferido".
+- **Modal en dos pasos:**
+  1. Texto o documento, con el botón "Analizar texto". Nada cambia en el lienzo en este paso.
+  2. Vista previa:
+     - resumen;
+     - advertencias;
+     - carriles editables (renombrar y "Fusionar con…");
+     - pasos con número del texto, tipo, título, carril editable, SLA, herramienta, marca "rol inferido" y salidas de cada decisión;
+     - botones "Volver a editar", "Agregar al diagrama" y "Reemplazar diagrama".
+
+  En celular la vista previa ocupa la pantalla completa, con la barra de acciones fija al pie.
+- **Reemplazar:** si el lienzo tiene figuras, pide una confirmación en línea ("Sí, reemplazar") que recuerda que se puede deshacer con Ctrl+Z.
+- **Agregar (`applyGeneratedDiagram(..., 'append')`):**
+  - el fragmento se ordena solo y se ubica a la derecha del contenido actual, sin mover lo existente;
+  - reutiliza los carriles con el mismo nombre (alias incluidos) y agrega los nuevos al final;
+  - si un carril existente necesita más alto, crece y lo de abajo baja en bloque;
+  - los ids, los códigos (`TSK-07` sigue a `TSK-06`) y las conexiones son únicos;
+  - si el lienzo no tiene franjas de carril dibujadas, el fragmento se agrega como bloque a la derecha.
+- **Deshacer:** cada aplicación toma una sola instantánea, así que Ctrl+Z vuelve exactamente al estado anterior. El esquema JSON no cambia.
+- **Tests:** 9 nuevos en `tests-client/textToBpmnPreview.test.ts`:
+  - validación de alias, carriles vacíos y topología;
+  - ediciones;
+  - Reemplazar;
+  - Agregar sobre un lienzo vacío, con carriles reutilizados, con carriles nuevos y sin franjas: sin mover lo existente, con ids y códigos únicos y sin superposiciones.
+
+  Total del cliente: 79.
+- **Prueba en navegador** (Edge, 1366×860 y 390×844) sobre el proyecto de ejemplo:
+  - la vista previa muestra 2 carriles, 7 pasos y 0 advertencias, sin desborde horizontal;
+  - el carril renombrado se reutiliza al agregar;
+  - Agregar suma 7 figuras (38 → 45) y Ctrl+Z vuelve a 38;
+  - Reemplazar pide confirmación y deja 7;
+  - 0 errores en la consola.
+
 ### 36.8. Decisiones a confirmar antes de implementar
 
 1. **Temporizador:** no existe un evento intermedio de temporizador en el esquema. Se usaría el tipo `TimerBoundaryEvent` ya existente como nodo dentro del flujo (los proyectos de ejemplo ya lo usan así), sin tipos nuevos. *Recomendado: sí.*

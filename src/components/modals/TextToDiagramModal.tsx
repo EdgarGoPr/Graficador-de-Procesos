@@ -1,17 +1,71 @@
-import React, { useState, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
-import { generateDiagramFromNaturalText } from '../../services/autoLayoutAndGeneratorService';
+import { applyGeneratedDiagram, type GeneratedApplyMode } from '../../services/autoLayoutAndGeneratorService';
 import { DocumentExtractorService } from '../../services/documentExtractorService';
+import { MasterCatalogsService } from '../../services/masterCatalogsService';
+import {
+  draftToDiagram,
+  lintDraft,
+  mergeLanes,
+  parseToDraft,
+  renameLane,
+  setNodeLane,
+  type DraftDiagram,
+  type DraftNode
+} from '../../services/textToBpmn';
+import { slaLabel } from '../../services/textToBpmn/attributes';
+import type { BpmnNodeType } from '../../types/process';
 import {
   Wand2,
   X,
   FileText,
   Upload,
   RefreshCw,
-  Sparkles,
-  FileCheck
+  FileCheck,
+  ArrowLeft,
+  AlertTriangle,
+  CheckCircle2,
+  Play,
+  CircleStop,
+  User,
+  Cpu,
+  Hand,
+  GitBranch,
+  GitFork,
+  ShieldCheck,
+  Timer,
+  Layers,
+  Replace,
+  SquarePlus
 } from 'lucide-react';
+
+/**
+ * Generador "Texto a BPMN" (PST-083, PST-112, PST-123, PST-124).
+ * Paso 1: texto o documento. Paso 2: vista previa editable con advertencias y
+ * "Reemplazar diagrama" / "Agregar al diagrama". Deshacer: una sola instantánea al aplicar.
+ */
+
+const TYPE_INFO: Record<string, { label: string; icon: React.ElementType; color: string }> = {
+  StartEvent: { label: 'Inicio', icon: Play, color: 'text-emerald-400' },
+  EndEvent: { label: 'Fin', icon: CircleStop, color: 'text-red-400' },
+  UserTask: { label: 'Tarea de usuario', icon: User, color: 'text-sky-400' },
+  ServiceTask: { label: 'Tarea de servicio', icon: Cpu, color: 'text-cyan-400' },
+  ManualTask: { label: 'Tarea manual', icon: Hand, color: 'text-amber-400' },
+  ExclusiveGateway: { label: 'Decisión (XOR)', icon: GitBranch, color: 'text-yellow-400' },
+  ParallelGateway: { label: 'Paralelo (AND)', icon: GitFork, color: 'text-violet-400' },
+  QualityCheckpointEvent: { label: 'Punto de control', icon: ShieldCheck, color: 'text-emerald-400' },
+  TimerBoundaryEvent: { label: 'Temporizador', icon: Timer, color: 'text-orange-400' },
+  SubProcess: { label: 'Subproceso', icon: Layers, color: 'text-indigo-400' }
+};
+
+function typeLabel(n: DraftNode): string {
+  const info = TYPE_INFO[n.type as BpmnNodeType];
+  if (n.type.includes('Gateway') && !n.title) return n.type === 'ParallelGateway' ? 'Unión (AND)' : 'Unión (XOR)';
+  return info?.label || n.type;
+}
+
+const isTaskLike = (n: DraftNode) => /Task|SubProcess|QualityCheckpoint/.test(n.type);
 
 export const TextToDiagramModal: React.FC = () => {
   const { isTextToDiagramModalOpen, setTextToDiagramModalOpen, showNotification, setActiveView } = useUiStore();
@@ -21,10 +75,27 @@ export const TextToDiagramModal: React.FC = () => {
   const [inputText, setInputText] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
+  const [draft, setDraft] = useState<DraftDiagram | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const lint = useMemo(() => (draft ? lintDraft(draft) : null), [draft]);
+  const warnings = useMemo(() => {
+    if (!lint) return [];
+    const nodeIds = new Set(lint.draft.nodes.map((n) => n.id));
+    return [...lint.draft.warnings.filter((w) => !w.nodeId || nodeIds.has(w.nodeId)), ...lint.warnings];
+  }, [lint]);
+
   if (!isTextToDiagramModalOpen) return null;
+
+  const existingWorkNodes = (currentProject?.nodes || []).filter((n) => n.type !== 'PoolLane' && n.type !== 'StickyNote').length;
+
+  const close = () => {
+    setTextToDiagramModalOpen(false);
+    setDraft(null);
+    setConfirmReplace(false);
+  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -38,7 +109,7 @@ export const TextToDiagramModal: React.FC = () => {
       }
       setInputText(extracted.content);
       setLoadedFileName(file.name);
-      showNotification(`✨ Documento "${file.name}" interpretado con éxito (${extracted.wordCount} palabras).`, 'success');
+      showNotification(`Documento "${file.name}" cargado (${extracted.wordCount} palabras).`, 'success');
     } catch (err: any) {
       showNotification(err.message || 'Error al procesar el archivo seleccionado.', 'error');
     } finally {
@@ -47,7 +118,7 @@ export const TextToDiagramModal: React.FC = () => {
     }
   };
 
-  const handleGenerateFromText = (e: React.FormEvent) => {
+  const handleAnalyze = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentProject) {
       showNotification('Abre o crea primero un proyecto para generar el diagrama en el lienzo.', 'warning');
@@ -57,56 +128,84 @@ export const TextToDiagramModal: React.FC = () => {
       showNotification('Escribe, pega o carga un documento con la descripción del proceso.', 'warning');
       return;
     }
+    const parsed = parseToDraft(inputText, MasterCatalogsService.getCatalogsSync().roles);
+    if (!parsed || parsed.nodes.length === 0) {
+      showNotification('No encontré pasos en el texto. Escribí una acción por oración o por línea.', 'warning');
+      return;
+    }
+    setDraft(parsed);
+    setConfirmReplace(false);
+  };
 
-    pushSnapshot('Antes de generar diagrama automático desde texto/documento');
-    const updated = generateDiagramFromNaturalText(
-      currentProject,
-      inputText,
-      customTitle.trim() || undefined
-    );
+  const apply = (mode: GeneratedApplyMode) => {
+    if (!currentProject || !lint) return;
+    if (mode === 'replace' && existingWorkNodes > 0 && !confirmReplace) {
+      setConfirmReplace(true);
+      return;
+    }
+    const built = draftToDiagram(lint.draft);
+    pushSnapshot(mode === 'replace' ? 'Antes de reemplazar el diagrama desde texto' : 'Antes de agregar un diagrama desde texto');
+    const updated = applyGeneratedDiagram(currentProject, built, mode, customTitle.trim() || undefined);
     setProjectData(updated);
     setActiveView('CANVAS');
-    setTextToDiagramModalOpen(false);
-    showNotification('✨ ¡Diagrama BPMN 2.0 y Carriles generados y auto-alineados con éxito!', 'success');
+    close();
+    const pending = warnings.length > 0 ? ` Revisá ${warnings.length} advertencia(s) en el Auditor.` : '';
+    showNotification(
+      `${mode === 'replace' ? 'Diagrama generado' : 'Fragmento agregado'}: ${built.lanes.length} carriles y ${built.nodes.length} elementos.${pending} Ctrl+Z para deshacer.`,
+      warnings.length > 0 ? 'warning' : 'success'
+    );
   };
 
   const vaultItems = currentProject?.documentationVault?.items || [];
+  const view = lint?.draft;
+  const laneName = (key: string | null) => view?.lanes.find((l) => l.key === key)?.name || '—';
+  const outLabels = (id: string) =>
+    (view?.edges || [])
+      .filter((e) => e.source === id && e.label)
+      .map((e) => e.label)
+      .join(' · ');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fadeIn select-none">
-      <div className="bg-theme-surface border border-theme-border rounded-2xl w-full max-w-4xl max-h-[88vh] shadow-2xl flex flex-col overflow-hidden">
+    <div className="ps-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fadeIn select-none">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Generador de diagramas desde texto"
+        className="ps-modal-panel ps-touch bg-theme-surface border border-theme-border rounded-2xl w-full max-w-4xl max-h-[88dvh] shadow-2xl flex flex-col overflow-hidden"
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-theme-border bg-theme-surface-subtle flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-br from-sky-500/20 to-purple-500/20 border border-sky-500/40 text-sky-400">
+        <div className="ps-modal-header px-4 sm:px-6 py-4 border-b border-theme-border bg-theme-surface-subtle flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="hidden sm:block p-2.5 rounded-xl bg-gradient-to-br from-sky-500/20 to-purple-500/20 border border-sky-500/40 text-sky-400">
               <Wand2 className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-extrabold text-theme-text flex items-center gap-2">
-                <span>Generador Inteligente de Diagramas BPMN con IA</span>
-                <Sparkles className="w-4 h-4 text-purple-400" />
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-theme-text">
+                {draft ? 'Vista previa del diagrama' : 'Generador de Diagramas BPMN desde Texto'}
               </h2>
               <p className="text-xs text-theme-text-muted">
-                Transforma texto escrito o documentos cargados por el usuario en carriles, tareas, decisiones y conectores con 1 clic.
+                {draft
+                  ? 'Revisá carriles, pasos y advertencias antes de aplicarlo al lienzo.'
+                  : 'Convierte la descripción de un procedimiento en carriles, tareas, decisiones y conectores.'}
               </p>
             </div>
           </div>
 
           <button
-            onClick={() => setTextToDiagramModalOpen(false)}
-            className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-surface cursor-pointer"
+            onClick={close}
+            aria-label="Cerrar"
+            className="shrink-0 p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-surface cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          <form onSubmit={handleGenerateFromText} className="space-y-4">
-            {/* Título del Proceso */}
+        {!draft || !view ? (
+          /* ------------------------------ Paso 1: texto ------------------------------ */
+          <form onSubmit={handleAnalyze} className="ps-modal-body flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
             <div>
               <label className="block text-[11px] font-mono font-bold text-theme-text-muted uppercase mb-1">
-                Título del Proceso (Opcional - actualiza la cabecera)
+                Título del Proceso (Opcional - actualiza la cabecera al reemplazar)
               </label>
               <input
                 type="text"
@@ -117,12 +216,11 @@ export const TextToDiagramModal: React.FC = () => {
               />
             </div>
 
-            {/* Zona de Carga de Documentos (Requerimiento 5b) */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-sky-500/10 via-purple-500/10 to-indigo-500/10 border border-sky-500/30 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-sky-500/10 via-purple-500/10 to-indigo-500/10 border border-sky-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center space-x-1.5 text-xs font-bold text-theme-text">
                   <Upload className="w-4 h-4 text-sky-400 shrink-0" />
-                  <span>Cargar Documento para Interpretación IA (.pdf, .docx, .txt, .md)</span>
+                  <span>Cargar documento (.pdf, .docx, .txt, .md)</span>
                 </div>
                 <p className="text-[11px] text-theme-text-muted truncate">
                   {loadedFileName ? (
@@ -131,19 +229,13 @@ export const TextToDiagramModal: React.FC = () => {
                       Documento activo: {loadedFileName}
                     </span>
                   ) : (
-                    'Sube una ordenanza, manual, instructivo o descripción y la IA extraerá las etapas operativas.'
+                    'Sube una ordenanza, manual, instructivo o descripción y se extraerán las etapas operativas.'
                   )}
                 </p>
               </div>
 
               <div>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept=".pdf,.docx,.doc,.txt,.md,.json"
-                  className="hidden"
-                />
+                <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".pdf,.docx,.doc,.txt,.md,.json" className="hidden" />
                 <button
                   type="button"
                   disabled={isExtracting}
@@ -165,7 +257,6 @@ export const TextToDiagramModal: React.FC = () => {
               </div>
             </div>
 
-            {/* Importar desde Bóveda de Documentación */}
             {vaultItems.length > 0 && (
               <div className="p-3 rounded-xl bg-theme-surface-subtle border border-theme-border flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-mono text-theme-accent font-bold flex items-center gap-1">
@@ -189,40 +280,225 @@ export const TextToDiagramModal: React.FC = () => {
               </div>
             )}
 
-            {/* Descripción escrita de pasos (Requerimiento 5a) */}
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-mono font-bold text-theme-text-muted uppercase">
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                <label htmlFor="text2bpmn-input" className="text-[11px] font-mono font-bold text-theme-text-muted uppercase">
                   Describe o edita los pasos del proceso *
                 </label>
                 <span className="text-[11px] text-emerald-400 font-mono">
-                  Detecta automáticamente Áreas, Roles, Decisiones (&quot;si cumple...&quot;) y SLAs
+                  Roles, decisiones ("si…; si no…"), paralelos, bucles y plazos
                 </span>
               </div>
               <textarea
-                rows={9}
+                id="text2bpmn-input"
+                rows={10}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 required
-                placeholder="Escribe cada paso en una línea o carga un documento arriba. Ejemplo:&#10;1. Mesa de Entradas recibe la solicitud y valida los requisitos en el sistema.&#10;2. Mesa de Entradas verifica si cumple con la documentación obligatoria.&#10;3. Asuntos Jurídicos emite el dictamen legal vinculante..."
-                className="w-full p-4 rounded-2xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed focus:border-theme-accent focus:outline-none font-sans"
+                placeholder={
+                  'Un paso por línea u oración. Ejemplo:\n' +
+                  '1. Mesa de Entradas recibe el expediente.\n' +
+                  '2. Mesa de Entradas controla que la documentación esté completa.\n' +
+                  '3. Si la documentación no está completa, Mesa de Entradas solicita subsanación y vuelve al paso 1.\n' +
+                  '4. Asuntos Jurídicos emite el dictamen dentro de los 5 días hábiles.\n' +
+                  '5. Fin: expediente resuelto.'
+                }
+                className="w-full p-4 rounded-2xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed focus:border-theme-accent focus:outline-none font-sans select-text"
               />
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="ps-modal-footer flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">
               <p className="text-[11px] text-theme-text-muted">
-                💡 Puedes deshacer la acción en cualquier momento con <kbd className="px-1.5 py-0.5 rounded bg-theme-surface-subtle border border-theme-border font-mono">Ctrl+Z</kbd>.
+                Nada cambia en el lienzo hasta que confirmes en la vista previa.
               </p>
               <button
                 type="submit"
-                className="flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-blue-500/25 cursor-pointer"
+                className="flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-blue-500/25 cursor-pointer"
               >
                 <Wand2 className="w-4 h-4" />
-                <span>Construir y Auto-Alinear Diagrama en el Lienzo</span>
+                <span>Analizar texto</span>
               </button>
             </div>
           </form>
-        </div>
+        ) : (
+          /* --------------------------- Paso 2: vista previa --------------------------- */
+          <>
+            <div className="ps-modal-body flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 max-md:!pb-4">
+              {/* Resumen */}
+              <div className="flex flex-wrap gap-2 text-[11px] font-bold">
+                <span className="px-2.5 py-1 rounded-lg bg-theme-surface-subtle border border-theme-border text-theme-text">
+                  {view.lanes.length} carriles
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-theme-surface-subtle border border-theme-border text-theme-text">
+                  {view.nodes.length} elementos · {view.edges.length} conexiones
+                </span>
+                <span
+                  className={`px-2.5 py-1 rounded-lg border ${
+                    warnings.length > 0 ? 'bg-amber-500/10 border-amber-500/40 text-amber-400' : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400'
+                  }`}
+                >
+                  {warnings.length > 0 ? `${warnings.length} advertencia(s)` : 'Sin advertencias'}
+                </span>
+              </div>
+
+              {/* Advertencias */}
+              {warnings.length > 0 && (
+                <section aria-label="Advertencias" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                  {warnings.map((w, i) => (
+                    <p key={`${w.code}-${i}`} className="flex items-start gap-2 text-xs text-amber-200">
+                      <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-400" />
+                      <span>{w.message}</span>
+                    </p>
+                  ))}
+                </section>
+              )}
+
+              {/* Carriles */}
+              <section aria-label="Carriles detectados" className="space-y-2">
+                <h3 className="text-[11px] font-mono font-bold uppercase text-theme-text-muted">Carriles detectados</h3>
+                <div className="space-y-2">
+                  {view.lanes.map((lane, idx) => {
+                    const count = view.nodes.filter((n) => n.laneKey === lane.key && isTaskLike(n)).length;
+                    return (
+                      <div key={lane.key} className="flex flex-wrap items-center gap-2 p-2 rounded-xl bg-theme-surface-subtle border border-theme-border">
+                        <span className="text-[11px] font-mono text-theme-text-muted w-6 text-center">{idx + 1}</span>
+                        <input
+                          key={`${lane.key}-${lane.name}`}
+                          type="text"
+                          defaultValue={lane.name}
+                          aria-label={`Nombre del carril ${idx + 1}`}
+                          onBlur={(e) => e.target.value.trim() !== lane.name && setDraft((d) => (d ? renameLane(d, lane.key, e.target.value) : d))}
+                          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                          className="flex-1 min-w-[10rem] px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs font-semibold text-theme-text focus:border-theme-accent outline-none select-text"
+                        />
+                        <span className="text-[11px] text-theme-text-muted whitespace-nowrap">{count} tarea(s)</span>
+                        {view.lanes.length > 1 && (
+                          <select
+                            value=""
+                            aria-label={`Fusionar el carril ${lane.name} con otro`}
+                            onChange={(e) => e.target.value && setDraft((d) => (d ? mergeLanes(d, lane.key, e.target.value) : d))}
+                            className="px-2 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-[11px] text-theme-text cursor-pointer"
+                          >
+                            <option value="">Fusionar con…</option>
+                            {view.lanes
+                              .filter((o) => o.key !== lane.key)
+                              .map((o) => (
+                                <option key={o.key} value={o.key}>
+                                  {o.name}
+                                </option>
+                              ))}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Pasos */}
+              <section aria-label="Pasos detectados" className="space-y-2">
+                <h3 className="text-[11px] font-mono font-bold uppercase text-theme-text-muted">Pasos detectados</h3>
+                <ol className="space-y-1.5">
+                  {view.nodes.map((n) => {
+                    const info = TYPE_INFO[n.type as BpmnNodeType];
+                    const Icon = info?.icon || FileText;
+                    const labels = n.type.includes('Gateway') ? outLabels(n.id) : '';
+                    return (
+                      <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 p-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border">
+                        <span className="text-[11px] font-mono text-theme-text-muted w-6 text-center" title="Paso del texto">
+                          {n.stepNumber}
+                        </span>
+                        <span className={`flex items-center gap-1.5 text-[11px] font-bold w-36 shrink-0 ${info?.color || 'text-theme-text-muted'}`}>
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                          {typeLabel(n)}
+                        </span>
+                        <span className="flex-1 min-w-[10rem] text-xs font-semibold text-theme-text break-words">
+                          {n.title || <em className="text-theme-text-muted font-normal">(unión de ramas)</em>}
+                          {labels && <span className="block text-[11px] font-normal text-theme-text-muted">Salidas: {labels}</span>}
+                        </span>
+                        {isTaskLike(n) ? (
+                          <select
+                            value={n.laneKey || ''}
+                            aria-label={`Carril del paso "${n.title}"`}
+                            onChange={(e) => setDraft((d) => (d ? setNodeLane(d, n.id, e.target.value) : d))}
+                            className={`px-2 py-1.5 rounded-lg bg-theme-surface border text-[11px] text-theme-text cursor-pointer max-w-[12rem] ${
+                              n.laneInferred ? 'border-amber-500/60' : 'border-theme-border'
+                            }`}
+                          >
+                            {view.lanes.map((l) => (
+                              <option key={l.key} value={l.key}>
+                                {l.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-[11px] text-theme-text-muted max-w-[12rem] truncate">{laneName(n.laneKey)}</span>
+                        )}
+                        {n.laneInferred && isTaskLike(n) && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">rol inferido</span>
+                        )}
+                        {n.sla && (
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border text-theme-text">
+                            ⏱ {slaLabel(n.sla)}
+                          </span>
+                        )}
+                        {n.tool && (
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border text-sky-300">{n.tool}</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+
+              {confirmReplace && (
+                <div ref={(el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/40 text-xs text-red-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+                  <span>
+                    Esto reemplaza las {existingWorkNodes} figuras del lienzo actual por el diagrama nuevo. Podés deshacerlo con Ctrl+Z.
+                    Si preferís conservarlas, usá <strong>Agregar al diagrama</strong>.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="ps-modal-footer px-4 sm:px-6 py-3 border-t border-theme-border bg-theme-surface-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(null);
+                  setConfirmReplace(false);
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-theme-surface hover:bg-theme-surface-hover border border-theme-border text-xs font-semibold text-theme-text cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver a editar</span>
+              </button>
+              <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+                <button
+                  type="button"
+                  onClick={() => apply('append')}
+                  disabled={existingWorkNodes === 0}
+                  title={existingWorkNodes === 0 ? 'El lienzo está vacío: usá Reemplazar' : undefined}
+                  className="max-md:flex-1 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-theme-surface hover:bg-theme-surface-hover border border-theme-border text-xs font-semibold text-theme-text cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <SquarePlus className="w-3.5 h-3.5" />
+                  <span>Agregar al diagrama</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => apply('replace')}
+                  className={`max-md:flex-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs font-bold shadow-lg cursor-pointer ${
+                    confirmReplace ? 'bg-red-600 hover:bg-red-500' : 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110'
+                  }`}
+                >
+                  {confirmReplace ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Replace className="w-3.5 h-3.5" />}
+                  <span>{confirmReplace ? 'Sí, reemplazar' : 'Reemplazar diagrama'}</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

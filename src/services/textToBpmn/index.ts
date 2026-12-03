@@ -12,6 +12,7 @@
  */
 import { draftToDiagram, type TextToBpmnResult } from './build';
 import { parseToDraft, type DraftDiagram, type DraftWarning } from './flow';
+import { lintDraft } from './lint';
 import type { RoleCatalogEntry } from './roles';
 
 export type { TextToBpmnResult } from './build';
@@ -19,6 +20,7 @@ export type { DraftDiagram, DraftLane, DraftNode, DraftEdge, DraftWarning } from
 export type { RoleCatalogEntry } from './roles';
 export { parseToDraft, splitSegments } from './flow';
 export { draftToDiagram } from './build';
+export { lintDraft, renameLane, mergeLanes, setNodeLane, type LintResult } from './lint';
 export { splitIntoSentences, splitClauses, stripLeadingConnectors } from './normalize';
 export { extractRole, roleKey, sameRole } from './roles';
 export { buildTitle, classifyTask, conditionToQuestion, participlePhrase } from './action';
@@ -31,11 +33,15 @@ export interface TextAnalysis {
   warnings: DraftWarning[];
 }
 
-/** Analiza el texto y devuelve el diagrama intermedio (para la vista previa), el resultado y las advertencias. */
+/**
+ * Analiza el texto y devuelve el diagrama intermedio ya validado (para la vista previa),
+ * el resultado en formato de proyecto y las advertencias (ambigüedad + validación).
+ */
 export function analyzeText(rawText: string, roles: RoleCatalogEntry[] = []): TextAnalysis | null {
-  const draft = parseToDraft(rawText, roles);
-  if (!draft) return null;
-  return { draft, diagram: draftToDiagram(draft), warnings: draft.warnings };
+  const parsed = parseToDraft(rawText, roles);
+  if (!parsed) return null;
+  const { draft, warnings } = lintDraft(parsed);
+  return { draft, diagram: draftToDiagram(draft), warnings: [...parsed.warnings, ...warnings] };
 }
 
 /** Compatibilidad: misma firma que el generador anterior. */
