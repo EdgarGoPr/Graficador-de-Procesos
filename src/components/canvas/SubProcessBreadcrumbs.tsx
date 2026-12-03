@@ -59,7 +59,7 @@ export const SubProcessBreadcrumbs: React.FC = () => {
   return (
     <div
       style={rightInset !== undefined ? { right: rightInset } : undefined}
-      className="absolute top-3 left-3 right-[4.25rem] lg:left-4 lg:right-auto z-30 flex flex-col items-start gap-1 pointer-events-none"
+      className="absolute top-3 left-3 right-[4.25rem] max-lg:[@media(max-height:520px)]:right-[24rem] lg:left-4 lg:right-auto z-30 flex flex-col items-start gap-1 pointer-events-none"
     >
       <div
         ref={scrollContainerRef}

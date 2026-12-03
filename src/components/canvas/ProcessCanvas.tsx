@@ -28,7 +28,7 @@ import { CustomMiniMapNode } from './CustomMiniMapNode';
 import { QuickAddNodeToolbar } from './QuickAddNodeToolbar';
 import { getGraphForPath } from '../../store/useCanvasStore';
 import { BpmnNodeType, BpmnNodeData } from '../../types/process';
-import { getLayoutMode } from '../../hooks/useBreakpoint';
+import { getLayoutMode, useLayoutMode, useIsCoarsePointer } from '../../hooks/useBreakpoint';
 import { getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
 
 const ProcessCanvasInternal: React.FC = () => {
@@ -69,14 +69,31 @@ const ProcessCanvasInternal: React.FC = () => {
     openPropertiesForSelection,
     currentThemeId,
     customThemeColors,
-    showNotification
+    showNotification,
+    isMinimapVisible,
+    isConnectMode,
+    connectSourceId,
+    setConnectMode,
+    setConnectSource
   } = useUiStore();
+
+  // Lienzo táctil (PST-120)
+  const layoutMode = useLayoutMode();
+  const isCompact = layoutMode !== 'desktop';
+  const isCoarsePointer = useIsCoarsePointer();
 
   const activeColors = currentThemeId === 'custom'
     ? customThemeColors
     : (PRESET_THEMES[currentThemeId]?.colors || PRESET_THEMES['antigravity-dark'].colors);
 
   const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
+
+  // El modo "Conectar" se apaga al salir del lienzo, al pasar a escritorio o sin permiso de edición (PST-120).
+  const canEditFlows = currentCanvasPermission !== 'READ_ONLY' && currentCanvasPermission !== 'COMMENTS';
+  useEffect(() => {
+    if (!isCompact || !canEditFlows) setConnectMode(false);
+  }, [isCompact, canEditFlows, setConnectMode]);
+  useEffect(() => () => setConnectMode(false), [setConnectMode]);
 
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -123,6 +140,24 @@ const ProcessCanvasInternal: React.FC = () => {
 
   const onNodeClick = useCallback(
     (event: React.MouseEvent, node: any) => {
+      // Modo "Conectar": tocar origen → tocar destino (PST-120)
+      if (isConnectMode) {
+        if (node.type === 'PoolLane') return;
+        if (!connectSourceId) {
+          setConnectSource(node.id);
+          selectNode(node.id);
+          return;
+        }
+        if (connectSourceId === node.id) {
+          setConnectSource(null);
+          return;
+        }
+        // Mismo camino que arrastrar un handle: valida permisos y crea la secuencia.
+        handleConnect({ source: connectSourceId, target: node.id, sourceHandle: null, targetHandle: null });
+        setConnectSource(null);
+        return;
+      }
+
       if (event.shiftKey || event.ctrlKey || event.metaKey) {
         // Multi-selection is handled automatically by ReactFlow onNodesChange
       } else {
@@ -141,7 +176,7 @@ const ProcessCanvasInternal: React.FC = () => {
         setCenter(target.x, target.y, { zoom, duration: 300 });
       }
     },
-    [selectNode, openPropertiesForSelection, getViewport, setCenter, getInternalNode]
+    [selectNode, openPropertiesForSelection, getViewport, setCenter, getInternalNode, isConnectMode, connectSourceId, setConnectSource, handleConnect]
   );
 
   const handleNodeDoubleClick = useCallback(
@@ -168,7 +203,8 @@ const ProcessCanvasInternal: React.FC = () => {
   const onPaneClick = useCallback(() => {
     selectNode(null);
     selectEdge(null);
-  }, [selectNode, selectEdge]);
+    if (isConnectMode) setConnectSource(null);
+  }, [selectNode, selectEdge, isConnectMode, setConnectSource]);
 
   // MiniMap navigation handlers: Smoothly center canvas on clicked location or node
   const handleMiniMapClick = useCallback(
@@ -510,13 +546,16 @@ const ProcessCanvasInternal: React.FC = () => {
         } else if (isComments) {
           canDrag = canDrag && node.type === 'StickyNote';
         }
+        const isConnectSource = isConnectMode && node.id === connectSourceId;
         return {
           ...node,
-          draggable: canDrag
+          draggable: canDrag,
+          // Resalta el origen elegido en el modo "Conectar" (PST-120)
+          ...(isConnectSource ? { className: [node.className, 'ps-connect-source'].filter(Boolean).join(' ') } : {})
         };
       })
     );
-  }, [activeGraph?.nodes, isCanvasLocked, currentCanvasPermission]);
+  }, [activeGraph?.nodes, isCanvasLocked, currentCanvasPermission, isConnectMode, connectSourceId]);
 
   if (!currentProject) {
     return (
@@ -559,6 +598,25 @@ const ProcessCanvasInternal: React.FC = () => {
       {!concurrencyConflictNotice && isComments && (
         <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 bg-amber-600/90 text-white text-[11px] font-semibold px-3 py-1 rounded-full shadow-lg border border-amber-400/40 backdrop-blur-md flex items-center space-x-1.5 pointer-events-none">
           <span>💬 Modo Comentarios (Solo Inserción de Notas Adhesivas)</span>
+        </div>
+      )}
+
+      {/* Modo "Conectar" (PST-120): instrucción visible + cancelar */}
+      {isConnectMode && (
+        <div
+          role="status"
+          className="absolute top-[4.5rem] [@media(max-height:520px)]:top-auto [@media(max-height:520px)]:bottom-3 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100%-7.5rem)] flex items-center gap-2 pl-4 pr-1 py-1 rounded-2xl bg-indigo-600 text-white shadow-2xl border border-indigo-400/50"
+        >
+          <span className="text-sm font-semibold leading-tight">
+            {connectSourceId ? 'Tocá el nodo destino' : 'Tocá el nodo de origen'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setConnectMode(false)}
+            className="h-11 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold shrink-0"
+          >
+            Listo
+          </button>
         </div>
       )}
 
@@ -609,9 +667,15 @@ const ProcessCanvasInternal: React.FC = () => {
         zoomOnScroll={false}
         zoomActivationKeyCode="Control"
         zoomOnPinch={true}
+        // Táctil (PST-120): pellizco = zoom, dos dedos = paneo, un dedo en el fondo = paneo.
+        // El doble toque no hace zoom en pantallas chicas (choca con abrir subprocesos).
+        zoomOnDoubleClick={!isCompact}
+        connectionRadius={isCoarsePointer ? 40 : 20}
         preventScrolling={true}
         fitView
-        minZoom={0.2}
+        // Pantallas chicas: encuadre al abrir con un zoom mínimo legible (35 %); se puede alejar hasta 10 %.
+        fitViewOptions={isCompact ? { padding: 0.15, minZoom: 0.35 } : undefined}
+        minZoom={isCompact ? 0.1 : 0.2}
         maxZoom={2.5}
         style={{ backgroundColor: activeColors.canvasBg }}
         defaultEdgeOptions={{
@@ -625,7 +689,10 @@ const ProcessCanvasInternal: React.FC = () => {
         <SubProcessBreadcrumbs />
         <QuickAddNodeToolbar />
         <Controls className="!bg-theme-surface !border-theme-border !text-theme-text fill-current shadow-lg" />
+        {/* Por debajo de escritorio el minimapa se oculta por defecto y se muestra desde la barra (PST-120) */}
+        {(!isCompact || isMinimapVisible) && (
         <MiniMap
+          style={isCompact ? { width: 140, height: 100 } : undefined}
           pannable={true}
           zoomable={true}
           onClick={handleMiniMapClick}
@@ -679,6 +746,7 @@ const ProcessCanvasInternal: React.FC = () => {
           maskStrokeColor={activeColors.accent}
           maskStrokeWidth={1.5}
         />
+        )}
         <Background
           variant={BackgroundVariant.Dots}
           gap={24}

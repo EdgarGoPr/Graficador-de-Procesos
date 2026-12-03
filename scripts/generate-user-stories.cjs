@@ -1068,6 +1068,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Móvil (< 768 px): el header muestra isotipo, título corto del proyecto (código y versión), botón Guardar de 44 px y botón ☰; nada queda fuera del ancho de pantalla en 360, 390 y 430 px.\n2. El menú ☰ es una hoja lateral con etiquetas visibles y filas de 48 px: Proyectos, Lienzo, Buscar, las 4 vistas, Exportar, Permisos, Editar ficha, Nueva versión, Nuevo proyecto, las herramientas y la sección de Usuario (consola de administración, tutoriales, tour, tema y cerrar sesión).\n3. El menú respeta los mismos permisos que el header de escritorio y se cierra al elegir una opción.\n4. Deshacer y Rehacer están en la barra flotante del lienzo en móvil y tablet.\n5. Tablet: botones de solo ícono de 44 px con etiqueta accesible; entre 1024 y 1279 px la etiqueta "Vistas & Manual PDF" se acorta a "Vistas".\n6. El bloque del título del proyecto se trunca en escritorio, así el menú de usuario nunca queda fuera del header (antes desbordaba con un proyecto abierto).\n7. Verificado en navegador a 360, 390, 430, 768, 1024, 1280 y 1440 px, con usuario administrador y de solo lectura.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-120',
+      modulo: 'Lienzo Táctil',
+      titulo: 'Lienzo táctil: gestos, encuadre legible, minimapa ocultable, controles de 44 px y modo Conectar',
+      historiaUsuario: 'Como analista de procesos que modela desde una pantalla táctil, quiero hacer zoom y moverme con los dedos, ver el diagrama legible al abrirlo y conectar nodos tocándolos, para modelar sin mouse ni precisión de píxel.',
+      criteriosAceptacion: '1. Pellizco = zoom, dos dedos o un dedo sobre el fondo = paneo; el doble toque no hace zoom en pantallas chicas.\n2. Al abrir, encuadre automático con un zoom mínimo legible de 35 % por debajo de escritorio; se puede alejar hasta 10 %. En escritorio sigue igual (20 %).\n3. Minimapa oculto por defecto por debajo de escritorio, con botón Mostrar/Ocultar en la barra del lienzo (140×100 px); en escritorio siempre visible.\n4. Controles de zoom de 44×44 px por debajo de escritorio o con puntero táctil.\n5. Handles con zona táctil de 44 px y radio de conexión de 40 px en pantallas táctiles.\n6. Modo Conectar: tocar origen (queda resaltado) y luego destino crea la secuencia con la misma validación de permisos; aviso visible y botón Listo; se apaga al salir del lienzo o sin permiso de edición.\n7. Celular en horizontal: la barra del lienzo pasa a ser una fila y el aviso baja para no tapar nodos.\n8. Verificado en navegador a 390×844, 844×390, 768×1024 y 1440×900.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

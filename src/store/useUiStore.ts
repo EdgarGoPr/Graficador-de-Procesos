@@ -19,6 +19,11 @@ interface UiStoreState {
   rightSheetSnap: SheetSnap;
   /** Paleta de modelado abierta como hoja (móvil) o panel superpuesto (tablet) (PST-118). */
   isPaletteDrawerOpen: boolean;
+  /** Minimapa visible por debajo de escritorio (en escritorio siempre se muestra) (PST-120). */
+  isMinimapVisible: boolean;
+  /** Modo "Conectar" táctil: tocar origen → tocar destino (PST-120). */
+  isConnectMode: boolean;
+  connectSourceId: string | null;
   activeSubProcessNodeId: string | null;
   activeNotification: { message: string; type: 'success' | 'info' | 'error' | 'warning' } | null;
   isThemeModalOpen: boolean;
@@ -63,6 +68,9 @@ interface UiStoreState {
   setPaletteDrawerOpen: (open: boolean) => void;
   /** Al seleccionar un nodo o conector: pestaña Propiedades, panel abierto y hoja al 40 %. */
   openPropertiesForSelection: () => void;
+  setMinimapVisible: (visible: boolean) => void;
+  setConnectMode: (active: boolean) => void;
+  setConnectSource: (nodeId: string | null) => void;
   openSubProcessDetail: (nodeId: string) => void;
   closeSubProcessDetail: () => void;
   showNotification: (message: string, type?: 'success' | 'info' | 'error' | 'warning') => void;
@@ -125,6 +133,9 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   activeRightTab: 'NAVIGATOR',
   rightSheetSnap: 'peek',
   isPaletteDrawerOpen: false,
+  isMinimapVisible: false,
+  isConnectMode: false,
+  connectSourceId: null,
   activeSubProcessNodeId: null,
   activeNotification: null,
   isThemeModalOpen: false,
@@ -252,6 +263,9 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
         ? { activeRightTab: 'PROPERTIES', isPropertiesPanelOpen: true, isPaletteDrawerOpen: false, rightSheetSnap: 'peek' }
         : { activeRightTab: 'PROPERTIES', isPropertiesPanelOpen: true }
     ),
+  setMinimapVisible: (visible) => set({ isMinimapVisible: visible }),
+  setConnectMode: (active) => set({ isConnectMode: active, connectSourceId: null }),
+  setConnectSource: (nodeId) => set({ connectSourceId: nodeId }),
   openSubProcessDetail: (nodeId) => set({ activeSubProcessNodeId: nodeId }),
   closeSubProcessDetail: () => set({ activeSubProcessNodeId: null }),
   showNotification: (message, type = 'success') => {

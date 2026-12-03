@@ -132,6 +132,41 @@
   animation: fadeIn 0.15s ease-out forwards;
 }
 
+/* ── Lienzo táctil (PST-120) ───────────────────────────────────────────── */
+
+/* Controles de zoom de 44×44 px por debajo de escritorio o con puntero táctil */
+@media (max-width: 1023.98px), (pointer: coarse) {
+  .react-flow__controls-button {
+    width: 44px !important;
+    height: 44px !important;
+    padding: 10px !important;
+  }
+  .react-flow__controls-button svg {
+    max-width: 20px !important;
+    max-height: 20px !important;
+  }
+  .react-flow__controls {
+    margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
+  }
+}
+
+/* Handles: el punto visible sigue igual, pero la zona táctil es de 44 px */
+@media (pointer: coarse) {
+  .react-flow__handle::after {
+    content: '';
+    position: absolute;
+    inset: -15px;
+    border-radius: 9999px;
+  }
+}
+
+/* Origen elegido en el modo "Conectar" */
+.react-flow__node.ps-connect-source {
+  outline: 3px solid #818cf8;
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
 /* Zero-delay node dragging (prevents lag and rubber-banding during pointermove) */
 .react-flow__node {
   transition: none !important;

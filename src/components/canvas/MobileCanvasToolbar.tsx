@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, SlidersHorizontal, Shapes, Undo2, Redo2 } from 'lucide-react';
+import { Compass, SlidersHorizontal, Shapes, Undo2, Redo2, Map as MapIcon, Spline } from 'lucide-react';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useProjectStore } from '../../store/useProjectStore';
@@ -43,7 +43,11 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
     setActiveRightTab,
     isPaletteDrawerOpen,
     setPaletteDrawerOpen,
-    showNotification
+    showNotification,
+    isMinimapVisible,
+    setMinimapVisible,
+    isConnectMode,
+    setConnectMode
   } = useUiStore();
   const { currentCanvasPermission } = useAuthStore();
   const { undo, redo, canUndo, canRedo } = useProjectStore();
@@ -68,8 +72,9 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
   };
 
   return (
+    // En pantallas bajas (celular en horizontal) la barra pasa a ser una fila.
     <div
-      className="absolute top-3 z-30 flex flex-col gap-2"
+      className="absolute top-3 z-30 flex flex-col gap-2 [@media(max-height:520px)]:flex-row"
       style={{ right: rightOffset + 12 }}
       role="toolbar"
       aria-label="Herramientas del lienzo"
@@ -101,6 +106,23 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
         active={isPropertiesOpen}
         onClick={() => toggleTab('PROPERTIES', isPropertiesOpen)}
       />
+      <CanvasToolbarButton
+        label={isMinimapVisible ? 'Ocultar minimapa' : 'Mostrar minimapa'}
+        icon={MapIcon}
+        active={isMinimapVisible}
+        onClick={() => setMinimapVisible(!isMinimapVisible)}
+      />
+      {currentCanvasPermission !== 'READ_ONLY' && currentCanvasPermission !== 'COMMENTS' && (
+        <CanvasToolbarButton
+          label={isConnectMode ? 'Salir del modo conectar' : 'Conectar nodos (tocar origen y destino)'}
+          icon={Spline}
+          active={isConnectMode}
+          onClick={() => {
+            if (!isConnectMode) setPropertiesPanelOpen(false);
+            setConnectMode(!isConnectMode);
+          }}
+        />
+      )}
     </div>
   );
 };

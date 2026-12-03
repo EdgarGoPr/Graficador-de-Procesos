@@ -2669,6 +2669,20 @@ Después de cada paso: `npm run test`, `npm run build` (actualiza el Excel de hi
   - entre 1024 y 1279 px la etiqueta "Vistas & Manual PDF" se acorta a "Vistas".
 - **Defecto previo corregido:** en escritorio, con un proyecto abierto, el header desbordaba (1480 px en 1440 y 1075 en 1024) y el menú de usuario quedaba fuera. Ahora el bloque del título puede achicarse.
 
+### 35.7.3. Resultado de la entrega 3 (`PST-120`, 2026-12-03)
+
+- **Implementado:**
+  - **gestos:** `zoomOnDoubleClick` desactivado por debajo de escritorio y `connectionRadius` de 40 px con puntero táctil;
+  - **encuadre:** `fitView` con zoom mínimo de 35 % al abrir y `minZoom` de 10 % por debajo de escritorio;
+  - **minimapa:** ocultable desde la barra del lienzo;
+  - **CSS táctil:** controles de 44 px y zona táctil de 44 px en los handles;
+  - **modo "Conectar"** (tocar origen → tocar destino), que reutiliza `handleConnect` y su validación de permisos.
+- **Verificado en navegador:**
+  - **390×844 y 844×390:** zoom inicial de 35 %, minimapa oculto y visible con el botón, controles de 44×44. "Conectar" crea el conector (de 44 a 45) sin abrir el panel y resalta el origen.
+  - **1440×900:** sin cambios (zoom 20 %, minimapa visible, controles de 26 px).
+- **Ajustes descubiertos al verificar:** en pantallas bajas (celular en horizontal) la barra del lienzo pasa a ser una fila, las migas de pan se acortan y el aviso del modo "Conectar" baja para no tapar nodos.
+- **Pendiente de prueba en un dispositivo real:** pellizco y paneo con dos dedos (E-1 del checklist). En el navegador automatizado no se pueden simular gestos multitáctiles; la configuración usada es la nativa de React Flow (`zoomOnPinch`, `panOnDrag`).
+
 ### 35.8. Decisiones a confirmar antes de implementar
 
 1. **Al tocar un nodo, abrir "Propiedades" también en escritorio.** Hoy abre la última pestaña usada. *Recomendado: sí, en todos los tamaños.*
