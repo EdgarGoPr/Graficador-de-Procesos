@@ -40,8 +40,10 @@ import {
   Layers,
   Replace,
   SquarePlus,
-  Sparkles
+  Sparkles,
+  BookOpen
 } from 'lucide-react';
+import { TextToBpmnCommandsView } from './TextToBpmnCommandsView';
 
 /**
  * Generador "Texto a BPMN" (PST-083, PST-112, PST-123, PST-124).
@@ -79,6 +81,7 @@ export const TextToDiagramModal: React.FC = () => {
   const [isExtracting, setIsExtracting] = useState(false);
   const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftDiagram | null>(null);
+  const [showCommandsGuide, setShowCommandsGuide] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
   // Modo IA (PST-126): apagado por defecto; solo se ofrece si el servidor tiene la IA configurada.
   const [useAi, setUseAi] = useState(false);
@@ -102,7 +105,26 @@ export const TextToDiagramModal: React.FC = () => {
   const close = () => {
     setTextToDiagramModalOpen(false);
     setDraft(null);
+    setShowCommandsGuide(false);
     setConfirmReplace(false);
+  };
+
+  const handleInsertCommandTemplate = (template: string, commandTitle: string) => {
+    setInputText((prev) => {
+      const trimmed = prev.trimEnd();
+      return trimmed ? `${trimmed}\n${template}` : template;
+    });
+    showNotification(`Plantilla "${commandTitle}" agregada al editor.`, 'success');
+  };
+
+  const handleLoadFullExample = (cleanExample: string) => {
+    setInputText(cleanExample);
+    setLoadedFileName(null);
+    if (!customTitle.trim()) {
+      setCustomTitle('Gestión y Aprobación de Pedidos de Compra');
+    }
+    setShowCommandsGuide(false);
+    showNotification('Ejemplo práctico cargado en el editor (sin llaves). Hacé clic en "Analizar texto".', 'success');
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -206,12 +228,18 @@ export const TextToDiagramModal: React.FC = () => {
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-extrabold text-theme-text">
-                {draft ? 'Vista previa del diagrama' : 'Generador de Diagramas BPMN desde Texto'}
+                {showCommandsGuide
+                  ? 'Comandos de Carga — Texto a BPMN'
+                  : draft
+                    ? 'Vista previa del diagrama'
+                    : 'Generador de Diagramas BPMN desde Texto'}
               </h2>
               <p className="text-xs text-theme-text-muted">
-                {draft
-                  ? 'Revisá carriles, pasos y advertencias antes de aplicarlo al lienzo.'
-                  : 'Convierte la descripción de un procedimiento en carriles, tareas, decisiones y conectores.'}
+                {showCommandsGuide
+                  ? 'Revisá cada comando soportado, su formato con [ ] y un ejemplo práctico con { }.'
+                  : draft
+                    ? 'Revisá carriles, pasos y advertencias antes de aplicarlo al lienzo.'
+                    : 'Convierte la descripción de un procedimiento en carriles, tareas, decisiones y conectores.'}
               </p>
             </div>
           </div>
@@ -225,7 +253,14 @@ export const TextToDiagramModal: React.FC = () => {
           </button>
         </div>
 
-        {!draft || !view ? (
+        {showCommandsGuide ? (
+          /* ---------------------- Guía: Comandos de Carga (PST-127) ---------------------- */
+          <TextToBpmnCommandsView
+            onBack={() => setShowCommandsGuide(false)}
+            onInsertTemplate={handleInsertCommandTemplate}
+            onLoadFullExample={handleLoadFullExample}
+          />
+        ) : !draft || !view ? (
           /* ------------------------------ Paso 1: texto ------------------------------ */
           <form onSubmit={handleAnalyze} className="ps-modal-body flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
             <div>
@@ -306,13 +341,23 @@ export const TextToDiagramModal: React.FC = () => {
             )}
 
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label htmlFor="text2bpmn-input" className="text-[11px] font-mono font-bold text-theme-text-muted uppercase">
                   Describe o edita los pasos del proceso *
                 </label>
-                <span className="text-[11px] text-emerald-400 font-mono">
-                  Roles, decisiones ("si…; si no…"), paralelos, bucles y plazos
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="hidden sm:inline text-[11px] text-emerald-400 font-mono">
+                    Roles, decisiones ("si…; si no…"), paralelos, bucles y plazos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCommandsGuide(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-[11px] font-bold text-sky-400 hover:text-white transition-all cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>Comandos de Carga</span>
+                  </button>
+                </div>
               </div>
               <textarea
                 id="text2bpmn-input"

@@ -1131,6 +1131,15 @@ function generateExcel() {
       criteriosAceptacion: '1. El interruptor "Usar IA (Gemini)" aparece solo si el servidor tiene la IA configurada y está apagado por defecto (bandera TEXT_TO_BPMN_AI_ENABLED).\n2. La IA se consulta por el servidor con respuesta JSON y esquema estricto (carriles, nodos con tipo permitido, título, carril, paso, plazo, herramienta; conexiones con etiqueta).\n3. La respuesta se valida: se rechazan tipos inválidos, ids repetidos, tareas sin título, referencias inexistentes, falta de inicio o fin, nodos sueltos y bucles sin salida.\n4. Se fusionan alias de carriles, se normalizan con el catálogo y los nodos sin carril válido heredan el del predecesor con aviso.\n5. El resultado pasa por la misma validación y vista previa, que indica si vino de la IA o del analizador local.\n6. Ante error, 25 s sin respuesta, respuesta cortada o inválida se usa el analizador local con un aviso que explica el motivo.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-127',
+      modulo: 'Generador Texto a BPMN',
+      titulo: 'Pantalla "Comandos de Carga" con guía estructurada ([ ]), ejemplos ({ }) y ejemplo práctico integrador',
+      historiaUsuario: 'Como analista de procesos, quiero acceder desde "Texto a BPMN" a una pantalla "Comandos de Carga" con todos los comandos soportados, sus formatos con campos a completar entre [ ] y ejemplos con valores entre { }, para redactar procedimientos sin errores y que tanto el analizador local como la IA integrada los interpreten correctamente.',
+      criteriosAceptacion: '1. Botón "Comandos de Carga" en el Paso 1 del modal "Texto a BPMN" que abre la pantalla de guía preservando el texto y título cargados al regresar al editor.\n2. Catálogo centralizado (commandsCatalog.ts) con las 5 reglas de oro, los 13 comandos (Inicio, Tarea de usuario, SLA/Herramientas, Punto de control, Tarea de servicio, Tarea manual, Subproceso, Temporizador, Decisión binaria, Decisión N vías, Bucle, Paralelo y Fin) y el ejemplo práctico integrador de 14 pasos.\n3. Resaltado visual diferenciado de [campos a completar] en las plantillas y {valores completados} en cada ejemplo individual e integrador.\n4. Buscador instantáneo y filtros por categoría (Estructura, Tareas y Eventos, Decisiones y Flujo, Atributos).\n5. Acciones rápidas para copiar o insertar plantillas por comando y cargar el ejemplo integrador limpio (sin llaves) directamente en el editor.\n6. Tests unitarios (textToBpmnCommands.test.ts) que validan los 13 comandos, el helper stripExampleBraces y confirman que el ejemplo integrador produce los 10 tipos BPMN, bucle, SLAs, herramientas y 0 advertencias.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

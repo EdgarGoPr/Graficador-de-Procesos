@@ -26,6 +26,17 @@ export { extractRole, roleKey, sameRole } from './roles';
 export { buildTitle, classifyTask, conditionToQuestion, participlePhrase } from './action';
 export { extractSla, extractTool } from './attributes';
 export { toInfinitive, toParticiple } from './lexicon';
+export {
+  COMMAND_CATEGORIES,
+  TEXT_TO_BPMN_COMMANDS,
+  TEXT_TO_BPMN_FULL_EXAMPLE_CLEAN,
+  TEXT_TO_BPMN_FULL_EXAMPLE_MARKED,
+  TEXT_TO_BPMN_GOLDEN_RULES,
+  stripExampleBraces,
+  type CommandCategory,
+  type CommandCategoryId,
+  type TextToBpmnCommandItem
+} from './commandsCatalog';
 
 export interface TextAnalysis {
   draft: DraftDiagram;

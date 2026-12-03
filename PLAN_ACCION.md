@@ -3055,3 +3055,86 @@ El indicador del encabezado muestra el primer problema en el tooltip. Al Auditor
    | 4 | `PST-126` | Modo IA B con bandera, validación y fallback |
 
    *Recomendado: sí.*
+
+---
+
+## 37. Pantalla "Comandos de Carga" en el generador Texto a BPMN (`PST-127`)
+
+**Fecha de propuesta:** 2026-12-03  
+**Estado:** Implementado / Producción (2026-12-03).
+
+### 37.6. Resultado de la implementación (`PST-127`, 2026-12-03)
+
+- **Implementado:**
+  - `src/services/textToBpmn/commandsCatalog.ts` y re-exportación en `src/services/textToBpmn/index.ts`: catálogo tipado con las 5 reglas de oro, los 13 comandos con plantilla `[ ]` y ejemplo `{ }`, el ejemplo práctico integrador de 14 pasos y el helper `stripExampleBraces`.
+  - `src/components/modals/TextToBpmnCommandsView.tsx`: pantalla **Comandos de Carga** con leyenda de formatos `[ ]` / `{ }`, buscador y filtro por categoría, resaltado de tokens, copia/inserción de plantillas y carga directa del ejemplo integrador limpio en el editor.
+  - `src/components/modals/TextToDiagramModal.tsx`: botón **"Comandos de Carga"** en el Paso 1 preservando todo el contenido del editor al volver.
+  - `scripts/generate-user-stories.cjs` y `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`: historia `PST-127` registrada.
+- **Verificación:**
+  - `npm test`: **22 archivos / 185 tests en verde**, incluidos los 3 nuevos en `tests-client/textToBpmnCommands.test.ts` (verifica 13 comandos, `stripExampleBraces` y que el ejemplo integrador genera los 10 tipos BPMN, bucle, SLAs, herramientas y **0 advertencias**).
+  - `npm run build`: `tsc`, `tsc -p tsconfig.server.json`, `vite build`, `check-bundle.cjs` y generación del Excel exitosos sin errores.
+
+### 37.1. Objetivo
+
+Incorporar dentro del modal **"Texto a BPMN"** (`TextToDiagramModal.tsx`) una opción visible llamada **"Comandos de Carga"** que abra una pantalla dedicada de referencia rápida. Desde esa pantalla el usuario podrá consultar todos los comandos soportados por el analizador local y la IA integrada (Gemini), junto con las reglas de redacción, el formato de plantilla con campos a completar encerrados entre `[ ]`, el ejemplo de cada comando con los valores completados entre `{ }`, y un ejemplo práctico integrador de punta a punta.
+
+### 37.2. Alcance y diseño funcional
+
+1. **Punto de acceso en "Texto a BPMN":**
+   - En el Paso 1 del modal (`Generador de Diagramas BPMN desde Texto`), agregar un botón destacado **"Comandos de Carga"** (con ícono de guía/comandos) en la cabecera o junto al encabezado del campo de texto.
+   - Al navegar hacia "Comandos de Carga" y regresar mediante **"Volver al editor"**, se preserva intacto todo el estado actual del formulario (`customTitle`, `inputText`, `loadedFileName`, `useAi`).
+
+2. **Pantalla "Comandos de Carga" (vista dedicada dentro del modal):**
+   - **Encabezado propio**: título *"Comandos de Carga — Guía de Texto a BPMN"*, subtítulo explicativo y botón **"Volver al editor"** en la barra inferior fija (manteniendo consistencia con el Paso 2 de Vista Previa y soporte móvil responsive sin desborde horizontal).
+   - **Leyenda de formatos y reglas de oro**:
+     - Convención visual explícita: los bloques **`[campo]`** indican las partes que el usuario debe completar en la plantilla; los bloques **`{valor}`** indican esas mismas partes ya completadas en cada ejemplo (aclarando que al cargar el texto real no se escriben las llaves `{ }`).
+     - Resumen compacto de las 5 reglas de oro (un paso numerado por línea, consistencia de roles en Mayúscula Inicial, acciones breves en 3.ª persona, un cambio de flujo por línea, herramientas y plazos al final).
+   - **Filtro / búsqueda rápida**: campo de búsqueda instantánea y/o pestañas por categoría (*Estructura*, *Tareas y Eventos*, *Decisiones y Flujo*, *Atributos*) para localizar rápidamente cualquier comando (ej. `paralelo`, `bucle`, `SLA`, `SAP`, `subproceso`).
+   - **Tarjetas de comandos (13 comandos cubiertos)**:
+     1. Inicio del proceso (`StartEvent` — `INI`)
+     2. Tarea de usuario (`UserTask` — `TSK`)
+     3. Herramientas / sistemas IT y plazos SLA (`attributes`)
+     4. Punto de control de calidad (`QualityCheckpointEvent` — `QCP`)
+     5. Tarea automática / de sistema (`ServiceTask` — `SRV`)
+     6. Tarea manual física (`ManualTask` — `MNL`)
+     7. Subproceso (`SubProcess` — `SUB`)
+     8. Temporizador / espera (`TimerBoundaryEvent` — `TMR`)
+     9. Decisión binaria — 2 vías (`ExclusiveGateway` — `GTW`)
+     10. Decisión múltiple — N vías (`ExclusiveGateway` — `GTW` + unión)
+     11. Bucle / retorno a paso anterior (`loop`)
+     12. Tareas en paralelo (`ParallelGateway` — `PAR` apertura y cierre)
+     13. Cierre en rama y Fin del proceso (`EndEvent` — `FIN`)
+   - **Contenido de cada tarjeta**:
+     - Badge del tipo BPMN con ícono y prefijo (`INI`, `TSK`, `QCP`, `SRV`, `MNL`, `SUB`, `TMR`, `GTW`, `PAR`, `FIN`).
+     - **Formato / plantilla** con resaltado visual diferenciado para cada segmento `[...]`.
+     - **Ejemplo práctico del comando** con resaltado visual diferenciado para cada segmento `{...}`.
+     - **Palabras clave admitidas / notas breves** (verbos de calidad, comparadores, herramientas reconocidas, unidades de plazo).
+     - Acciones rápidas por tarjeta: **Copiar plantilla** y **Agregar al editor** (inserta la plantilla o ejemplo limpio al final del texto del usuario y notifica confirmación).
+   - **Sección "Ejemplo práctico integrador"**:
+     - Proceso completo de 14 pasos aplicando los 13 comandos con los segmentos completados encerrados entre `{ }` y resaltados visualmente.
+     - Botones **"Copiar ejemplo"** (listo para pegar sin `{ }`) y **"Cargar ejemplo en el editor"** (vuelca el ejemplo limpio sin `{ }` en el editor y vuelve al Paso 1 para probar *"Analizar texto"* en un clic).
+
+### 37.3. Arquitectura y archivos a crear / modificar
+
+| Archivo | Acción | Responsabilidad |
+|---|---|---|
+| `src/services/textToBpmn/commandsCatalog.ts` | Crear | Catálogo tipado y puro con reglas de oro, los 13 comandos (`id`, `category`, `title`, `nodeType`, `prefix`, `template`, `example`, `keywords`, `tip`), ejemplo práctico integrador y helper `stripExampleBraces(text)` para obtener texto limpio sin `{ }`. |
+| `src/services/textToBpmn/index.ts` | Modificar | Re-exportar `commandsCatalog.ts` (`TEXT_TO_BPMN_COMMANDS`, `TEXT_TO_BPMN_FULL_EXAMPLE`, `stripExampleBraces`, tipos). |
+| `src/components/modals/TextToBpmnCommandsView.tsx` | Crear | Componente presentacional de la pantalla "Comandos de Carga" (leyenda de formatos `[ ]` / `{ }`, buscador y filtro por categoría, resaltador de tokens `[...]` y `{...}`, tarjetas de comandos y bloque de ejemplo integrador con acciones rápidas). |
+| `src/components/modals/TextToDiagramModal.tsx` | Modificar | Agregar el botón **"Comandos de Carga"** en el Paso 1 y conmutar hacia `TextToBpmnCommandsView` preservando el estado del formulario; conectar callbacks de *"Volver al editor"*, *"Agregar al editor"* y *"Cargar ejemplo en el editor"*. |
+| `tests-client/textToBpmnCommands.test.ts` | Crear | Tests unitarios que validan el catálogo: integridad de marcadores `[ ]` y `{ }`, limpieza de llaves y verificación con `analyzeText(...)` de que el ejemplo integrador genera los 10 tipos BPMN (`StartEvent`, `UserTask`, `ServiceTask`, `ManualTask`, `QualityCheckpointEvent`, `SubProcess`, `TimerBoundaryEvent`, `ExclusiveGateway`, `ParallelGateway`, `EndEvent`), bucles, SLAs, herramientas y **0 advertencias**. |
+| `scripts/generate-user-stories.cjs` y `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx` | Modificar | Registrar la historia de usuario `PST-127` y regenerar el Excel durante `npm run build`. |
+
+### 37.4. Criterios de aceptación y verificación
+
+1. En el modal **"Texto a BPMN"** existe un botón claramente rotulado **"Comandos de Carga"**.
+2. Al hacer clic, se muestra la pantalla con las reglas de redacción, los 13 comandos con sus formatos (`[ ]`), sus ejemplos individuales (`{ }`) y el ejemplo práctico integrador (`{ }`).
+3. Al volver al editor no se pierde el texto ni el título que el usuario ya hubiera escrito.
+4. Al usar **"Cargar ejemplo en el editor"** y luego **"Analizar texto"**, el generador local produce un diagrama válido con **0 advertencias** y todos los tipos BPMN representados.
+5. `npm test` y `npm run build` pasan sin errores, el archivo `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx` incluye `PST-127`, y no hay desbordes visuales en desktop ni móvil.
+
+### 37.5. Puntos a confirmar antes de implementar
+
+1. **Botones de acción rápida ("Agregar al editor" / "Cargar ejemplo en el editor"):** además de consultar y leer los comandos, ¿querés incluir estos botones para cargar un comando o el ejemplo completo directamente en el campo de texto (ya sin llaves `{ }`)? *Recomendado: sí.*
+2. **Ubicación del botón "Comandos de Carga":** colocarlo en el Paso 1 del modal "Texto a BPMN" junto al título/label del editor de pasos (visible siempre apenas se abre el modal). *Recomendado: sí.*
+3. **Resaltado visual de `[ ]` y `{ }`:** mostrar literalmente los corchetes `[...]` en las plantillas y las llaves `{...}` en los ejemplos, además de estilizarlos con color distintivo para lectura rápida. *Recomendado: sí.*
