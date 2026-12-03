@@ -2683,6 +2683,17 @@ Después de cada paso: `npm run test`, `npm run build` (actualiza el Excel de hi
 - **Ajustes descubiertos al verificar:** en pantallas bajas (celular en horizontal) la barra del lienzo pasa a ser una fila, las migas de pan se acortan y el aviso del modo "Conectar" baja para no tapar nodos.
 - **Pendiente de prueba en un dispositivo real:** pellizco y paneo con dos dedos (E-1 del checklist). En el navegador automatizado no se pueden simular gestos multitáctiles; la configuración usada es la nativa de React Flow (`zoomOnPinch`, `panOnDrag`).
 
+### 35.7.4. Resultado de la entrega 4 (`PST-121`, 2026-12-03)
+
+- **Implementado:**
+  - **clase `.ps-touch`** (en Propiedades, Navegador y la lista de proyectos): por debajo de escritorio o con puntero táctil, controles de 44 px mínimo, botones de solo ícono de 44×44, textos de 6–11 px llevados a 12 px. Las muestras de color quedan en 32 px.
+  - **campos en celular a 16 px** (evita el zoom de iOS al enfocar).
+  - **lista de proyectos:** buscador "Buscar proyectos" a todo el ancho, botones de importar y crear adaptados, tarjeta con "Abrir" grande y menú "⋯" con las acciones secundarias según permisos.
+  - **aviso emergente:** arriba en celular, con botón de cierre de 44 px.
+- **Verificado en navegador:**
+  - **360×740:** Propiedades (32 controles), Navegador (18) y lista (8) con 0 controles bajo 44 px, 0 textos bajo 12 px y 0 campos bajo 16 px. El menú "⋯" muestra las 5 acciones dentro de la pantalla; sin scroll horizontal.
+  - **768×1024:** mismos resultados de 44 px y 12 px; sin scroll horizontal. En tableta los campos conservan su tamaño (la regla de 16 px es solo para celular, según F).
+
 ### 35.8. Decisiones a confirmar antes de implementar
 
 1. **Al tocar un nodo, abrir "Propiedades" también en escritorio.** Hoy abre la última pestaña usada. *Recomendado: sí, en todos los tamaños.*

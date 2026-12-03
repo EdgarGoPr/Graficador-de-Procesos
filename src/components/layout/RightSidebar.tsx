@@ -67,7 +67,8 @@ export const RightPanelTabs: React.FC<{ size?: 'compact' | 'touch' }> = ({ size 
 export const RightPanelBody: React.FC = () => {
   const { activeRightTab } = useUiStore();
   return (
-    <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+    // ps-touch: áreas táctiles de 44 px y texto mínimo de 12 px solo en pantallas táctiles/chicas (PST-121)
+    <div className="ps-touch flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
       {activeRightTab === 'NAVIGATOR' ? <ProcessHierarchyNavigator /> : <PropertiesPanel />}
     </div>
   );

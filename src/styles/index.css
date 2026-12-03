@@ -160,6 +160,54 @@
   }
 }
 
+/* ── Accesibilidad táctil en paneles y listas (PST-121) ──────────────────
+   La clase .ps-touch se aplica a los paneles que se usan con el dedo (Propiedades,
+   Navegador, lista de proyectos, formularios). Solo actúa por debajo de escritorio
+   o con puntero táctil: en escritorio con mouse no cambia nada. */
+@media (max-width: 1023.98px), (pointer: coarse) {
+  /* Áreas táctiles de 44 px */
+  .ps-touch button:not(:empty),
+  .ps-touch [role='button'],
+  .ps-touch select,
+  .ps-touch input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']):not([type='file']) {
+    min-height: 44px;
+  }
+  .ps-touch button:has(> svg:only-child) {
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* Muestras de color (botones vacíos con el color en línea): 32 px para no desarmar las filas */
+  .ps-touch button:empty {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .ps-touch input[type='checkbox'],
+  .ps-touch input[type='radio'] {
+    width: 20px;
+    height: 20px;
+  }
+  /* Texto mínimo de 12 px (metadatos) */
+  .ps-touch [class*='text-[6'],
+  .ps-touch [class*='text-[7'],
+  .ps-touch [class*='text-[8'],
+  .ps-touch [class*='text-[9'],
+  .ps-touch [class*='text-[10px'],
+  .ps-touch [class*='text-[11px'] {
+    font-size: 12px !important;
+  }
+}
+
+/* Campos de 16 px en móvil: evita el zoom automático de iOS al enfocarlos (PST-121) */
+@media (max-width: 767.98px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* Origen elegido en el modo "Conectar" */
 .react-flow__node.ps-connect-source {
   outline: 3px solid #818cf8;

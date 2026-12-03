@@ -1077,6 +1077,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Pellizco = zoom, dos dedos o un dedo sobre el fondo = paneo; el doble toque no hace zoom en pantallas chicas.\n2. Al abrir, encuadre automático con un zoom mínimo legible de 35 % por debajo de escritorio; se puede alejar hasta 10 %. En escritorio sigue igual (20 %).\n3. Minimapa oculto por defecto por debajo de escritorio, con botón Mostrar/Ocultar en la barra del lienzo (140×100 px); en escritorio siempre visible.\n4. Controles de zoom de 44×44 px por debajo de escritorio o con puntero táctil.\n5. Handles con zona táctil de 44 px y radio de conexión de 40 px en pantallas táctiles.\n6. Modo Conectar: tocar origen (queda resaltado) y luego destino crea la secuencia con la misma validación de permisos; aviso visible y botón Listo; se apaga al salir del lienzo o sin permiso de edición.\n7. Celular en horizontal: la barra del lienzo pasa a ser una fila y el aviso baja para no tapar nodos.\n8. Verificado en navegador a 390×844, 844×390, 768×1024 y 1440×900.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-121',
+      modulo: 'Accesibilidad Táctil / Lista de Proyectos',
+      titulo: 'Áreas táctiles de 44 px, textos legibles y lista de proyectos adaptada a celular',
+      historiaUsuario: 'Como usuario que trabaja desde el celular o la tableta, quiero botones fáciles de tocar, textos legibles y una lista de proyectos con acciones claras, para usar ProcesStudio sin errores de toque ni zoom involuntario.',
+      criteriosAceptacion: '1. En paneles de Propiedades, Navegador y lista de proyectos, por debajo de escritorio o con puntero táctil, todo control mide al menos 44 px de alto (los de solo ícono también 44 px de ancho).\n2. Ningún texto de esos paneles queda por debajo de 12 px en pantallas táctiles.\n3. En celular los campos de texto, selectores y áreas de texto usan 16 px para evitar el zoom automático de iOS.\n4. Lista de proyectos en celular: tarjetas a todo el ancho, buscador "Buscar proyectos" completo, botón grande "Abrir" y menú "⋯" con respaldo JSON, Duplicar, Editar ficha, Participantes y Eliminar según permisos, siempre dentro de la pantalla.\n5. El aviso emergente aparece arriba en celular para no tapar la hoja inferior, con botón de cierre de 44 px.\n6. Sin scroll horizontal; escritorio sin cambios.\n7. Verificado en navegador a 360×740 y 768×1024.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

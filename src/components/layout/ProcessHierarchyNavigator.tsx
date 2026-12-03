@@ -240,7 +240,8 @@ export const ProcessHierarchyNavigator: React.FC = () => {
         </div>
 
         {/* Filter Pills */}
-        <div className="flex items-center space-x-1 overflow-x-auto pb-1 text-[10px]">
+        {/* Por debajo de escritorio los filtros pasan a varias líneas, con 8 px de separación (PST-121) */}
+        <div className="flex items-center space-x-1 overflow-x-auto pb-1 text-[10px] max-lg:flex-wrap max-lg:gap-2 max-lg:space-x-0 max-lg:overflow-visible">
           {[
             { id: 'ALL', label: 'Todos' },
             { id: 'SUB', label: 'Subprocesos' },

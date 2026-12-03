@@ -138,12 +138,12 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-theme-bg p-6 md:p-10 select-none transition-colors">
-      <div className="max-w-7xl mx-auto space-y-8">
+    <div className="ps-touch flex-1 h-full overflow-y-auto bg-theme-bg p-3 sm:p-6 md:p-10 pb-safe select-none transition-colors">
+      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8">
         {/* Banner */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-theme-surface border border-theme-border shadow-xl">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-6 rounded-2xl bg-theme-surface border border-theme-border shadow-xl">
           <div>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-theme-text tracking-tight">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-theme-text tracking-tight">
               Gestor de Proyectos de Procesos
             </h1>
             <p className="text-sm text-theme-text-muted mt-1 max-w-2xl">
@@ -151,11 +151,13 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
             </p>
           </div>
 
+          {/* Móvil: acciones a ancho completo, "Nuevo Proyecto" como acción principal (PST-121) */}
           <div className="flex items-center flex-wrap gap-2.5">
             <button
               onClick={() => refreshProjectList()}
               className="p-2.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border transition-colors"
               title="Actualizar listado de archivos"
+              aria-label="Actualizar listado de proyectos"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -173,7 +175,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
             {currentUser && hasUserModuleAccess(currentUser, 'CREATE_PROJECTS') && (
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center space-x-2 px-3.5 py-2.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-sm font-semibold transition-colors hover:border-emerald-500/50"
+                className="flex-1 sm:flex-none justify-center flex items-center space-x-2 px-3.5 py-2.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-sm font-semibold transition-colors hover:border-emerald-500/50"
                 title="Importar un archivo de proyecto .json"
               >
                 <Upload className="w-4 h-4 text-emerald-400" />
@@ -184,7 +186,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
             {currentUser && hasUserModuleAccess(currentUser, 'CREATE_PROJECTS') && (
               <button
                 onClick={onOpenNewModal}
-                className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white text-sm font-bold shadow-lg shadow-blue-500/20 transition-all hover:scale-[1.02]"
+                className="order-first sm:order-none basis-full sm:basis-auto justify-center flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white text-sm font-bold shadow-lg shadow-blue-500/20 transition-all hover:scale-[1.02]"
               >
                 <Plus className="w-4 h-4" />
                 <span>Nuevo Proyecto</span>
@@ -194,15 +196,17 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
         </div>
 
         {/* Search & Filter Bar */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+          <div className="relative flex-1 sm:max-w-md">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-theme-text-muted" />
             <input
-              type="text"
-              placeholder="Buscar por título, código, autor o archivo..."
+              type="search"
+              placeholder="Buscar proyectos"
+              aria-label="Buscar proyectos por título, código, autor o archivo"
+              title="Buscar por título, código, autor o archivo"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-theme-surface border border-theme-border rounded-xl text-xs text-theme-text placeholder-theme-text-muted focus:border-theme-accent outline-none"
+              className="w-full pl-9 pr-4 py-2.5 sm:py-2 bg-theme-surface border border-theme-border rounded-xl text-sm sm:text-xs text-theme-text placeholder-theme-text-muted focus:border-theme-accent outline-none"
             />
           </div>
 
@@ -237,7 +241,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {filteredGroups.map((group) => (
               <ProjectCard
                 key={group.groupKey}

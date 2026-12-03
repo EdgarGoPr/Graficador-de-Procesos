@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ProcessGroupSummary } from '../../types/project';
 import { StorageService } from '../../services/storageService';
 import { useUiStore } from '../../store/useUiStore';
@@ -18,7 +18,8 @@ import {
   HardDrive,
   ChevronDown,
   Sparkles,
-  GitCommit
+  GitCommit,
+  MoreHorizontal
 } from 'lucide-react';
 
 interface ProjectCardProps {
@@ -43,6 +44,25 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
   const { showNotification } = useUiStore();
   const { currentUser } = useAuthStore();
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  // Cierra el menú "⋯" al tocar fuera de él (PST-121)
+  useEffect(() => {
+    if (!isMoreOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) setIsMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isMoreOpen]);
 
   const latest = group.latestVersion;
   const isCurrentlyActive = group.versions.some(v => v.fileName === activeFileName);
@@ -70,7 +90,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
 
   return (
     <div
-      className={`group relative rounded-2xl bg-theme-surface border transition-all duration-300 p-5 flex flex-col justify-between shadow-xl ${
+      className={`group relative rounded-2xl bg-theme-surface border transition-all duration-300 p-4 sm:p-5 flex flex-col justify-between shadow-xl ${
         isCurrentlyActive
           ? 'border-theme-accent ring-2 ring-theme-accent/25 shadow-2xl'
           : 'border-theme-border hover:border-theme-accent/60 hover:shadow-2xl'
@@ -276,8 +296,73 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
         </div>
       )}
 
-      {/* Footer & Primary Actions */}
-      <div className="pt-2 border-t border-theme-border flex items-center justify-between">
+      {/* Móvil (PST-121): "Abrir" grande + menú "⋯" con las acciones secundarias */}
+      <div className="md:hidden pt-3 border-t border-theme-border space-y-2">
+        <div className="flex items-center text-xs text-theme-text-muted font-mono">
+          <Calendar className="w-3.5 h-3.5 mr-1.5 text-theme-text-muted" />
+          <span>{formattedLatestDate}</span>
+        </div>
+        <div className="flex items-stretch gap-2">
+          <button
+            onClick={() => onOpen(latest.fileName)}
+            className="flex-1 min-h-12 flex items-center justify-center gap-2 px-4 rounded-xl bg-gradient-to-r from-theme-accent to-blue-600 text-white text-base font-bold shadow-md shadow-blue-500/20 active:scale-[0.98] transition-transform"
+          >
+            <FolderOpen className="w-5 h-5" />
+            <span>{group.versionCount > 1 ? 'Abrir última versión' : 'Abrir'}</span>
+          </button>
+          <div ref={moreMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsMoreOpen((v) => !v)}
+              aria-label="Más acciones del proyecto"
+              aria-haspopup="menu"
+              aria-expanded={isMoreOpen}
+              className="h-12 w-12 flex items-center justify-center rounded-xl bg-theme-surface-subtle border border-theme-border text-theme-text"
+            >
+              <MoreHorizontal className="w-6 h-6" />
+            </button>
+            {isMoreOpen && (
+              <div
+                role="menu"
+                style={{ backgroundColor: 'var(--theme-surface)' }}
+                className="absolute right-0 bottom-full mb-2 w-64 max-w-[calc(100vw-2rem)] z-30 rounded-2xl border border-theme-border shadow-2xl p-1.5"
+              >
+                {[
+                  { key: 'backup', show: true, label: 'Descargar respaldo JSON', icon: HardDrive, run: (e: React.MouseEvent) => handleDownloadBackup(e, latest.fileName) },
+                  { key: 'duplicate', show: canEdit, label: 'Duplicar proyecto', icon: Copy, run: () => onDuplicate(latest.fileName) },
+                  { key: 'edit', show: canManageParticipants && !!onEditMetadata, label: 'Editar ficha del proyecto', icon: Pencil, run: () => onEditMetadata?.(group) },
+                  { key: 'participants', show: canManageParticipants && !!onManageParticipants, label: 'Participantes y permisos', icon: Users, run: () => onManageParticipants?.(group) },
+                  { key: 'delete', show: canEdit, label: 'Eliminar proyecto', icon: Trash2, danger: true, run: () => onDelete(latest.fileName) }
+                ]
+                  .filter((a) => a.show)
+                  .map((a) => {
+                    const Icon = a.icon;
+                    return (
+                      <button
+                        key={a.key}
+                        role="menuitem"
+                        type="button"
+                        onClick={(e) => {
+                          setIsMoreOpen(false);
+                          a.run(e);
+                        }}
+                        className={`w-full min-h-12 flex items-center gap-3 px-3 rounded-xl text-left text-sm font-semibold hover:bg-theme-surface-subtle ${
+                          a.danger ? 'text-red-400' : 'text-theme-text'
+                        }`}
+                      >
+                        <Icon className="w-5 h-5 shrink-0" />
+                        <span>{a.label}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Footer & Primary Actions (tablet y escritorio, sin cambios) */}
+      <div className="hidden md:flex pt-2 border-t border-theme-border items-center justify-between">
         <div className="flex items-center text-[10px] text-theme-text-muted font-mono">
           <Calendar className="w-3 h-3 mr-1 text-theme-text-muted" />
           <span>{formattedLatestDate}</span>
