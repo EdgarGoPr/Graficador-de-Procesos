@@ -1,5 +1,42 @@
 # CHANGELOG – ProcesStudio
 
+## 3.4.0 – Generador "Texto a BPMN" de alta precisión (2026-12-03) · `PST-123` a `PST-126`
+
+Rama: `main`. **Sin migraciones de base** ni cambios en el formato JSON de los proyectos. Cada aplicación del generador se deshace con un solo Ctrl+Z.
+
+**Qué cambió**
+- **Analizador por etapas (`PST-123`, `src/services/textToBpmn/`):**
+  - normalización y conectores;
+  - roles: "Rol: acción", catálogo ABM y sujeto antes del verbo, con fusión de alias;
+  - títulos en infinitivo de hasta 8 palabras;
+  - tipos por léxico: User, Service, Manual, Punto de control, Temporizador y Subproceso;
+  - flujo de control: XOR de 2 y N vías con preguntas afirmativas y Sí/No, AND con división y unión, bucles "vuelve al paso N", uniones e inicio/fin con nombre;
+  - SLA y herramienta, solo si el texto los nombra.
+- **Vista previa y validación (`PST-124`):**
+  - antes de tocar el lienzo se muestran carriles (renombrar o fusionar), pasos (tipo, carril editable, SLA, herramienta, "rol inferido") y advertencias de validación;
+  - "Reemplazar diagrama" pide confirmación;
+  - "Agregar al diagrama" ubica el fragmento a la derecha sin mover lo existente y reutiliza los carriles por nombre.
+- **Salud PDF y Auditor (`PST-125`):**
+  - Salud PDF pasa de 6 a 8 controles: suma "sin errores críticos del Auditor" y "sin advertencias de topología/BPMN";
+  - con un error crítico, el puntaje queda topeado en 60 %;
+  - nueva regla `ERR-TOP-005` "Bucle sin salida";
+  - las compuertas de unión ya no se marcan como "única salida".
+- **Modo IA opcional (`PST-126`):** Gemini, a través del servidor, devuelve JSON con esquema estricto. La respuesta se valida y pasa por la misma vista previa. El interruptor está apagado por defecto y solo aparece si el servidor tiene la IA configurada. Ante cualquier falla se usa el analizador local con un aviso.
+
+**Precisión sobre los 3 textos de prueba** (antes → ahora):
+
+| Caso | Carriles | Tipos (con carril) | Conexiones | Etiquetas |
+|---|---|---|---|---|
+| 1 (numerado) | 6/7, +2 de más → 7/7 | 12/19 → 19/19 | 10/21 → 21/21 | 0/6 → 6/6 |
+| 2 (prosa) | 2/4, +3 de más → 4/4 | 11/11 → 11/11 | 9/10 → 10/10 | 0/2 → 2/2 |
+| 3 (Rol: tarea) | 4/4, +5 de más → 4/4 | 11/15 → 15/15 | 12/17 → 17/17 | 0/5 → 5/5 |
+
+Los 3 dan 0 errores y 0 advertencias del Auditor, y Salud PDF 100 %.
+
+**Pendiente de prueba con la clave real de Gemini:** el modo IA se probó con respuestas simuladas y con el fallback en el navegador.
+
+**Tests:** 108 en `tests-client/` (63 nuevos).
+
 ## 3.3.0 – Experiencia móvil y táctil (2026-12-03) · `PST-118` a `PST-122`
 
 Rama: `main`. **Sin migraciones de base** ni cambios en el formato JSON de los proyectos ni en la lógica de negocio.
