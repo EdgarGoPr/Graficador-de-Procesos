@@ -178,26 +178,30 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto animate-fadeIn select-none">
+    <div className="ps-modal-overlay fixed inset-0 z-[90] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto animate-fadeIn select-none">
       <div
-        className="w-full max-w-lg border border-theme-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-2rem)] my-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Editar ficha del proyecto"
+        className="ps-modal-panel ps-touch w-full max-w-lg border border-theme-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto"
         style={{ backgroundColor: 'var(--theme-surface)' }}
       >
         {/* Header */}
-        <div className="px-6 py-4 bg-theme-surface-subtle border-b border-theme-border flex items-center justify-between shrink-0">
+        <div className="ps-modal-header px-6 py-4 bg-theme-surface-subtle border-b border-theme-border flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-3">
             <div className="p-2 rounded-xl bg-theme-accent/15 border border-theme-accent/30 text-theme-accent">
               <Pencil className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-bold text-theme-text">Editar Ficha del Proyecto</h3>
-              <p className="text-xs text-theme-text-muted mt-0.5 font-mono truncate max-w-xs">
+              <p className="text-xs text-theme-text-muted mt-0.5 font-mono truncate max-w-[55vw] sm:max-w-xs">
                 {project.fileName}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
+            aria-label="Cerrar"
             className="p-1.5 rounded-lg hover:bg-theme-surface-hover text-theme-text-muted hover:text-theme-text transition-colors"
           >
             <X className="w-4 h-4" />
@@ -205,7 +209,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+        <form onSubmit={handleSubmit} className="ps-modal-body p-6 space-y-4 overflow-y-auto flex-1 text-xs">
           {/* Document Title */}
           <div>
             <label className="flex items-center text-[11px] font-bold text-theme-text mb-1">
@@ -301,7 +305,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
           </div>
 
           {/* Actions */}
-          <div className="pt-3 border-t border-theme-border flex items-center justify-end space-x-2">
+          <div className="ps-modal-footer pt-3 border-t border-theme-border flex items-center justify-end space-x-2">
             <button
               type="button"
               onClick={onClose}

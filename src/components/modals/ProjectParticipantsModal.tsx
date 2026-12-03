@@ -231,19 +231,19 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto animate-fadeIn select-none">
+    <div className="ps-modal-overlay fixed inset-0 z-[90] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto animate-fadeIn select-none">
       <div
-        className="w-full max-w-3xl border border-theme-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-2rem)] my-auto"
+        role="dialog" aria-modal="true" aria-label="Participantes y permisos del proyecto" className="ps-modal-panel ps-touch w-full max-w-3xl border border-theme-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto"
         style={{ backgroundColor: 'var(--theme-surface)' }}
       >
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-theme-surface-subtle border-b border-theme-border flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-xl bg-theme-accent/15 border border-theme-accent/30 text-theme-accent">
+        <div className="ps-modal-header px-4 sm:px-6 py-4 bg-theme-surface-subtle border-b border-theme-border flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-theme-accent/15 border border-theme-accent/30 text-theme-accent hidden sm:block">
               <Users className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="text-base font-bold text-theme-text">
                   Participantes & Permisos del Proyecto
                 </h3>
@@ -262,7 +262,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
               <p className="text-xs text-theme-text-muted mt-0.5 flex items-center space-x-1.5 font-mono">
                 <span className="font-bold text-theme-accent">{project.documentCode || 'PRC'}</span>
                 <span>&bull;</span>
-                <span className="text-theme-text truncate max-w-xs">{project.documentTitle || project.fileName}</span>
+                <span className="text-theme-text truncate max-w-[40vw] sm:max-w-xs">{project.documentTitle || project.fileName}</span>
                 {project.version && (
                   <>
                     <span>&bull;</span>
@@ -273,9 +273,10 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 shrink-0">
             <button
               onClick={loadData}
+              aria-label="Refrescar participantes"
               disabled={isLoading}
               title="Refrescar participantes"
               className="p-2 rounded-lg bg-theme-surface hover:bg-theme-surface-hover border border-theme-border text-theme-text-muted hover:text-theme-accent transition-colors"
@@ -284,6 +285,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
             </button>
             <button
               onClick={onClose}
+              aria-label="Cerrar"
               className="p-2 rounded-lg hover:bg-theme-surface-hover text-theme-text-muted hover:text-theme-text transition-colors"
             >
               <X className="w-5 h-5" />
@@ -292,7 +294,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
+        <div className="ps-modal-body p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 text-xs max-md:!pb-4">
           {/* Creator Information Card */}
           <div className="p-3.5 rounded-xl bg-gradient-to-r from-theme-surface-subtle to-theme-surface border border-theme-border/80 flex items-center justify-between">
             <div className="flex items-center space-x-3">
@@ -334,7 +336,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
           {/* Form to Assign New Participant */}
           {canManage ? (
             <div className="p-4 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center space-x-2">
                   <UserPlus className="w-4 h-4 text-theme-accent" />
                   <h4 className="text-xs font-bold text-theme-text uppercase tracking-wider">
@@ -476,7 +478,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
 
           {/* Current Participants List */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center space-x-2">
                 <Users className="w-4 h-4 text-theme-accent" />
                 <h4 className="text-xs font-bold text-theme-text uppercase tracking-wider">
@@ -485,7 +487,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
               </div>
 
               {participants.length > 3 && (
-                <div className="relative w-56">
+                <div className="relative w-full sm:w-56">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-theme-text-muted" />
                   <input
                     type="text"
@@ -576,6 +578,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
                             onClick={() => handleRemoveParticipant(participant.userId, participant.fullName)}
                             disabled={isSubmitting}
                             title="Revocar acceso al proyecto"
+                            aria-label={`Revocar acceso de ${participant.fullName}`}
                             className="p-1.5 rounded-lg bg-theme-surface-subtle hover:bg-red-500/15 border border-theme-border text-theme-text-muted hover:text-red-400 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -608,7 +611,7 @@ export const ProjectParticipantsModal: React.FC<ProjectParticipantsModalProps> =
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-3.5 bg-theme-surface-subtle border-t border-theme-border flex items-center justify-between shrink-0">
+        <div className="ps-modal-footer px-6 py-3.5 bg-theme-surface-subtle border-t border-theme-border flex items-center justify-between gap-3 shrink-0">
           <span className="text-[11px] font-mono text-theme-text-muted">
             {canManage ? '✅ Cambios sincronizados con la base de datos' : '🔒 Modo consulta'}
           </span>

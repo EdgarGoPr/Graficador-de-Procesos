@@ -123,12 +123,12 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fadeIn select-none">
-      <div className="bg-theme-surface border border-theme-border rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden transition-colors">
+    <div className="ps-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fadeIn select-none">
+      <div role="dialog" aria-modal="true" aria-label="Centro de exportación" className="ps-modal-panel ps-touch bg-theme-surface border border-theme-border rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden transition-colors">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-xl bg-theme-accent/15 border border-theme-accent/30 text-theme-accent flex items-center justify-center">
+        <div className="ps-modal-header px-4 sm:px-6 py-4 border-b border-theme-border flex items-center justify-between gap-2 bg-theme-surface-subtle">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="hidden sm:flex p-2.5 rounded-xl bg-theme-accent/15 border border-theme-accent/30 text-theme-accent flex items-center justify-center">
               <Download className="w-5 h-5" />
             </div>
             <div>
@@ -141,14 +141,15 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-surface transition-colors cursor-pointer"
+            aria-label="Cerrar"
+            className="shrink-0 p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-surface transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Options Grid */}
-        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto">
+        <div className="ps-modal-body p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 content-start gap-4 max-h-[75dvh] overflow-y-auto max-md:!pb-4">
           {/* 0. DESTACADO: MANUAL INTEGRAL ESTANDARIZADO EN PDF (ISO 9001 COMPLETO) */}
           <div
             onClick={handleExportFullManualPdf}
@@ -351,8 +352,8 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-theme-border bg-theme-surface-subtle flex items-center justify-between">
-          <span className="text-xs text-theme-text-muted flex items-center gap-1.5">
+        <div className="ps-modal-footer px-6 py-3 border-t border-theme-border bg-theme-surface-subtle flex items-center justify-between gap-3">
+          <span className="text-xs text-theme-text-muted hidden md:flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-theme-accent" />
             Todos los formatos se generan de forma nativa y estandarizada en tu navegador.
           </span>

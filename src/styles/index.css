@@ -203,8 +203,91 @@
 @media (max-width: 767.98px) {
   input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']):not([type='file']),
   select,
-  textarea {
+  textarea,
+  /* Más específico que la regla de 12 px de .ps-touch para campos con text-[11px] */
+  html .ps-touch :is(input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']):not([type='file']), select, textarea) {
     font-size: 16px !important;
+  }
+}
+
+/* Formularios en móvil (PST-122): el modal ocupa toda la pantalla, el cuerpo
+   desplaza y la barra de acciones queda fija abajo respetando el área segura.
+   .ps-modal-overlay  → contenedor fixed del modal
+   .ps-modal-panel    → la tarjeta
+   .ps-modal-header   → cabecera (no desplaza)
+   .ps-modal-body     → zona con scroll (puede ser el <form>)
+   .ps-modal-footer   → botones principales (sticky dentro del cuerpo o al final del panel)
+   .ps-modal-stack    → grillas de campos que pasan a una sola columna */
+@media (max-width: 767.98px) {
+  .ps-modal-overlay {
+    padding: 0 !important;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+    overflow: hidden !important;
+  }
+  .ps-modal-panel {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  /* Paneles sin zona de scroll propia (varios formularios alternados): desplaza el panel entero */
+  .ps-modal-panel.ps-modal-scroll {
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+  }
+  .ps-modal-header {
+    flex-shrink: 0;
+    padding-top: max(0.75rem, env(safe-area-inset-top)) !important;
+  }
+  .ps-modal-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    padding-bottom: 0 !important;
+  }
+  .ps-modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    flex-shrink: 0;
+    margin-top: 1rem;
+    margin-inline: calc(-1 * var(--ps-modal-pad, 1.5rem));
+    padding: 0.75rem var(--ps-modal-pad, 1.5rem) max(0.75rem, env(safe-area-inset-bottom)) !important;
+    background: var(--theme-surface);
+    border-top: 1px solid var(--theme-border);
+  }
+  /* Formulario corto: el pie baja hasta el borde inferior de la pantalla */
+  form.ps-modal-body {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  form.ps-modal-body > .ps-modal-footer {
+    margin-top: auto !important;
+  }
+  form.ps-modal-body > :not(.ps-modal-footer) {
+    flex-shrink: 0;
+  }
+  /* Pie que ya está fuera del cuerpo con scroll: sin márgenes negativos */
+  .ps-modal-panel > .ps-modal-footer {
+    margin: 0;
+  }
+  .ps-modal-footer > button,
+  .ps-modal-footer > a {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 48px;
+  }
+  .ps-modal-stack {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 

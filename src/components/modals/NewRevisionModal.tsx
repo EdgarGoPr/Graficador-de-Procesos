@@ -54,10 +54,10 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg rounded-2xl bg-theme-surface border border-theme-border p-6 shadow-2xl space-y-6">
+    <div className="ps-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+      <div role="dialog" aria-modal="true" aria-label="Guardar nueva versión" className="ps-modal-panel ps-touch relative w-full max-w-lg rounded-2xl bg-theme-surface border border-theme-border p-6 max-md:p-0 shadow-2xl space-y-6 max-md:space-y-0">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-theme-border pb-4">
+        <div className="ps-modal-header flex items-center justify-between border-b border-theme-border pb-4 max-md:px-4 max-md:pb-3">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 rounded-xl bg-theme-accent/15 text-theme-accent border border-theme-accent/30">
               <GitCommit className="w-5 h-5" />
@@ -73,19 +73,20 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
           </div>
           <button
             onClick={onClose}
+            aria-label="Cerrar"
             className="p-1 rounded-lg hover:bg-theme-surface-subtle text-theme-text-muted hover:text-theme-text transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-4">
+        <form onSubmit={handleSave} className="ps-modal-body space-y-4 max-md:px-4 max-md:pt-4 [--ps-modal-pad:1rem]">
           {/* Version Increment */}
           <div>
             <label className="block text-xs font-semibold text-theme-text mb-2">
               Tipo de Incremento de Versión
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setBumpType('minor')}
@@ -147,7 +148,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
             <label className="block text-xs font-semibold text-theme-text mb-2">
               Origen / Equipo Actual
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setDeviceTag('casa')}
@@ -229,7 +230,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-end space-x-3 pt-2">
+          <div className="ps-modal-footer flex items-center justify-end space-x-3 pt-2">
             <button
               type="button"
               onClick={onClose}

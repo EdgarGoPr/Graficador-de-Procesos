@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useUiStore } from '../../store/useUiStore';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useIsMobile } from '../../hooks/useBreakpoint';
 import { autoLayoutProcessCanvas } from '../../services/autoLayoutAndGeneratorService';
 import { exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
 import {
@@ -34,6 +35,7 @@ export const CommandPaletteModal: React.FC = () => {
 
   const { currentProject, projectList, openProject, setProjectData, pushSnapshot } = useProjectStore();
   const [query, setQuery] = useState('');
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -194,25 +196,30 @@ export const CommandPaletteModal: React.FC = () => {
   return (
     <div
       onClick={() => setCommandPaletteOpen(false)}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/70 backdrop-blur-sm animate-fadeIn select-none"
+      className="ps-modal-overlay fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/70 backdrop-blur-sm animate-fadeIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-theme-surface border border-theme-border rounded-2xl shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Paleta de comandos"
+        className="ps-modal-panel ps-touch w-full max-w-2xl bg-theme-surface border border-theme-border rounded-2xl shadow-2xl overflow-hidden"
       >
         {/* Search Input */}
-        <div className="px-4 py-3.5 border-b border-theme-border flex items-center space-x-3 bg-theme-surface-subtle">
+        <div className="ps-modal-header px-4 py-3.5 border-b border-theme-border flex items-center space-x-3 bg-theme-surface-subtle">
           <Search className="w-5 h-5 text-theme-accent shrink-0" />
           <input
             type="text"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Busca cualquier herramienta, catálogo ABM, exportación PDF o proyecto... (Ctrl+K)"
-            className="flex-1 bg-transparent text-sm text-theme-text placeholder-theme-text-muted focus:outline-none"
+            placeholder={isMobile ? 'Buscar herramientas o proyectos' : 'Busca cualquier herramienta, catálogo ABM, exportación PDF o proyecto... (Ctrl+K)'}
+            aria-label="Buscar comandos o proyectos"
+            className="flex-1 min-w-0 bg-transparent text-sm text-theme-text placeholder-theme-text-muted focus:outline-none"
           />
           <button
             onClick={() => setCommandPaletteOpen(false)}
+            aria-label="Cerrar"
             className="p-1 rounded-lg text-theme-text-muted hover:text-theme-text cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -220,7 +227,7 @@ export const CommandPaletteModal: React.FC = () => {
         </div>
 
         {/* Results */}
-        <div className="max-h-96 overflow-y-auto p-2 divide-y divide-theme-border/40">
+        <div className="ps-modal-body pb-safe max-h-96 overflow-y-auto p-2 divide-y divide-theme-border/40">
           {filtered.length === 0 ? (
             <div className="p-8 text-center text-xs text-theme-text-muted">
               No se encontraron comandos ni proyectos que coincidan con &quot;{query}&quot;.

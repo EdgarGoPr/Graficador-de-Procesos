@@ -58,10 +58,10 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 select-none animate-fadeIn">
-      <div className="w-full max-w-lg bg-theme-surface border border-theme-border rounded-2xl shadow-2xl overflow-hidden transition-colors">
+    <div className="ps-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 select-none animate-fadeIn">
+      <div role="dialog" aria-modal="true" aria-label="Crear nuevo proyecto" className="ps-modal-panel ps-touch w-full max-w-lg bg-theme-surface border border-theme-border rounded-2xl shadow-2xl overflow-hidden transition-colors">
         {/* Header */}
-        <div className="px-6 py-4 bg-theme-surface-subtle border-b border-theme-border flex items-center justify-between">
+        <div className="ps-modal-header px-6 py-4 bg-theme-surface-subtle border-b border-theme-border flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <div className="p-1.5 rounded-lg bg-[#0284C7]/15 text-theme-accent">
               <Shield className="w-5 h-5" />
@@ -73,6 +73,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
           </div>
           <button
             onClick={onClose}
+            aria-label="Cerrar"
             className="p-1.5 rounded-lg hover:bg-theme-surface-hover text-theme-text-muted hover:text-theme-text transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -80,7 +81,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="ps-modal-body p-6 space-y-4 text-xs">
           <div>
             <label className="flex items-center text-[11px] font-bold text-theme-text mb-1">
               <FileText className="w-3.5 h-3.5 mr-1.5 text-theme-accent" />
@@ -146,7 +147,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
             </span>
           </label>
 
-          <div className="pt-4 border-t border-theme-border flex items-center justify-end space-x-3">
+          <div className="ps-modal-footer pt-4 border-t border-theme-border flex items-center justify-end space-x-3">
             <button
               type="button"
               onClick={onClose}

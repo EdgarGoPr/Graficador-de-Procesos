@@ -2694,6 +2694,24 @@ Después de cada paso: `npm run test`, `npm run build` (actualiza el Excel de hi
   - **360×740:** Propiedades (32 controles), Navegador (18) y lista (8) con 0 controles bajo 44 px, 0 textos bajo 12 px y 0 campos bajo 16 px. El menú "⋯" muestra las 5 acciones dentro de la pantalla; sin scroll horizontal.
   - **768×1024:** mismos resultados de 44 px y 12 px; sin scroll horizontal. En tableta los campos conservan su tamaño (la regla de 16 px es solo para celular, según F).
 
+### 35.7.5. Resultado de la entrega 5 (`PST-122`, 2026-12-03)
+
+- **Implementado:**
+  - **clases compartidas en `index.css`:** `.ps-modal-overlay`, `.ps-modal-panel`, `.ps-modal-header`, `.ps-modal-body`, `.ps-modal-footer` y `.ps-modal-scroll`. Solo actúan por debajo de 768 px: modal a pantalla completa (100dvh), cabecera fija, cuerpo con scroll propio y pie de acciones fijo abajo con área segura y botones de 48 px. En formularios cortos el pie baja hasta el borde inferior.
+  - **7 formularios prioritarios:**
+    - Iniciar sesión (el panel entero desplaza);
+    - Nuevo proyecto;
+    - Editar ficha;
+    - Nueva versión (opciones en una columna);
+    - Participantes;
+    - Exportar;
+    - Paleta de comandos (texto de ayuda corto en celular).
+  - **en los 7:** `role="dialog"`, `aria-label` en los botones de ícono y `.ps-touch`. `max-h-[calc(100vh-2rem)]` pasa a `100dvh`.
+  - **regla de 16 px:** gana sobre la de 12 px de `.ps-touch` (caso: selector "Fondo" de Exportar).
+- **Verificado en navegador:**
+  - **360×740 y 430×932:** los 7 ocupan la pantalla, el pie queda pegado abajo, 0 controles bajo 44 px, 0 campos bajo 16 px y nada desborda a la derecha.
+  - **1440×900:** tarjeta centrada con las medidas de antes.
+
 ### 35.8. Decisiones a confirmar antes de implementar
 
 1. **Al tocar un nodo, abrir "Propiedades" también en escritorio.** Hoy abre la última pestaña usada. *Recomendado: sí, en todos los tamaños.*

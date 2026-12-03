@@ -1086,6 +1086,15 @@ function generateExcel() {
       criteriosAceptacion: '1. En paneles de Propiedades, Navegador y lista de proyectos, por debajo de escritorio o con puntero táctil, todo control mide al menos 44 px de alto (los de solo ícono también 44 px de ancho).\n2. Ningún texto de esos paneles queda por debajo de 12 px en pantallas táctiles.\n3. En celular los campos de texto, selectores y áreas de texto usan 16 px para evitar el zoom automático de iOS.\n4. Lista de proyectos en celular: tarjetas a todo el ancho, buscador "Buscar proyectos" completo, botón grande "Abrir" y menú "⋯" con respaldo JSON, Duplicar, Editar ficha, Participantes y Eliminar según permisos, siempre dentro de la pantalla.\n5. El aviso emergente aparece arriba en celular para no tapar la hoja inferior, con botón de cierre de 44 px.\n6. Sin scroll horizontal; escritorio sin cambios.\n7. Verificado en navegador a 360×740 y 768×1024.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-122',
+      modulo: 'Formularios Móviles',
+      titulo: 'Formularios a pantalla completa en celular con botones fijos abajo',
+      historiaUsuario: 'Como usuario que completa formularios desde el celular, quiero que cada formulario ocupe toda la pantalla con los campos en una columna y los botones principales siempre a mano, para cargar datos sin pelear con ventanas recortadas ni teclados que tapan acciones.',
+      criteriosAceptacion: '1. En celular (< 768 px) los modales de Iniciar sesión, Nuevo proyecto, Editar ficha, Nueva versión, Participantes, Exportar y Paleta de comandos ocupan toda la pantalla (100dvh) sin bordes redondeados.\n2. Campos en una sola columna con la etiqueta arriba.\n3. La barra de acciones principales queda fija al pie, respeta el área segura del dispositivo y sus botones miden al menos 48 px.\n4. Cabecera fija con botón Cerrar de 44 px; el cuerpo desplaza por su cuenta.\n5. Controles de al menos 44 px y campos de 16 px dentro de los formularios.\n6. En tableta y escritorio los formularios se ven igual que antes (tarjeta centrada); los máximos de altura usan dvh.\n7. Verificado en navegador a 360×740, 430×932 y 1440×900.',
+      fechaImplementacion: '2026-12-03',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

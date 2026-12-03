@@ -240,16 +240,17 @@ export const AuthModal: React.FC<{ isGatekeeper?: boolean }> = ({ isGatekeeper =
   };
 
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${isGatekeeper ? 'bg-slate-950/80' : 'bg-black/70'} backdrop-blur-md animate-fadeIn`}>
-      <div className="relative w-full max-w-md bg-theme-surface border border-theme-border rounded-2xl shadow-2xl overflow-hidden transition-all text-theme-text">
+    <div className={`ps-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 ${isGatekeeper ? 'bg-slate-950/80' : 'bg-black/70'} backdrop-blur-md animate-fadeIn`}>
+      <div role="dialog" aria-modal="true" aria-label="Acceso a ProcesStudio" className="ps-modal-panel ps-modal-scroll ps-touch pb-safe relative w-full max-w-md bg-theme-surface border border-theme-border rounded-2xl shadow-2xl overflow-hidden transition-all text-theme-text">
         {/* Cabecera del Modal */}
-        <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-theme-border/60">
+        <div className="ps-modal-header px-6 pt-6 pb-4 flex items-center justify-between border-b border-theme-border/60">
           <div className="flex items-center space-x-3">
             <LogoPS size="lg" />
           </div>
           {currentUser && !isGatekeeper && (
             <button
               onClick={closeAuthModal}
+              aria-label="Cerrar"
               className="p-1 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -324,7 +325,8 @@ export const AuthModal: React.FC<{ isGatekeeper?: boolean }> = ({ isGatekeeper =
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-theme-text-muted hover:text-theme-text"
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  className="absolute right-3 top-3 max-lg:right-0 max-lg:top-0 max-lg:h-full text-theme-text-muted hover:text-theme-text"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -595,7 +597,8 @@ export const AuthModal: React.FC<{ isGatekeeper?: boolean }> = ({ isGatekeeper =
                 <button
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-3 top-3 text-theme-text-muted hover:text-theme-text"
+                  aria-label={showNewPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  className="absolute right-3 top-3 max-lg:right-0 max-lg:top-0 max-lg:h-full text-theme-text-muted hover:text-theme-text"
                 >
                   {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
