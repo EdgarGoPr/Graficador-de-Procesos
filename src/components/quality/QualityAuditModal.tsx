@@ -245,7 +245,7 @@ export const QualityAuditModal: React.FC<QualityAuditModalProps> = ({ isOpen, on
         {/* Footer */}
         <div className="px-6 py-3 border-t border-theme-border bg-theme-surface-subtle flex items-center justify-between shrink-0">
           <span className="text-xs font-mono text-theme-text-muted">
-            Total {report.stats.totalNodes} nodos evaluados &bull; {report.stats.totalCheckpoints} checkpoints de calidad
+            {report.stats.totalNodes} elementos BPMN evaluados de {report.stats.projectNodeCount} en el nivel (excluye {report.stats.excludedLaneCount} carril(es) y {report.stats.excludedNoteCount} nota(s)) &bull; {report.stats.totalCheckpoints} checkpoints
           </span>
           <button
             onClick={onClose}

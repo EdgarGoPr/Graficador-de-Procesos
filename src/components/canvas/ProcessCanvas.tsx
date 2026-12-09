@@ -696,9 +696,8 @@ const ProcessCanvasInternal: React.FC = () => {
         connectionRadius={isCoarsePointer ? 40 : 20}
         preventScrolling={true}
         fitView
-        // Pantallas chicas: encuadre al abrir con un zoom mínimo legible (35 %); se puede alejar hasta 10 %.
-        fitViewOptions={isCompact ? { padding: 0.15, minZoom: 0.35 } : undefined}
-        minZoom={isCompact ? 0.1 : 0.2}
+        fitViewOptions={{ padding: 0.1, ...(isCompact ? { minZoom: 0.35 } : {}) }}
+        minZoom={0.1}
         maxZoom={2.5}
         style={{ backgroundColor: activeColors.canvasBg }}
         defaultEdgeOptions={{
@@ -711,7 +710,10 @@ const ProcessCanvasInternal: React.FC = () => {
         <NewerVersionBanner />
         <SubProcessBreadcrumbs />
         <QuickAddNodeToolbar />
-        <Controls className="!bg-theme-surface !border-theme-border !text-theme-text fill-current shadow-lg" />
+        <Controls
+          fitViewOptions={{ padding: 0.1 }}
+          className="!bg-theme-surface !border-theme-border !text-theme-text fill-current shadow-lg"
+        />
         {/* Por debajo de escritorio el minimapa se oculta por defecto y se muestra desde la barra (PST-120) */}
         {(!isCompact || isMinimapVisible) && (
         <MiniMap

@@ -47,13 +47,13 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
     try {
       const flowPos = screenToFlowPosition(getVisibleCanvasCenter());
       return {
-        x: Math.round(flowPos.x + (Math.random() - 0.5) * 60),
-        y: Math.round(flowPos.y + (Math.random() - 0.5) * 60),
+        x: Math.round(flowPos.x - 105),
+        y: Math.round(flowPos.y - 60),
       };
     } catch {
       return {
-        x: 350 + (Math.random() - 0.5) * 50,
-        y: 180 + (Math.random() - 0.5) * 50,
+        x: 245,
+        y: 120,
       };
     }
   }, [screenToFlowPosition]);

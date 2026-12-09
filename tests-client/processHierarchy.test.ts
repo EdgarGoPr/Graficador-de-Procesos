@@ -51,5 +51,10 @@ describe('Identificadores correlativos unificados (PST-113)', () => {
     expect(formatHierarchicalStandardId('P02', 'N01', 'UserTask', nodes)).toBe('P02-N01-TSK-03');
     expect(formatHierarchicalStandardId('P02', 'N01', 'ExclusiveGateway', nodes)).toBe('P02-N01-GTW-01');
   });
+
+  it('respeta formato largo P01-N00-PREFIJO-NN en la raíz si el proyecto ya usa ese esquema (PST-140)', () => {
+    const nodes = [nodeWithId('P01-N00-INI-01', 'StartEvent'), nodeWithId('P01-N00-TSK-02', 'UserTask')];
+    expect(formatHierarchicalStandardId('P01', 'N00', 'UserTask', nodes)).toBe('P01-N00-TSK-03');
+  });
 });
 

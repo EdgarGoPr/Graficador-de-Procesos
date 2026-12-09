@@ -1,5 +1,48 @@
 import { Node, Edge } from '@xyflow/react';
 import { BpmnNodeData, SequenceFlowData, PoolDefinition } from '../types/process';
+import { estimateEdgeEndpointsFromNodes, resolveEdgeControlPoints, type CanvasPoint } from '../utils/edgeControlPoints';
+
+function orientation(a: CanvasPoint, b: CanvasPoint, c: CanvasPoint): number {
+  const val = (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y);
+  if (Math.abs(val) < 1e-3) return 0;
+  return val > 0 ? 1 : 2;
+}
+
+function segmentsCrossProperly(p1: CanvasPoint, p2: CanvasPoint, q1: CanvasPoint, q2: CanvasPoint): boolean {
+  const samePt = (u: CanvasPoint, v: CanvasPoint) => Math.hypot(u.x - v.x, u.y - v.y) < 3;
+  if (samePt(p1, q1) || samePt(p1, q2) || samePt(p2, q1) || samePt(p2, q2)) return false;
+
+  const o1 = orientation(p1, p2, q1);
+  const o2 = orientation(p1, p2, q2);
+  const o3 = orientation(q1, q2, p1);
+  const o4 = orientation(q1, q2, p2);
+  return o1 !== o2 && o3 !== o4 && o1 !== 0 && o2 !== 0 && o3 !== 0 && o4 !== 0;
+}
+
+function hasEdgeSelfLoopOrReversal(pts: CanvasPoint[], source: CanvasPoint, target: CanvasPoint): boolean {
+  if (pts.length < 2) return false;
+  // Auto-cruce entre segmentos propios de la polilínea
+  for (let i = 0; i < pts.length - 1; i++) {
+    for (let j = i + 2; j < pts.length - 1; j++) {
+      if (segmentsCrossProperly(pts[i], pts[i + 1], pts[j], pts[j + 1])) return true;
+    }
+  }
+  // Retroceso / rulo pronunciado respecto del vector origen -> destino o giro en U < 25°
+  const dx = target.x - source.x;
+  const dy = target.y - source.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq > 400 && pts.length > 2) {
+    let prevT = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const t = ((pts[i].x - source.x) * dx + (pts[i].y - source.y) * dy) / lenSq;
+      if (t < -0.15 || t > 1.15 || t < prevT - 0.1) {
+        return true;
+      }
+      prevT = t;
+    }
+  }
+  return false;
+}
 
 export type IssueSeverity = 'CRITICAL' | 'WARNING' | 'SUGGESTION';
 export type IssueCategory = 'TOPOLOGY' | 'BPMN_STANDARDS' | 'ISO_9001_QUALITY' | 'OPERATIONAL_RISK';
@@ -27,6 +70,9 @@ export interface QualityAuditReport {
   suggestionCount: number;
   stats: {
     totalNodes: number;
+    projectNodeCount: number;
+    excludedLaneCount: number;
+    excludedNoteCount: number;
     totalEdges: number;
     totalTasks: number;
     totalGateways: number;
@@ -44,6 +90,8 @@ export function runQualityAudit(
   const issues: QualityIssue[] = [];
 
   // Exclude swimlanes and sticky notes for strict BPMN topological analysis
+  const excludedLaneCount = nodes.filter((n) => n.type === 'PoolLane').length;
+  const excludedNoteCount = nodes.filter((n) => n.type === 'StickyNote').length;
   const functionalNodes = nodes.filter(
     (n) => n.type !== 'PoolLane' && n.type !== 'StickyNote'
   );
@@ -147,6 +195,21 @@ export function runQualityAudit(
         nodeId: node.id,
         nodeTitle: data.title,
         suggestion: 'Crea una conexión desde este nodo hacia la siguiente tarea o hacia un Evento de Fin.'
+      });
+    }
+
+    // B2. Non-Start nodes without incoming flow (Tareas o pasos desconectados en la entrada)
+    if (!isStart && incoming.length === 0 && outgoing.length > 0 && functionalNodes.length > 1) {
+      issues.push({
+        id: `no-incoming-${node.id}`,
+        code: 'ERR-TOP-006',
+        title: `${isTask ? 'Tarea' : 'Elemento'} sin flujo de entrada: ${data.title || data.standardId}`,
+        description: 'Este paso tiene salida pero no recibe ningún flujo entrante desde el Inicio o un paso anterior.',
+        severity: 'CRITICAL',
+        category: 'TOPOLOGY',
+        nodeId: node.id,
+        nodeTitle: data.title,
+        suggestion: 'Conecta el Evento de Inicio o la actividad previa hacia la entrada de este elemento.'
       });
     }
 
@@ -324,6 +387,89 @@ export function runQualityAudit(
     }
   }
 
+  // 5. FLOW GEOMETRY: conectores con bucle/rulo o trayectorias cruzadas (PST-140)
+  const edgePolylines: Array<{ edge: Edge<SequenceFlowData>; pts: CanvasPoint[] }> = [];
+  for (const e of edges) {
+    if (e.source === e.target) {
+      issues.push({
+        id: `edge-self-${e.id}`,
+        code: 'WARN-FLOW-001',
+        title: 'Conector en bucle hacia el mismo elemento',
+        description: `El conector ${e.id} apunta al mismo nodo de origen y destino, formando un rulo inválido.`,
+        severity: 'WARNING',
+        category: 'TOPOLOGY',
+        nodeId: e.source,
+        suggestion: 'Redirigí el extremo hacia otro paso o eliminá el conector.'
+      });
+      continue;
+    }
+    const endpoints = estimateEdgeEndpointsFromNodes(e, functionalNodes);
+    if (!endpoints) continue;
+    const cps = resolveEdgeControlPoints(e.data, endpoints.source, endpoints.target);
+    const hasCustomPoints = cps.length > 0;
+    const pts = hasCustomPoints
+      ? [endpoints.source, ...cps, endpoints.target]
+      : endpoints.target.x >= endpoints.source.x
+      ? [
+          endpoints.source,
+          { x: Math.round((endpoints.source.x + endpoints.target.x) / 2), y: endpoints.source.y },
+          { x: Math.round((endpoints.source.x + endpoints.target.x) / 2), y: endpoints.target.y },
+          endpoints.target
+        ]
+      : null;
+
+    if (hasCustomPoints && pts && hasEdgeSelfLoopOrReversal(pts, endpoints.source, endpoints.target)) {
+      issues.push({
+        id: `edge-loop-${e.id}`,
+        code: 'WARN-FLOW-001',
+        title: 'Conector con rulo o retroceso en su trayectoria',
+        description: 'Los puntos de ajuste del conector retroceden o forman un rulo sobre sí mismos.',
+        severity: 'WARNING',
+        category: 'TOPOLOGY',
+        nodeId: e.source,
+        suggestion: 'Seleccioná el conector y usá Restablecer o reacomodá sus puntos en el sentido del flujo.'
+      });
+    }
+    if (pts) {
+      edgePolylines.push({ edge: e, pts });
+    }
+  }
+
+  for (let i = 0; i < edgePolylines.length; i++) {
+    for (let j = i + 1; j < edgePolylines.length; j++) {
+      const a = edgePolylines[i];
+      const b = edgePolylines[j];
+      if (
+        a.edge.source === b.edge.source ||
+        a.edge.target === b.edge.target ||
+        a.edge.source === b.edge.target ||
+        a.edge.target === b.edge.source
+      ) {
+        continue;
+      }
+      let crosses = false;
+      for (let sa = 0; sa < a.pts.length - 1 && !crosses; sa++) {
+        for (let sb = 0; sb < b.pts.length - 1 && !crosses; sb++) {
+          if (segmentsCrossProperly(a.pts[sa], a.pts[sa + 1], b.pts[sb], b.pts[sb + 1])) {
+            crosses = true;
+          }
+        }
+      }
+      if (crosses) {
+        issues.push({
+          id: `edge-cross-${a.edge.id}-${b.edge.id}`,
+          code: 'WARN-FLOW-002',
+          title: 'Conectores con trayectorias cruzadas',
+          description: 'Dos flujos de secuencia se cruzan en el lienzo, lo que dificulta la lectura del diagrama.',
+          severity: 'WARNING',
+          category: 'TOPOLOGY',
+          nodeId: a.edge.source,
+          suggestion: 'Reubicá las tarjetas, agregá puntos de ajuste o ejecutá Auto-Ordenar para eliminar el cruce.'
+        });
+      }
+    }
+  }
+
   // Calculate Health Score (100 base, -15 critical, -5 warning, -2 suggestion)
   const criticalCount = issues.filter((i) => i.severity === 'CRITICAL').length;
   const warningCount = issues.filter((i) => i.severity === 'WARNING').length;
@@ -362,6 +508,9 @@ export function runQualityAudit(
     suggestionCount,
     stats: {
       totalNodes: functionalNodes.length,
+      projectNodeCount: nodes.length,
+      excludedLaneCount,
+      excludedNoteCount,
       totalEdges: edges.length,
       totalTasks: tasks.length,
       totalGateways: gateways.length,

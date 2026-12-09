@@ -145,7 +145,7 @@ const FlowchartInternal: React.FC = () => {
                 <ZoomOut className="w-4 h-4" />
               </button>
               <button
-                onClick={() => fitView({ padding: 0.15 })}
+                onClick={() => fitView({ padding: 0.1 })}
                 className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-medium transition-colors"
                 title="Centrar y ajustar flujograma"
               >
@@ -172,18 +172,21 @@ const FlowchartInternal: React.FC = () => {
           edges={layout.edges}
           nodeTypes={NODE_TYPES}
           fitView
-          fitViewOptions={{ padding: 0.15 }}
+          fitViewOptions={{ padding: 0.1 }}
           nodesDraggable={false}
           nodesConnectable={false}
           elementsSelectable={true}
           panOnDrag={true}
           panOnScroll={true}
           zoomOnScroll={true}
-          minZoom={0.2}
+          minZoom={0.1}
           maxZoom={2.0}
           style={{ backgroundColor: activeColors.canvasBg }}
         >
-          <Controls className="!bg-theme-surface !border-theme-border !text-theme-text fill-current shadow-lg" />
+          <Controls
+            fitViewOptions={{ padding: 0.1 }}
+            className="!bg-theme-surface !border-theme-border !text-theme-text fill-current shadow-lg"
+          />
           <Background
             variant={BackgroundVariant.Dots}
             gap={24}

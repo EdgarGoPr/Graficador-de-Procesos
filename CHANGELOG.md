@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.13.0 – Regresión QA (P2): Ajustar Vista, Paleta, Auditor de Calidad, Matrices y Aviso Deshacer (2026-12-09) · `PST-140`
+
+Rama: `fix/regresion-qa-3-10`. **Acumula la migración `db/migrations/009_org_chart_fixes.sql` de la fase P1** (ejecutar en Neon antes de desplegar `main`). Incremento **MINOR** por reglas nuevas de auditoría topológica/geométrica, cambio de criterio en SIPOC, acción directa en notificaciones y ajustes de vista (`feat`).
+
+**Qué cambió**
+- **Ajustar vista con margen `0.1` (`ProcessCanvas.tsx`, `FlowchartView.tsx`):** `fitViewOptions` con `padding: 0.1` y `minZoom={0.1}` tanto en el Lienzo BPMN como en el botón **Ajustar** del Flujograma para encuadrar todos los nodos visibles del nivel sin recortar los costados ni dejar huecos innecesarios.
+- **Paleta y panel del conector (`SidebarPalette.tsx`, `processHierarchyService.ts`, `PropertiesPanel.tsx`):** al agregar un elemento desde la paleta se coloca en el primer lugar libre cercano al centro visible de la vista sin superposiciones, queda seleccionado y respeta el formato correlativo del proyecto (`P01-N00-TSK-xx` cuando la raíz usa ese esquema o `TSK-xx` en el esquema corto); si un extremo conectado no tiene título, el panel muestra `"Sin título"`.
+- **Auditor de Calidad (`qualityLinter.ts`, `QualityAuditModal.tsx`):** el pie del informe aclara el desglose entre nodos BPMN evaluados y nodos del nivel excluidos (carriles y notas adhesivas); nueva regla crítica **`ERR-TOP-006`** para tareas/elementos sin flujo de entrada; nuevas advertencias **`WARN-FLOW-001`** (conectores con rulo/retroceso) y **`WARN-FLOW-002`** (trayectorias que se cruzan).
+- **Matrices SIPOC y RACI (`sipocEngine.ts`, `SipocMatrixView.tsx`, `RaciMatrixView.tsx`):** exclusión de compuertas (`ExclusiveGateway`, `ParallelGateway`) en las etapas principales del SIPOC y columnas de código con `whitespace-nowrap min-w-[130px]` para no partir códigos largos.
+- **Aviso al eliminar en el Lienzo (`useCanvasStore.ts`, `useUiStore.ts`, `App.tsx`):** eliminar uno o más nodos muestra el toast interactivo **`Nodo eliminado · Deshacer`** consistente con el módulo de Organigramas.
+
 ## 3.12.0 – Regresión QA (P1): Organigramas, Gobernanza ISO 9001, MiniMap, Levenshtein y Móvil < lg (2026-12-09) · `PST-139`
 
 Rama: `fix/regresion-qa-3-10`. **Requiere ejecutar la migración `db/migrations/009_org_chart_fixes.sql` en Neon.** Incremento **MINOR** por reglas de aprobación ISO, detector ortográfico Levenshtein y refactor de hojas móviles debajo de `lg` (`feat`).

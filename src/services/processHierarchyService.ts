@@ -197,8 +197,11 @@ export function formatHierarchicalStandardId(
   const correlative = maxCorrelative + 1;
   const formattedCount = String(correlative).padStart(2, '0');
   const isRoot = levelCode === 'N00' || processCode === 'P01';
+  const hasHierarchicalRoot = activeNodes.some((n) => /^P\d{2}-N\d{2}-/i.test(n.data?.standardId || ''));
+  const hasShortRoot = activeNodes.some((n) => /^[A-Z]{2,4}-\d+$/i.test(n.data?.standardId || ''));
+  const keepLongFormatOnRoot = isRoot && hasHierarchicalRoot && !hasShortRoot;
 
-  return isRoot
+  return isRoot && !keepLongFormatOnRoot
     ? `${prefix}-${formattedCount}`
     : `${processCode}-${levelCode}-${prefix}-${formattedCount}`;
 }

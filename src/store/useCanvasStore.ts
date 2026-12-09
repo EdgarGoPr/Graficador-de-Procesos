@@ -16,6 +16,7 @@ import { PrintFrame, PageFormat, PageOrientation, DEFAULT_PAGE_DIMENSIONS } from
 import { calculateAutoFrames } from '../services/pdfDiagramExportService';
 import { useProjectStore } from './useProjectStore';
 import { useAuthStore } from './useAuthStore';
+import { useUiStore } from './useUiStore';
 import {
   validateSubProcessCompression,  compressNodesInGraph,
   decompressSubProcessInGraph,
@@ -1775,6 +1776,16 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       );
       get().setActiveGraph(nextNodes, nextEdges);
       set({ selectedNodeId: null, selectedNodeIds: [] });
+      useUiStore.getState().showNotification(
+        targetNodeIds.length === 1 ? 'Nodo eliminado' : `${targetNodeIds.length} nodos eliminados`,
+        'info',
+        {
+          label: 'Deshacer',
+          onClick: () => {
+            useProjectStore.getState().undo();
+          }
+        }
+      );
     } else if (selectedEdgeId) {
       if (isComments) return;
       useProjectStore.getState().pushSnapshot('Eliminar conector');

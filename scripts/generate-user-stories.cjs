@@ -1248,6 +1248,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Selector Depende de mantiene superior heredado Staff/Puesto como "(no recomendado)" (caso UO-07).\n2. Autoguardado no versiona; solo cambios de estado o "Guardar versión" con motivo; "Crear nueva revisión" limpia motivo; horas 24 h; migración 009.\n3. Modal OrgChartApproveModal con motivo obligatorio, control de avisos abiertos, preventSelfApproval y sin autocompletar "Revisado por".\n4. En Aprobado/Vigente solo siguen activos Validar, PNG, JSON y Nueva revisión.\n5. MiniMap con width/height/initialWidth/initialHeight; Validar + diccionario/Levenshtein; Header sin solapes; BottomSheet y menú "⋯" debajo de lg en 360/390/768 px.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-140',
+      modulo: 'Lienzo BPMN, Auditor de Calidad y Matrices SIPOC/RACI (QA Regresión P2)',
+      titulo: 'Ajustar vista con margen 0.1, colocación libre en centro, Auditor con entradas/rulos/cruces, SIPOC sin compuertas y toast Deshacer',
+      historiaUsuario: 'Como analista de procesos, quiero que Ajustar vista encuadre todo sin recortes, la paleta ubique el nodo en centro libre con el código del proyecto, el Auditor detecte faltas de entrada y cruces, las tablas no partan códigos y eliminar muestre Deshacer, para cerrar la auditoría QA sin regresiones.',
+      criteriosAceptacion: '1. fitView padding 0.1 y minZoom 0.1 en ProcessCanvas y FlowchartView.\n2. Paleta ubica cerca del centro libre, selecciona el nodo y respeta esquema de código del proyecto; panel conector muestra "Sin título".\n3. Auditor explica carriles/notas excluidos y emite ERR-TOP-006 y WARN-FLOW-001/002.\n4. SIPOC excluye compuertas de decisión y SIPOC/RACI aplican whitespace-nowrap en columna ID.\n5. Eliminar nodos en el Lienzo muestra toast "Nodo eliminado · Deshacer".',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

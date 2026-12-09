@@ -138,7 +138,7 @@ export const SipocMatrixView: React.FC = () => {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-theme-border bg-theme-surface-subtle text-theme-text font-mono text-[11px] uppercase tracking-wider">
-                <th className="p-3 w-16 text-center">ID</th>
+                <th className="p-3 min-w-[130px] whitespace-nowrap text-center">ID</th>
                 <th className="p-3 text-theme-accent">Suppliers (S)</th>
                 <th className="p-3 text-[#3B82F6]">Inputs (I)</th>
                 <th className="p-3 text-[#F59E0B]">Process Stage (P)</th>
@@ -154,7 +154,7 @@ export const SipocMatrixView: React.FC = () => {
                   className="hover:bg-theme-surface-hover/50 transition-colors text-theme-text"
                 >
                   {/* Standard ID */}
-                  <td className="p-3 text-center font-mono font-bold text-theme-accent bg-theme-surface-subtle/50">
+                  <td className="p-3 min-w-[130px] whitespace-nowrap text-center font-mono font-bold text-theme-accent bg-theme-surface-subtle/50">
                     {row.standardId}
                   </td>
 

@@ -25,7 +25,11 @@ interface UiStoreState {
   isConnectMode: boolean;
   connectSourceId: string | null;
   activeSubProcessNodeId: string | null;
-  activeNotification: { message: string; type: 'success' | 'info' | 'error' | 'warning' } | null;
+  activeNotification: {
+    message: string;
+    type: 'success' | 'info' | 'error' | 'warning';
+    action?: { label: string; onClick: () => void };
+  } | null;
   isThemeModalOpen: boolean;
   isQualityAuditModalOpen: boolean;
   isExportCenterModalOpen: boolean;
@@ -75,7 +79,11 @@ interface UiStoreState {
   setConnectSource: (nodeId: string | null) => void;
   openSubProcessDetail: (nodeId: string) => void;
   closeSubProcessDetail: () => void;
-  showNotification: (message: string, type?: 'success' | 'info' | 'error' | 'warning') => void;
+  showNotification: (
+    message: string,
+    type?: 'success' | 'info' | 'error' | 'warning',
+    action?: { label: string; onClick: () => void }
+  ) => void;
   clearNotification: () => void;
 }
 
@@ -272,11 +280,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setConnectSource: (nodeId) => set({ connectSourceId: nodeId }),
   openSubProcessDetail: (nodeId) => set({ activeSubProcessNodeId: nodeId }),
   closeSubProcessDetail: () => set({ activeSubProcessNodeId: null }),
-  showNotification: (message, type = 'success') => {
-    set({ activeNotification: { message, type } });
+  showNotification: (message, type = 'success', action) => {
+    set({ activeNotification: { message, type, action } });
     setTimeout(() => {
       set({ activeNotification: null });
-    }, 4000);
+    }, 4500);
   },
   clearNotification: () => set({ activeNotification: null })
 }));

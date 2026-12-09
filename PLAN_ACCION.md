@@ -3605,4 +3605,11 @@ El usuario solicita invertir el foco para priorizar a la persona y su cargo dent
 5. **Aviso al eliminar nodo en el Lienzo (`src/store/useUiStore.ts`, `src/App.tsx`, `src/store/useCanvasStore.ts`, `src/components/canvas/ProcessCanvas.tsx`):**
    - Ampliar las notificaciones (`showNotification`) con acción opcional (`{ label: 'Deshacer', onClick }`) y al eliminar nodos en el Lienzo mostrar `"Nodo eliminado"` con el botón **`Deshacer`** en el mismo aviso, en sintonía con Organigrama.
 
-**Archivos P2:** `src/components/canvas/ProcessCanvas.tsx`, `src/components/flowchart/FlowchartView.tsx`, `src/components/layout/SidebarPalette.tsx`, `src/components/layout/PropertiesPanel.tsx`, `src/store/useCanvasStore.ts`, `src/store/useUiStore.ts`, `src/App.tsx`, `src/services/qualityLinter.ts`, `src/components/quality/QualityAuditModal.tsx`, `src/services/sipocEngine.ts`, `src/components/sipoc/SipocMatrixView.tsx`, `src/components/raci/RaciMatrixView.tsx`, `tests-client/raciSipocAuditor.test.ts`, `tests-client/layoutGeometry.test.ts`.
+**Archivos P2:** `src/components/canvas/ProcessCanvas.tsx`, `src/components/flowchart/FlowchartView.tsx`, `src/components/layout/SidebarPalette.tsx`, `src/components/layout/PropertiesPanel.tsx`, `src/store/useCanvasStore.ts`, `src/store/useUiStore.ts`, `src/App.tsx`, `src/services/qualityLinter.ts`, `src/components/quality/QualityAuditModal.tsx`, `src/services/sipocEngine.ts`, `src/components/sipoc/SipocMatrixView.tsx`, `src/components/raci/RaciMatrixView.tsx`, `tests-client/raciSipocAuditor.test.ts`, `tests-client/processHierarchy.test.ts`, `tests-client/edgeControlPoints.test.ts`.
+
+---
+
+### 42.5. Estado de Ejecución (2026-12-09)
+- **Fase P0 (`V 3.11.0` · `PST-138`):** Implementado, verificado y commiteado en `fix/regresion-qa-3-10` (`ebcbf67`).
+- **Fase P1 (`V 3.12.0` · `PST-139`):** Implementado, verificado y commiteado en `fix/regresion-qa-3-10` (`62db61b`). Requiere aplicar `db/migrations/009_org_chart_fixes.sql` en Neon antes de pasar a `main`.
+- **Fase P2 (`V 3.13.0` · `PST-140`):** Implementado y verificado en `fix/regresion-qa-3-10`.

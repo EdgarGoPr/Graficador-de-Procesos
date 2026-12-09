@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Position, type Edge, type Node } from '@xyflow/react';
 
+const { showNotificationMock } = vi.hoisted(() => ({
+  showNotificationMock: vi.fn()
+}));
+
 vi.mock('../src/store/useUiStore', () => ({
   useUiStore: {
     getState: () => ({
-      showNotification: vi.fn()
+      showNotification: showNotificationMock
     })
   }
 }));
@@ -349,5 +353,22 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
       { id: 'n2', type: 'position', position: { x: 460, y: 60 }, dragging: false }
     ]);
     expect(useProjectStore.getState().hasUnsavedChanges).toBe(true);
+  });
+
+  it('eliminar un nodo emite aviso "Nodo eliminado · Deshacer" que restaura el nodo al ejecutarse (PST-140)', () => {
+    showNotificationMock.mockClear();
+    useCanvasStore.getState().selectNode('n2');
+    useCanvasStore.getState().deleteSelected();
+
+    expect(useProjectStore.getState().currentProject?.nodes.some((n) => n.id === 'n2')).toBe(false);
+    expect(showNotificationMock).toHaveBeenCalledWith(
+      'Nodo eliminado',
+      'info',
+      expect.objectContaining({ label: 'Deshacer', onClick: expect.any(Function) })
+    );
+
+    const action = showNotificationMock.mock.calls[0]?.[2];
+    action.onClick();
+    expect(useProjectStore.getState().currentProject?.nodes.some((n) => n.id === 'n2')).toBe(true);
   });
 });

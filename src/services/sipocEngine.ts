@@ -38,9 +38,16 @@ export function generateSipocMatrix(
   });
 
   const entries: SipocEntry[] = [];
-  const excludedTypes = new Set(['PoolLane', 'StickyNote', 'StartEvent', 'EndEvent']);
+  const excludedTypes = new Set([
+    'PoolLane',
+    'StickyNote',
+    'StartEvent',
+    'EndEvent',
+    'ExclusiveGateway',
+    'ParallelGateway'
+  ]);
 
-  // Filter for substantive process steps (Tasks, Checkpoints, SubProcesses, Gateways; exclude lanes, notes, start/end)
+  // Filter for substantive process steps (Tasks, Checkpoints, SubProcesses; exclude lanes, notes, start/end and gateways)
   nodes.forEach(node => {
     const data = node.data;
     const nodeType = node.type || data?.nodeType || '';

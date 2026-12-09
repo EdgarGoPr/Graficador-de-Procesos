@@ -222,7 +222,25 @@ export const App: React.FC = () => {
             {activeNotification.type === 'warning' && (
               <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
             )}
-            <span className="flex-1 min-w-0 text-theme-text font-medium break-words">{activeNotification.message}</span>
+            <span className="flex-1 min-w-0 text-theme-text font-medium break-words">
+              {activeNotification.message}
+              {activeNotification.action && (
+                <>
+                  {' '}
+                  <span className="text-theme-text-muted">·</span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      activeNotification.action?.onClick();
+                      clearNotification();
+                    }}
+                    className="font-bold text-theme-accent hover:underline cursor-pointer"
+                  >
+                    {activeNotification.action.label}
+                  </button>
+                </>
+              )}
+            </span>
             <button
               onClick={clearNotification}
               aria-label="Cerrar aviso"
