@@ -3,7 +3,7 @@ import { AppThemeId, ThemeColors, PRESET_THEMES, applyThemeToDocument } from '..
 import { getLayoutMode } from '../hooks/useBreakpoint';
 import { SheetSnap } from '../utils/bottomSheetSnap';
 
-export type ActiveView = 'DASHBOARD' | 'CANVAS' | 'FLOWCHART' | 'SIPOC' | 'RACI' | 'REPORT';
+export type ActiveView = 'DASHBOARD' | 'CANVAS' | 'FLOWCHART' | 'SIPOC' | 'RACI' | 'REPORT' | 'ORG_DASHBOARD' | 'ORG_EDITOR';
 export type ThemeMode = 'dark' | 'light';
 export type RightPanelTab = 'PROPERTIES' | 'NAVIGATOR';
 

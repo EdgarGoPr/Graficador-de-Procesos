@@ -85,6 +85,34 @@ FOR ALL
 USING (true)
 WITH CHECK (true);
 
+-- 6. Módulo Independiente de Organigramas (PST-128)
+CREATE TABLE IF NOT EXISTS org_charts (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    code VARCHAR(50) NOT NULL UNIQUE,
+    title VARCHAR(200) NOT NULL,
+    organization_name VARCHAR(200) NOT NULL DEFAULT '',
+    scope_unit VARCHAR(160) NOT NULL DEFAULT '',
+    status VARCHAR(25) NOT NULL DEFAULT 'DRAFT',
+    version VARCHAR(25) NOT NULL DEFAULT '1.0',
+    node_count SMALLINT NOT NULL DEFAULT 0,
+    owner_user_id UUID NULL,
+    author_name VARCHAR(150) NOT NULL DEFAULT '',
+    chart_data JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_charts_updated_at ON org_charts(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS org_chart_members (
+    org_chart_id UUID NOT NULL REFERENCES org_charts(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL,
+    permission_level VARCHAR(20) NOT NULL CHECK (permission_level IN ('READ_ONLY', 'EDITOR')),
+    assigned_by UUID NULL,
+    assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (org_chart_id, user_id)
+);
+
 -- Verificación de estado de la tabla
 SELECT column_name, data_type 
 FROM information_schema.columns 

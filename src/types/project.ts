@@ -87,6 +87,8 @@ export interface ProcessProjectFile {
   catalogs?: ProcessCatalogs;
   /** Ediciones manuales de la matriz RACI por nodo y rol (PST-115). */
   raciOverrides?: Record<string, Record<string, RaciRoleType>>;
+  /** Organigrama organizacional de referencia vinculado opcionalmente (PST-131). */
+  linkedOrgChartId?: string;
   fileName?: string; // e.g. "2026-09-01_proc-tribunal-faltas-v1.json"
 }
 

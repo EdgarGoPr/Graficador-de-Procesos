@@ -3179,3 +3179,140 @@ Incorporar dentro del modal **"Texto a BPMN"** (`TextToDiagramModal.tsx`) una op
 ### 38.5. Punto a confirmar antes de implementar
 
 - **Número de versión para `PST-127`:** al tratarse de una nueva funcionalidad retrocompatible (`feat`, nueva pantalla dentro de *Texto a BPMN*), se propone **`3.5.0`** (`V 03.05.00`). Si preferís registrarlo como parche **`3.4.1`** (`V 03.04.01`), indicalo y ajustamos el número antes de ejecutar.
+
+---
+
+## 39. Hoja de Ruta Técnica: Módulo Independiente de Organigramas Organizacionales (`PST-128` a `PST-132`)
+
+> **Estado:** ✅ Implementado / Producción (`V 03.06.00` – 2026-12-09). Migración `007_org_charts.sql` aplicada en Neon.
+> **Restricción clave de diseño:** **Organigramas** es un módulo independiente de **Proyectos**. Un usuario puede crear y gestionar organigramas sin tener procesos, y puede modelar procesos sin vincular ningún organigrama. La conexión entre ambos es **opcional**.
+
+### 39.1. Objetivo y Alcance Funcional
+
+1. **Módulo propio de Organigramas por oficina/área:**
+   - Permite crear, editar, duplicar, versionar/aprobar, exportar y eliminar **organigramas independientes** de distintas oficinas o dependencias de una organización (ej. *Organigrama General*, *Dirección de Asuntos Jurídicos*, *Mesa de Entradas*, *Dirección de Administración*).
+   - Cada organigrama tiene su propio listado (**Panel de Organigramas**), separado del Dashboard de **Proyectos**, con acceso directo desde la barra superior (**Proyectos** | **Organigramas**).
+2. **Editor visual jerárquico dedicado (no BPMN):**
+   - Nodos organizacionales (`OrgUnitNode`): **Dirección / Gerencia**, **Departamento**, **Oficina / Sección**, **Puesto / Cargo** y **Asesoría / Staff** (conexión punteada lateral).
+   - Atributos por unidad/cargo: código interno (`UO-01`, `CRG-02`), nombre de oficina/cargo, titular o responsable, dotación (`headcount`), descripción de funciones, color institucional y enlace opcional a un **sub-organigrama detallado** (para navegar desde una dirección del organigrama general hacia el organigrama interno de esa oficina).
+   - **Auto-ordenamiento jerárquico automático** (orientación vertical **Arriba → Abajo** o horizontal **Izquierda → Derecha**) sin superposiciones.
+3. **Conexión opcional con Proyectos (bidireccional y sin acoplamiento obligatorio):**
+   - **Desde Proyectos hacia Organigramas:** un proyecto puede asociarse opcionalmente a uno o más organigramas (`linkedOrgChartId`) y vincular cada **Carril / Swimlane** (`LaneDefinition.orgNodeId`) con una oficina o cargo concreto del organigrama (autocompletando área, rol y color al crear o editar el carril).
+   - **Desde Organigramas hacia Proyectos:** al seleccionar una oficina/nodo en el organigrama, un panel lateral muestra en tiempo real los **procesos vinculados a esa oficina** (con acceso rápido para abrir el diagrama BPMN correspondiente), siempre respetando los permisos de lectura que el usuario tenga sobre esos proyectos.
+   - **Independencia total:** si no se vincula ningún organigrama, los proyectos funcionan exactamente igual que hoy (sin campos obligatorios ni migración destructiva).
+
+### 39.2. Modelo de Datos y Esquema de Base de Datos
+
+#### A. Nuevos tipos en cliente (`src/types/orgChart.ts`)
+- `OrgUnitKind = 'EXECUTIVE' | 'MANAGEMENT' | 'DEPARTMENT' | 'OFFICE' | 'POSITION' | 'STAFF'`
+- `OrgChartNode`:
+  - `id: string`
+  - `code: string` (ej. `UO-01`, `STF-01`, correlativo)
+  - `name: string` (nombre de la oficina / unidad / cargo)
+  - `roleTitle?: string` (cargo formal si difiere del nombre de oficina)
+  - `holderName?: string` (persona titular opcional)
+  - `unitKind: OrgUnitKind`
+  - `parentId: string | null` (jerarquía lógica; `null` para la raíz o nodos independientes)
+  - `isStaff?: boolean` (si es unidad asesora/staff con línea punteada lateral bajo el padre)
+  - `headcount?: number` (dotación estimada)
+  - `colorHex?: string`
+  - `description?: string`
+  - `linkedOrgChartId?: string` (opcional: salto al organigrama específico de esta oficina)
+  - `position: { x: number; y: number }`
+- `OrgChartFile`:
+  - `schemaVersion: '1.0.0'`
+  - `id: string` (UUID estable asignado por servidor)
+  - `code: string` (correlativo único `ORG-0001`, `ORG-0002`...)
+  - `title: string`
+  - `organizationName: string`
+  - `scopeUnit: string` (oficina o jurisdicción que representa)
+  - `layoutDirection: 'TB' | 'LR'`
+  - `version: string`, `status: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'EFFECTIVE'`
+  - `authorName: string`, `ownerUserId?: string | null`
+  - `createdAt: string`, `updatedAt: string`
+  - `nodes: OrgChartNode[]`
+
+#### B. Extensiones opcionales y retrocompatibles en Proyectos
+- En `src/types/project.ts` (`ProcessProjectFile`):
+  - `linkedOrgChartId?: string` (opcional)
+- En `src/types/process.ts` (`LaneDefinition`):
+  - `orgChartId?: string`
+  - `orgNodeId?: string`
+  - `orgNodeCode?: string`
+  - `orgNodeName?: string`
+- Los JSON existentes y la exportación/importación siguen siendo 100 % válidos sin cambios.
+
+#### C. Migración de Base de Datos (`db/migrations/007_org_charts.sql`)
+- Mantiene la arquitectura de seguridad de ProcesStudio (rol `processtudio_app` sin DDL, RLS habilitado y auditoría en `audit_logs`):
+  - **`org_charts`**: `id UUID PRIMARY KEY DEFAULT gen_random_uuid()`, `code VARCHAR(50) NOT NULL UNIQUE`, `title VARCHAR(200) NOT NULL`, `organization_name VARCHAR(200) NOT NULL DEFAULT ''`, `scope_unit VARCHAR(160) NOT NULL DEFAULT ''`, `status VARCHAR(25) NOT NULL DEFAULT 'DRAFT'`, `version VARCHAR(25) NOT NULL DEFAULT '1.0'`, `node_count SMALLINT NOT NULL DEFAULT 0`, `owner_user_id UUID NULL`, `author_name VARCHAR(150) NOT NULL DEFAULT ''`, `chart_data JSONB NOT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, `updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`.
+  - **`org_chart_members`**: `(org_chart_id UUID REFERENCES org_charts(id) ON DELETE CASCADE, user_id UUID NOT NULL, permission_level VARCHAR(20) CHECK (permission_level IN ('READ_ONLY', 'EDITOR')), assigned_by UUID NULL, assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (org_chart_id, user_id))`.
+  - Permisos explícitos `GRANT SELECT, INSERT, UPDATE, DELETE ON org_charts, org_chart_members TO processtudio_app;`.
+  - Se actualiza también `scripts/neon_schema.sql` para mantener consistencia en entornos nuevos y tests con PGlite.
+
+### 39.3. Backend API (dentro de `api/index.ts` / `server/`)
+
+Respetando el límite de 1 función serverless del plan Vercel Hobby, las rutas se registran en `server/app.ts` dentro de un nuevo módulo `server/routes/orgCharts.ts`:
+- `GET /api/org-charts`: lista resúmenes de organigramas accesibles para el usuario actual (con `nodeCount`, `ownerUserId`, `myPermission`).
+- `GET /api/org-charts/:id`: devuelve el `OrgChartFile` completo.
+- `POST /api/org-charts`: crea un organigrama nuevo, asigna código correlativo `ORG-XXXX` en servidor y registra propietario.
+- `PUT /api/org-charts/:id`: guarda cambios validando permiso de `EDITOR` / propietario / `ADMIN` y registra evento en `audit_logs`.
+- `POST /api/org-charts/:id/duplicate`: clona un organigrama existente con nuevo UUID y nuevo código `ORG-XXXX`.
+- `DELETE /api/org-charts/:id`: elimina el organigrama (reservado a propietario o `ADMIN`).
+- `GET / PUT / DELETE /api/org-charts/:id/members`: gestión de participantes (reutilizando las reglas de propietario fijo y protección del último editor de Fase 2).
+- `GET /api/org-charts/:id/linked-projects`: devuelve los proyectos visibles para el usuario que referencian este `orgChartId` (por `linkedOrgChartId` o por `lane.orgChartId`), agrupados por `orgNodeId`.
+
+### 39.4. Arquitectura Frontend y Experiencia de Usuario
+
+1. **Permisos y Navegación (`src/types/auth.ts`, `src/store/useUiStore.ts`, `src/components/layout/Header.tsx`, `MobileNavDrawer.tsx`):**
+   - Nuevo permiso modular `ORG_CHARTS` en `SystemModuleKey` (configurable por usuario en la Consola de Administración, habilitado por defecto para `ADMIN` y configurable para `USER`).
+   - Nuevas vistas de primer nivel en `ActiveView`: `'ORG_DASHBOARD'` y `'ORG_EDITOR'`.
+   - En el Header principal (y en el menú móvil), pestaña/botón **"Organigramas"** independiente junto a **"Proyectos"**, accesible en cualquier momento sin necesidad de tener un proyecto abierto.
+2. **Panel de Organigramas (`src/components/orgchart/OrgChartDashboard.tsx`):**
+   - Buscador por nombre, código (`ORG-XXXX`), organización u oficina.
+   - Tarjetas con: código, título, organización/oficina, cantidad de unidades, versión/estado, procesos vinculados y acciones (**Abrir**, **Duplicar**, **Participantes**, **Exportar JSON**, **Eliminar**).
+   - Modal **"Nuevo Organigrama"** (`NewOrgChartModal.tsx`) con 3 modos de arranque:
+     1. *En blanco* (un nodo raíz listo para editar).
+     2. *Plantilla jerárquica estándar* (Dirección + 3 Departamentos + Asesoría/Staff).
+     3. *Importar desde Catálogo Maestro de Unidades (`ORG_UNITS`)* para aprovechar áreas ya cargadas en la organización si existen.
+3. **Editor Visual de Organigramas (`src/components/orgchart/OrgChartEditor.tsx` + `OrgUnitNode.tsx`):**
+   - Basado en `@xyflow/react` con `ReactFlowProvider` propio, minimapa, controles de zoom, ajuste de vista y soporte responsive móvil/tablet.
+   - **Tarjetas `OrgUnitNode`:** muestran código (`UO-01`), badge de tipo de unidad, nombre de oficina/cargo, titular, dotación, banda de color jerárquica, indicador de sub-organigrama enlazado y contador de procesos vinculados.
+   - **Edición estructurada sin frustración geométrica:**
+     - Al seleccionar un nodo: acciones rápidas **"+ Subordinado"**, **"+ Asesor / Staff"**, **"+ Par"**, **"Cambiar superior"** y **"Eliminar rama"** (con confirmación si tiene hijos).
+     - **Auto-Layout jerárquico puro (`src/services/orgChartLayout.ts`):** algoritmo determinista de árbol que calcula subárboles centrados, ubica nodos *Staff* lateralmente con aristas punteadas bajo su superior y permite alternar entre vista **Vertical (`TB`)** y **Horizontal (`LR`)** en 1 clic sin superposiciones.
+   - **Panel lateral de propiedades del Organigrama (`OrgChartPropertiesPanel.tsx`):**
+     - **Ficha de la unidad seleccionada:** nombre, código, tipo, cargo, titular, dotación, descripción, color, vínculo a sub-organigrama (`linkedOrgChartId`).
+     - **Procesos vinculados:** lista las actividades/carriles de proyectos conectados a esa oficina; al hacer clic en uno, permite abrir directamente ese proyecto en el Lienzo BPMN.
+   - **Exportación del organigrama:** descarga en **PNG de alta resolución** (reutilizando `html-to-image` + `pngMetadata.ts` a 300 ppp) y **JSON** portable (con opción de importar JSON).
+4. **Conexión opcional desde Proyectos:**
+   - **En `EditProjectModal` / `NewProjectModal` (opcional):** selector *"Organigrama de referencia"* (`Ninguno` por defecto).
+   - **En `ManageLanesModal` y `PropertiesPanel` (carriles):** botón opcional **"Vincular desde Organigrama"** que abre un selector jerárquico de oficinas/cargos del organigrama elegido (o de cualquier organigrama disponible) para completar nombre del carril, rol responsable y color, guardando `orgChartId` y `orgNodeId`.
+   - **Indicador no intrusivo de desactualización:** si el nombre de la oficina vinculada cambió en el organigrama, en el carril se muestra un aviso con opción manual *"Actualizar nombre desde organigrama"* (nunca sobrescribe proyectos aprobados automáticamente).
+
+### 39.5. Plan de Entregas Incrementales (`PST-128` a `PST-132`)
+
+| Entrega | Historia | Alcance |
+|---|---|---|
+| **1** | `PST-128` | **Base de datos, Backend y Modelo:** migración `007_org_charts.sql`, `neon_schema.sql`, `src/types/orgChart.ts`, `server/routes/orgCharts.ts`, registro en `server/app.ts` y tests en `tests/org-charts.test.ts` (CRUD, códigos `ORG-XXXX`, permisos, miembros y auditoría). |
+| **2** | `PST-129` | **Motor de Layout, Store y Dashboard:** módulo puro `src/services/orgChartLayout.ts` (árbol `TB`/`LR` + staff sin superposiciones) + tests en `tests-client/orgChartLayout.test.ts`, `orgChartService.ts`, `useOrgChartStore.ts`, permiso `ORG_CHARTS`, navegación en `Header.tsx` y `OrgChartDashboard.tsx` + `NewOrgChartModal.tsx`. |
+| **3** | `PST-130` | **Editor Visual y Exportación:** `OrgChartEditor.tsx`, `OrgUnitNode.tsx`, `OrgChartPropertiesPanel.tsx`, acciones de agregar subordinado/staff/par, reasignar superior, salto a sub-organigrama de oficina y exportación PNG 300 ppp / JSON. |
+| **4** | `PST-131` | **Vinculación Opcional con Proyectos:** campos opcionales en `project.ts` y `process.ts`, selector en `ManageLanesModal.tsx` / `PropertiesPanel.tsx` / `EditProjectModal.tsx`, endpoint y panel de "Procesos vinculados" en el editor de organigramas, e importación inicial desde Catálogo `ORG_UNITS`. |
+| **5** | `PST-132` | **Pruebas integrales, QA responsive y Release:** verificación E2E en navegador (`dev:local`), suite completa (`npm test` + `npm run build`), actualización de Excel de historias, `CHANGELOG.md` y publicación con versión SemVer. |
+
+### 39.6. Riesgos y Cuidados Técnicos
+
+- **Despliegue de migración `007`:** al agregar tablas nuevas (`org_charts`, `org_chart_members`), la migración `007_org_charts.sql` deberá ejecutarse en Neon **antes** de promover el código de la Entrega 1 a producción (igual que se hizo en Fase 1 y Fase 2).
+- **Límite de Vercel Hobby:** toda la API nueva debe quedar dentro de `api/index.ts` vía `server/routes/orgCharts.ts`, sin crear archivos serverless adicionales en `api/`.
+- **Cero regresión en Proyectos:** los campos de vínculo en `ProcessProjectFile` y `LaneDefinition` son estrictamente opcionales; ningún servicio actual (`sipocEngine`, `raciCalculator`, `qualityLinter`, `processSimulator`, `textToBpmn`) exige organigrama.
+- **Ciclos al reasignar superior:** al cambiar el `parentId` de un nodo, una validación pura en `orgChartLayout.ts` debe impedir mover una oficina dentro de su propio subárbol descendiente.
+
+### 39.7. Decisiones a Confirmar Antes de Empezar la Entrega 1
+
+1. **Visibilidad por defecto de los organigramas:** ¿querés que los organigramas creados sean **visibles en modo lectura para todos los usuarios habilitados en `ORG_CHARTS`** (y solo los editores/propietario/ADMIN puedan modificarlos), o preferís **privacidad por participante** igual que en Proyectos (un usuario común solo ve los organigramas donde fue agregado)?
+   *Recomendado:* visibilidad de lectura compartida dentro de la organización para organigramas en estado `APPROVED` / `EFFECTIVE` (o todos, con edición restringida a propietario/editores/ADMIN), porque la estructura orgánica suele ser referencia común para todos los analistas.
+2. **Importación desde Catálogo Maestro (`ORG_UNITS`):** ¿incluimos la opción de generar un organigrama inicial desde el Catálogo de Unidades Organizativas existente como punto de partida opcional?
+   *Recomendado:* sí (copia inicial desacoplada, sin romper la independencia).
+3. **Navegación jerárquica entre organigramas (Macro → Oficina):** ¿incluimos en cada nodo la propiedad opcional *"Sub-organigrama de detalle"* para saltar con un clic desde una gerencia del organigrama general hacia el organigrama específico de esa oficina?
+   *Recomendado:* sí.
+4. **Versión SemVer al completar el módulo:** siendo una nueva capacidad mayor totalmente retrocompatible con proyectos existentes, ¿lo planificamos como **`3.6.0`** (`MINOR`) o preferís **`4.0.0`** (`MAJOR`)?
+   *Recomendado:* `3.6.0` (según la regla SemVer de `AGENTS.md`: `MINOR` para nuevas funcionalidades/módulos retrocompatibles).
