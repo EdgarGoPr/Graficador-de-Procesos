@@ -25,7 +25,11 @@ interface UiStoreState {
   isConnectMode: boolean;
   connectSourceId: string | null;
   activeSubProcessNodeId: string | null;
-  activeNotification: { message: string; type: 'success' | 'info' | 'error' | 'warning' } | null;
+  activeNotification: {
+    message: string;
+    type: 'success' | 'info' | 'error' | 'warning';
+    action?: { label: string; onClick: () => void };
+  } | null;
   isThemeModalOpen: boolean;
   isQualityAuditModalOpen: boolean;
   isExportCenterModalOpen: boolean;
@@ -40,6 +44,7 @@ interface UiStoreState {
   isCommandPaletteOpen: boolean;
   isTutorialModalOpen: boolean;
   isInteractiveTourActive: boolean;
+  isAutoLayoutPromptOpen: boolean;
 
   setActiveView: (view: ActiveView) => void;
   setTheme: (theme: ThemeMode) => void;
@@ -60,6 +65,7 @@ interface UiStoreState {
   setCommandPaletteOpen: (open: boolean) => void;
   setTutorialModalOpen: (open: boolean) => void;
   setInteractiveTourActive: (active: boolean) => void;
+  setAutoLayoutPromptOpen: (open: boolean) => void;
   toggleTheme: () => void;
   togglePropertiesPanel: () => void;
   setPropertiesPanelOpen: (open: boolean) => void;
@@ -73,7 +79,11 @@ interface UiStoreState {
   setConnectSource: (nodeId: string | null) => void;
   openSubProcessDetail: (nodeId: string) => void;
   closeSubProcessDetail: () => void;
-  showNotification: (message: string, type?: 'success' | 'info' | 'error' | 'warning') => void;
+  showNotification: (
+    message: string,
+    type?: 'success' | 'info' | 'error' | 'warning',
+    action?: { label: string; onClick: () => void }
+  ) => void;
   clearNotification: () => void;
 }
 
@@ -152,6 +162,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   isCommandPaletteOpen: false,
   isTutorialModalOpen: false,
   isInteractiveTourActive: false,
+  isAutoLayoutPromptOpen: false,
 
   setActiveView: (view) => set({ activeView: view }),
 
@@ -223,6 +234,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setCommandPaletteOpen: (open) => set({ isCommandPaletteOpen: open }),
   setTutorialModalOpen: (open) => set({ isTutorialModalOpen: open }),
   setInteractiveTourActive: (active) => set({ isInteractiveTourActive: active }),
+  setAutoLayoutPromptOpen: (open) => set({ isAutoLayoutPromptOpen: open }),
 
   toggleTheme: () => {
     const isCurrentlyDark = get().theme === 'dark';
@@ -268,11 +280,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setConnectSource: (nodeId) => set({ connectSourceId: nodeId }),
   openSubProcessDetail: (nodeId) => set({ activeSubProcessNodeId: nodeId }),
   closeSubProcessDetail: () => set({ activeSubProcessNodeId: null }),
-  showNotification: (message, type = 'success') => {
-    set({ activeNotification: { message, type } });
+  showNotification: (message, type = 'success', action) => {
+    set({ activeNotification: { message, type, action } });
     setTimeout(() => {
       set({ activeNotification: null });
-    }, 4000);
+    }, 4500);
   },
   clearNotification: () => set({ activeNotification: null })
 }));

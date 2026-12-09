@@ -137,7 +137,7 @@ export const RightSidebar: React.FC = () => {
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="relative h-full bg-theme-surface border-l border-theme-border flex flex-col shrink-0 select-none overflow-hidden transition-colors shadow-2xl z-20 group/rightsidebar"
+      className="hidden lg:flex relative h-full bg-theme-surface border-l border-theme-border flex-col shrink-0 select-none overflow-hidden transition-colors shadow-2xl z-20 group/rightsidebar"
     >
       {/* Manual Drag Resizer on Left Edge */}
       <div

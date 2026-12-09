@@ -1,5 +1,38 @@
 # CHANGELOG – ProcesStudio
 
+## 3.13.0 – Regresión QA (P2): Ajustar Vista, Paleta, Auditor de Calidad, Matrices y Aviso Deshacer (2026-12-09) · `PST-140`
+
+Rama: `fix/regresion-qa-3-10`. **Acumula la migración `db/migrations/009_org_chart_fixes.sql` de la fase P1** (ejecutar en Neon antes de desplegar `main`). Incremento **MINOR** por reglas nuevas de auditoría topológica/geométrica, cambio de criterio en SIPOC, acción directa en notificaciones y ajustes de vista (`feat`).
+
+**Qué cambió**
+- **Ajustar vista con margen `0.1` (`ProcessCanvas.tsx`, `FlowchartView.tsx`):** `fitViewOptions` con `padding: 0.1` y `minZoom={0.1}` tanto en el Lienzo BPMN como en el botón **Ajustar** del Flujograma para encuadrar todos los nodos visibles del nivel sin recortar los costados ni dejar huecos innecesarios.
+- **Paleta y panel del conector (`SidebarPalette.tsx`, `processHierarchyService.ts`, `PropertiesPanel.tsx`):** al agregar un elemento desde la paleta se coloca en el primer lugar libre cercano al centro visible de la vista sin superposiciones, queda seleccionado y respeta el formato correlativo del proyecto (`P01-N00-TSK-xx` cuando la raíz usa ese esquema o `TSK-xx` en el esquema corto); si un extremo conectado no tiene título, el panel muestra `"Sin título"`.
+- **Auditor de Calidad (`qualityLinter.ts`, `QualityAuditModal.tsx`):** el pie del informe aclara el desglose entre nodos BPMN evaluados y nodos del nivel excluidos (carriles y notas adhesivas); nueva regla crítica **`ERR-TOP-006`** para tareas/elementos sin flujo de entrada; nuevas advertencias **`WARN-FLOW-001`** (conectores con rulo/retroceso) y **`WARN-FLOW-002`** (trayectorias que se cruzan).
+- **Matrices SIPOC y RACI (`sipocEngine.ts`, `SipocMatrixView.tsx`, `RaciMatrixView.tsx`):** exclusión de compuertas (`ExclusiveGateway`, `ParallelGateway`) en las etapas principales del SIPOC y columnas de código con `whitespace-nowrap min-w-[130px]` para no partir códigos largos.
+- **Aviso al eliminar en el Lienzo (`useCanvasStore.ts`, `useUiStore.ts`, `App.tsx`):** eliminar uno o más nodos muestra el toast interactivo **`Nodo eliminado · Deshacer`** consistente con el módulo de Organigramas.
+
+## 3.12.0 – Regresión QA (P1): Organigramas, Gobernanza ISO 9001, MiniMap, Levenshtein y Móvil < lg (2026-12-09) · `PST-139`
+
+Rama: `fix/regresion-qa-3-10`. **Requiere ejecutar la migración `db/migrations/009_org_chart_fixes.sql` en Neon.** Incremento **MINOR** por reglas de aprobación ISO, detector ortográfico Levenshtein y refactor de hojas móviles debajo de `lg` (`feat`).
+
+**Qué cambió**
+- **Migración `009_org_chart_fixes.sql`:** inicializa políticas ISO (`preventSelfApproval`, `blockApprovalWithWarnings`) sin alterar organigramas previamente aprobados sin aprobador explícito.
+- **Versionado sin ruido de autoguardado (`server/routes/orgCharts.ts`, `useOrgChartStore.ts`, `OrgChartPropertiesPanel.tsx`):** el autoguardado (`isAutoSave: true`) ya no crea revisiones ni sube versión; solo se versiona al cambiar de estado o pulsar **Guardar versión** con motivo obligatorio; *Crear nueva revisión* limpia `Motivo del cambio`; fechas y horas en formato de 24 h (`formatOrgDateTime24h`).
+- **Aprobación ISO 9001 7.5.2 y solo lectura (`OrgChartApproveModal.tsx`, `OrgChartEditor.tsx`, `OrgChartPropertiesPanel.tsx`):** *"Revisado por"* ya no se autocompleta con el autor; aprobar solicita confirmación, motivo obligatorio y advierte (o bloquea según configuración) ante avisos abiertos o autoaprobación; en *Aprobado* / *Vigente* se deshabilitan **Nueva Raíz**, **Horizontal/Vertical** y **Auto-Ordenar**.
+- **Dependencia jerárquica, MiniMap y centrado (`OrgChartPropertiesPanel.tsx`, `OrgChartEditor.tsx`):** si un nodo hereda un superior no recomendado (Staff o Puesto/Cargo), el selector conserva su selección marcada `(no recomendado)` con aviso; nodos con dimensiones explícitas (`width`/`height`/`initialWidth`/`initialHeight`) para renderizar rectángulos en el MiniMap; centrado y zoom determinista al abrir resultados del buscador o Validar.
+- **Validador Levenshtein e interfaz (`orgChartQuality.ts`, `Header.tsx`, `EditorLayout.tsx`, `MobileCanvasToolbar.tsx`, modales):** detección de errores de tipeo en cargos y unidades mediante diccionario en español + Levenshtein (`"Empelado"` vs `"Empleado"`); encabezado truncado sin solaparse con el menú; espacio fijo para errores en campos; `aria-label` en botones `×` de modales y hojas deslizables inferiores (`BottomSheet`) + menú **`⋯`** para Organigramas y Lienzo por debajo de `lg` (`360`, `390`, `768 px`).
+
+## 3.11.0 – Regresión QA (P0): Conectores Interactivos, Modo Ortogonal y Trayectorias Relativas (2026-12-09) · `PST-138`
+
+Rama: `fix/regresion-qa-3-10`. **Sin migraciones de base.** Incremento **MINOR** por nuevas capacidades de enrutamiento ortogonal/curvo, puntos relativos con migración retrocompatible, reconexión BPMN y modal de Auto-Ordenar (`feat`).
+
+**Qué cambió**
+- **Agarre y gesto unificado en conectores (`SequenceFlowEdge.tsx`, `edgeControlPoints.ts`):** puntos de ajuste con hit-area de `24 px` y punto visible de `14 px` compensados por zoom (`1/zoom`), visibles al pasar el cursor incluso sin seleccionar; `pointerdown` directo sobre cualquier tramo de la línea crea o agarra el punto y lo arrastra en el mismo gesto (`setPointerCapture`, `nodrag nopan`, 1 paso en historial); doble clic sobre un punto lo elimina individualmente.
+- **Puntos múltiples sin encimar y tipo de trazado (`smartRouting.ts`, `PropertiesPanel.tsx`, `EditProjectModal.tsx`):** distribución automática a `1/(n+1)…` sin superposición al elegir 2, 3 o 4 puntos ordenados origen → destino; modos `ORTHOGONAL` (ángulo recto con esquinas redondeadas, predeterminado en BPMN) y `CURVED` (Catmull-Rom centrípeto sin rulos) configurables por conector y en ficha del proyecto, con respaldo en exportación SVG/PDF (`imageExportService.ts`).
+- **Coordenadas relativas y migración idempotente (`useProjectStore.ts`, `edgeControlPoints.ts`):** almacenamiento en `relativeControlPoints` para acompañar nodos arrastrados, cambios de carril y Auto-Ordenar; migración transparente al abrir proyectos con `controlPoints`/`controlPoint` absolutos heredados.
+- **Modal en Auto-Ordenar y reconexión BPMN (`AutoLayoutPromptModal.tsx`, `Header.tsx`, `CommandPaletteModal.tsx`, `useCanvasStore.ts`, `ProcessCanvas.tsx`):** al auto-ordenar con trayectorias personalizadas ofrece *Conservar trayectorias personalizadas (ajustadas a la nueva posición)* o *Restablecer todas a automático*; soporte de reconexión de extremos (`edgesReconnectable` + `onReconnect`) validando reglas BPMN.
+- **Estado de guardado limpio (`useCanvasStore.ts`):** seleccionar un nodo o conector (y cambios `select` / `dimensions`) actualiza solo el estado visual sin ensuciar `hasUnsavedChanges`.
+
 ## 3.10.0 – Organigramas QA (P3): Búsqueda Global, Móvil, Accesibilidad y Validador de Calidad (2026-12-09) · `PST-137`
 
 Rama: `fix/organigramas-qa`. **Sin nuevas migraciones** (acumula la migración `008_org_chart_governance.sql` de la fase P2). Incremento **MINOR** por nuevas capacidades de búsqueda, accesibilidad, interacción móvil y auditoría de datos (`feat`).

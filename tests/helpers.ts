@@ -21,7 +21,8 @@ export const MIGRATIONS = [
   '005_sessions_rate_limit.sql',
   '006_project_identity.sql',
   '007_org_charts.sql',
-  '008_org_chart_governance.sql'
+  '008_org_chart_governance.sql',
+  '009_org_chart_fixes.sql'
 ];
 
 export const IDS = {

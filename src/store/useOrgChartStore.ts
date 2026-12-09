@@ -125,6 +125,7 @@ interface OrgChartStoreState {
   clearCenterNode: () => void;
   createOrgChart: (payload: Partial<OrgChartFile>) => Promise<OrgChartFile | null>;
   saveCurrentOrgChart: () => Promise<boolean>;
+  saveManualVersion: (changeReason: string) => Promise<boolean>;
   transitionOrgStatus: (
     targetStatus: OrgChartStatus,
     extra?: { reviewedBy?: string; effectiveDate?: string; changeReason?: string }
@@ -233,12 +234,12 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
             s.orgBreadcrumbs.length > 0
               ? s.orgBreadcrumbs
               : [
-                  {
-                    orgChartId: s.currentOrgChart.id,
-                    orgCode: s.currentOrgChart.code,
-                    orgTitle: s.currentOrgChart.title
-                  }
-                ];
+                {
+                  orgChartId: s.currentOrgChart.id,
+                  orgCode: s.currentOrgChart.code,
+                  orgTitle: s.currentOrgChart.title
+                }
+              ];
           const existingIdx = base.findIndex((b) => b.orgChartId === chart.id);
           if (existingIdx >= 0) {
             nextBreadcrumbs = base.slice(0, existingIdx + 1);
@@ -383,8 +384,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     const epochAtStart = localEditEpoch;
     set({ isSaving: true });
     try {
-      const res = await OrgChartService.save(trimmed.id, trimmed);
-      // Importante: nunca borrar past/future al autoguardar (PST-134)
+      const res = await OrgChartService.save(trimmed.id, trimmed, { isAutoSave: true });
+      // Importante: nunca borrar past/future ni crear versión al autoguardar (PST-134 / PST-139)
       set((s) => {
         const latest = s.currentOrgChart;
         const noConcurrentEdit = latest && latest.id === res.orgChart.id && localEditEpoch === epochAtStart;
@@ -392,8 +393,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
           currentOrgChart: noConcurrentEdit
             ? res.orgChart
             : latest && latest.id === res.orgChart.id
-            ? { ...latest, version: res.orgChart.version, updatedAt: res.orgChart.updatedAt }
-            : latest,
+              ? { ...latest, version: res.orgChart.version, updatedAt: res.orgChart.updatedAt }
+              : latest,
           nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
           hasUnsavedChanges: !noConcurrentEdit,
           lastSavedAt: new Date().toISOString(),
@@ -401,10 +402,51 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
         };
       });
       await get().loadOrgChartList();
-      void get().loadRevisions(trimmed.id);
       return true;
     } catch (err) {
       notifyErr(err, 'No se pudo guardar el organigrama.');
+      set({ isSaving: false });
+      return false;
+    }
+  },
+
+  saveManualVersion: async (changeReason: string) => {
+    const { currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return false;
+    const reason = changeReason.trim();
+    if (!reason) {
+      useUiStore.getState().showNotification('Ingresá el motivo del cambio para guardar la versión.', 'warning');
+      return false;
+    }
+
+    const trimmed = trimOrgChartFields({ ...currentOrgChart, changeReason: reason });
+    const { emptyNameIds, duplicateCodeIds } = validateOrgChartUnits(trimmed.nodes);
+    if (!trimmed.title || emptyNameIds.length > 0 || duplicateCodeIds.length > 0) {
+      useUiStore
+        .getState()
+        .showNotification('Corregí el título, los nombres vacíos y códigos repetidos antes de versionar.', 'warning');
+      return false;
+    }
+
+    set({ isSaving: true });
+    try {
+      if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
+      const res = await OrgChartService.save(trimmed.id, trimmed, { saveVersion: true, changeReason: reason });
+      localEditEpoch++;
+      set((s) => ({
+        currentOrgChart: res.orgChart,
+        nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
+        hasUnsavedChanges: false,
+        lastSavedAt: new Date().toISOString(),
+        isSaving: false
+      }));
+      await Promise.all([get().loadOrgChartList(), get().loadRevisions(trimmed.id)]);
+      useUiStore
+        .getState()
+        .showNotification(`Versión v${normalizeOrgVersion(res.orgChart.version)} registrada en el historial.`, 'success');
+      return true;
+    } catch (err) {
+      notifyErr(err, 'No se pudo guardar la nueva versión.');
       set({ isSaving: false });
       return false;
     }
@@ -731,12 +773,12 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     const defaultName = isStaff
       ? 'Nueva Asesoría / Staff'
       : effectiveKind === 'POSITION'
-      ? 'Nuevo Puesto / Cargo'
-      : effectiveKind === 'OFFICE'
-      ? 'Nueva Oficina'
-      : effectiveKind === 'EXECUTIVE'
-      ? 'Nueva Dirección'
-      : 'Nueva Área / Departamento';
+        ? 'Nuevo Puesto / Cargo'
+        : effectiveKind === 'OFFICE'
+          ? 'Nueva Oficina'
+          : effectiveKind === 'EXECUTIVE'
+            ? 'Nueva Dirección'
+            : 'Nueva Área / Departamento';
 
     const newNode: OrgChartNode = {
       id,
@@ -745,8 +787,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       roleTitle: isStaff
         ? 'Asesor/a'
         : effectiveKind === 'POSITION'
-        ? defaultName
-        : 'Responsable de Unidad',
+          ? defaultName
+          : 'Responsable de Unidad',
       unitKind: effectiveKind,
       isStaff,
       parentId,
@@ -937,9 +979,9 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     const nextNodes =
       isDirectionSwitch && storedForNext
         ? deterministic.map((n) => ({
-            ...n,
-            position: storedForNext[n.id] ? { ...storedForNext[n.id] } : n.position
-          }))
+          ...n,
+          position: storedForNext[n.id] ? { ...storedForNext[n.id] } : n.position
+        }))
         : deterministic;
 
     savedMap[nextDir] = positionsMapFromNodes(nextNodes);

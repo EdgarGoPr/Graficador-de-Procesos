@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { History, RotateCcw, ShieldCheck, X } from 'lucide-react';
-import { formatOrgVersion, type OrgChartRevision, type OrgChartStatus } from '../../types/orgChart';
+import { formatOrgDateTime24h, formatOrgVersion, type OrgChartRevision, type OrgChartStatus } from '../../types/orgChart';
 
 interface OrgChartRevisionModalProps {
   revision: OrgChartRevision | null;
@@ -82,7 +82,7 @@ export const OrgChartRevisionModal: React.FC<OrgChartRevisionModalProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-theme-text-muted truncate">
-                {revision.snapshot?.title || 'Sin título'} · {new Date(revision.createdAt).toLocaleString('es-AR')}
+                {revision.snapshot?.title || 'Sin título'} · {formatOrgDateTime24h(revision.createdAt)}
               </p>
             </div>
           </div>

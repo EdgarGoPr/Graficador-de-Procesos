@@ -205,7 +205,7 @@ export const RaciMatrixView: React.FC = () => {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-theme-surface-subtle border-b border-theme-border text-[11px] font-mono uppercase text-theme-text-muted print:bg-slate-200 print:text-slate-900">
-                  <th className="p-3 w-20 font-bold">ID</th>
+                  <th className="p-3 min-w-[130px] whitespace-nowrap font-bold">ID</th>
                   <th className="p-3 min-w-[220px] font-bold">Actividad / Tarea</th>
                   <th className="p-3 min-w-[150px] font-bold">Carril Operativo</th>
                   {matrixData.roles.map((role) => (
@@ -226,7 +226,7 @@ export const RaciMatrixView: React.FC = () => {
                     key={row.taskId}
                     className="hover:bg-theme-surface-subtle/50 transition-colors"
                   >
-                    <td className="p-3 font-mono font-bold text-theme-accent print:text-slate-900">
+                    <td className="p-3 min-w-[130px] whitespace-nowrap font-mono font-bold text-theme-accent print:text-slate-900">
                       {row.standardId}
                     </td>
                     <td className="p-3 font-medium text-theme-text print:text-black">

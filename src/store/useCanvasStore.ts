@@ -8,6 +8,7 @@ import {
   applyNodeChanges,
   applyEdgeChanges,
   addEdge,
+  reconnectEdge,
   Connection
 } from '@xyflow/react';
 import { BpmnNodeData, BpmnNodeType, SequenceFlowData, BPMN_NODE_TYPES } from '../types/process';
@@ -15,6 +16,7 @@ import { PrintFrame, PageFormat, PageOrientation, DEFAULT_PAGE_DIMENSIONS } from
 import { calculateAutoFrames } from '../services/pdfDiagramExportService';
 import { useProjectStore } from './useProjectStore';
 import { useAuthStore } from './useAuthStore';
+import { useUiStore } from './useUiStore';
 import {
   validateSubProcessCompression,  compressNodesInGraph,
   decompressSubProcessInGraph,
@@ -29,6 +31,42 @@ import {
   formatHierarchicalStandardId
 } from '../services/processHierarchyService';
 import { detectLaneIdAtY, placeNodeWithoutOverlap } from '../utils/layoutGeometry';
+import { estimateEdgeEndpointsFromNodes, resolveEdgeControlPoints } from '../utils/edgeControlPoints';
+
+export interface BpmnConnectionValidation {
+  ok: boolean;
+  error?: string;
+}
+
+export function validateBpmnConnection(
+  sourceNode: Node<BpmnNodeData> | undefined,
+  targetNode: Node<BpmnNodeData> | undefined,
+  existingEdges: Edge<SequenceFlowData>[],
+  ignoreEdgeId?: string
+): BpmnConnectionValidation {
+  if (!sourceNode || !targetNode) {
+    return { ok: false, error: 'Extremos de conexión inválidos.' };
+  }
+  if (sourceNode.type === 'PoolLane' || targetNode.type === 'PoolLane') {
+    return { ok: false, error: 'No se puede conectar un carril directamente.' };
+  }
+  if (sourceNode.id === targetNode.id) {
+    return { ok: false, error: 'No se puede conectar un elemento consigo mismo.' };
+  }
+  if (sourceNode.type === 'EndEvent') {
+    return { ok: false, error: 'Un Evento de Fin no puede tener flujos de salida.' };
+  }
+  if (targetNode.type === 'StartEvent') {
+    return { ok: false, error: 'Un Evento de Inicio no puede tener flujos de entrada.' };
+  }
+  const duplicate = existingEdges.some(
+    (e) => e.id !== ignoreEdgeId && e.source === sourceNode.id && e.target === targetNode.id
+  );
+  if (duplicate) {
+    return { ok: false, error: 'Ya existe una conexión entre estos dos elementos.' };
+  }
+  return { ok: true };
+}
 
 export interface SubProcessPathItem {
   id: string;
@@ -191,6 +229,7 @@ interface CanvasStoreState {
   onNodesChange: OnNodesChange<Node<BpmnNodeData>>;
   onEdgesChange: OnEdgesChange<Edge<SequenceFlowData>>;
   onConnect: OnConnect;
+  onReconnect: (oldEdge: Edge<SequenceFlowData>, newConnection: Connection) => BpmnConnectionValidation;
   
   // Custom Selection
   selectNode: (nodeId: string | null) => void;
@@ -593,16 +632,54 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       return change;
     });
 
-    const nextNodes = applyNodeChanges(modifiedChanges, activeGraph.nodes);
-    
-    // Update selectedNodeIds based on node selection status
-    const selected = nextNodes.filter((n) => n.selected).map((n) => n.id);
-    const singleSelected = selected.length === 1 ? selected[0] : (selected.length > 1 ? selected[0] : null);
-
-    set({
-      selectedNodeIds: selected,
-      selectedNodeId: singleSelected
+    const hasRealMutation = validChanges.some((change) => {
+      if (change.type === 'add' || change.type === 'remove' || change.type === 'replace') {
+        return true;
+      }
+      if (change.type === 'position' && change.position) {
+        const orig = activeGraph.nodes.find((n) => n.id === change.id);
+        if (!orig) return true;
+        return (
+          Math.round(orig.position.x) !== Math.round(change.position.x) ||
+          Math.round(orig.position.y) !== Math.round(change.position.y)
+        );
+      }
+      return false;
     });
+
+    const hasSelectChange = validChanges.some((change) => change.type === 'select');
+
+    if (!hasRealMutation) {
+      if (hasSelectChange) {
+        const selectedSet = new Set(get().selectedNodeIds);
+        for (const change of validChanges) {
+          if (change.type === 'select') {
+            if (change.selected) selectedSet.add(change.id);
+            else selectedSet.delete(change.id);
+          }
+        }
+        const selected = Array.from(selectedSet);
+        const singleSelected = selected.length > 0 ? selected[0] : null;
+        set({
+          selectedNodeIds: selected,
+          selectedNodeId: singleSelected,
+          ...(selected.length > 0 ? { selectedEdgeId: null } : {})
+        });
+      }
+      return;
+    }
+
+    const nextNodes = applyNodeChanges(modifiedChanges, activeGraph.nodes);
+
+    if (hasSelectChange) {
+      const selected = nextNodes.filter((n) => n.selected).map((n) => n.id);
+      const singleSelected = selected.length > 0 ? selected[0] : null;
+      set({
+        selectedNodeIds: selected,
+        selectedNodeId: singleSelected,
+        ...(selected.length > 0 ? { selectedEdgeId: null } : {})
+      });
+    }
 
     get().setActiveGraph(nextNodes, activeGraph.edges);
   },
@@ -619,9 +696,114 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       return true;
     });
 
+    const hasRealEdgeMutation = validChanges.some(
+      (change) => change.type === 'add' || change.type === 'remove' || change.type === 'replace'
+    );
+    const hasSelectChange = validChanges.some((change) => change.type === 'select');
+
     const activeGraph = get().getActiveGraph();
+
+    if (!hasRealEdgeMutation) {
+      if (hasSelectChange) {
+        let nextSelectedEdgeId = get().selectedEdgeId;
+        for (const change of validChanges) {
+          if (change.type === 'select') {
+            if (change.selected) nextSelectedEdgeId = change.id;
+            else if (nextSelectedEdgeId === change.id) nextSelectedEdgeId = null;
+          }
+        }
+        set({
+          selectedEdgeId: nextSelectedEdgeId,
+          ...(nextSelectedEdgeId ? { selectedNodeId: null, selectedNodeIds: [] } : {})
+        });
+      }
+      return;
+    }
+
     const nextEdges = applyEdgeChanges(validChanges, activeGraph.edges);
+    if (hasSelectChange) {
+      const selectedEdge = nextEdges.find((e) => e.selected);
+      set({
+        selectedEdgeId: selectedEdge ? selectedEdge.id : null,
+        ...(selectedEdge ? { selectedNodeId: null, selectedNodeIds: [] } : {})
+      });
+    }
     get().setActiveGraph(activeGraph.nodes, nextEdges);
+  },
+
+  onReconnect: (oldEdge, newConnection) => {
+    const { currentCanvasPermission } = useAuthStore.getState();
+    if (currentCanvasPermission === 'READ_ONLY' || currentCanvasPermission === 'COMMENTS') {
+      return { ok: false, error: 'No se pueden modificar conectores en modo solo lectura o comentarios.' };
+    }
+    if (get().isCanvasLocked) {
+      return { ok: false, error: 'El lienzo está fijado; destrabalo antes de reconectar flujos.' };
+    }
+
+    const activeGraph = get().getActiveGraph();
+    if (!newConnection.source || !newConnection.target) {
+      return { ok: false, error: 'Extremos de conexión inválidos.' };
+    }
+
+    const sourceNode = activeGraph.nodes.find((n) => n.id === newConnection.source);
+    const targetNode = activeGraph.nodes.find((n) => n.id === newConnection.target);
+    const validation = validateBpmnConnection(sourceNode, targetNode, activeGraph.edges, oldEdge.id);
+    if (!validation.ok) return validation;
+
+    useProjectStore.getState().pushSnapshot('Reconectar flujo');
+
+    const isStickySource = sourceNode?.type === 'StickyNote';
+    const isStickyTarget = targetNode?.type === 'StickyNote';
+    const isAssociation = isStickySource || isStickyTarget;
+
+    const syntheticReconnectedEdge = {
+      ...oldEdge,
+      source: newConnection.source,
+      target: newConnection.target,
+    };
+    const nextEndpoints = estimateEdgeEndpointsFromNodes(syntheticReconnectedEdge, activeGraph.nodes);
+    const updatedAbsPoints = nextEndpoints
+      ? resolveEdgeControlPoints(oldEdge.data, nextEndpoints.source, nextEndpoints.target)
+      : [];
+
+    const updatedOldEdge: Edge<SequenceFlowData> = {
+      ...oldEdge,
+      data: {
+        id: oldEdge.data?.id || oldEdge.id,
+        ...oldEdge.data,
+        source: newConnection.source,
+        target: newConnection.target,
+        isAssociation,
+        ...(updatedAbsPoints.length > 0
+          ? { controlPoints: updatedAbsPoints, controlPoint: updatedAbsPoints[0] }
+          : {}),
+      },
+      style: isAssociation
+        ? { ...(oldEdge.style || {}), strokeDasharray: '4,4' }
+        : { ...(oldEdge.style || {}), strokeDasharray: undefined },
+    };
+
+    let nextNodes = activeGraph.nodes;
+    if (oldEdge.data?.isAssociation) {
+      nextNodes = nextNodes.map((n) =>
+        (n.id === oldEdge.source || n.id === oldEdge.target) && n.type === 'StickyNote'
+          ? { ...n, data: { ...n.data, relatedNodeId: undefined } }
+          : n
+      );
+    }
+    if (isStickySource && targetNode && !isStickyTarget) {
+      nextNodes = nextNodes.map((n) =>
+        n.id === sourceNode.id ? { ...n, data: { ...n.data, relatedNodeId: targetNode.id } } : n
+      );
+    } else if (isStickyTarget && sourceNode && !isStickySource) {
+      nextNodes = nextNodes.map((n) =>
+        n.id === targetNode.id ? { ...n, data: { ...n.data, relatedNodeId: sourceNode.id } } : n
+      );
+    }
+
+    const nextEdges = reconnectEdge(updatedOldEdge, newConnection, activeGraph.edges);
+    get().setActiveGraph(nextNodes, nextEdges);
+    return { ok: true };
   },
 
   onConnect: (connection: Connection) => {
@@ -1594,6 +1776,16 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       );
       get().setActiveGraph(nextNodes, nextEdges);
       set({ selectedNodeId: null, selectedNodeIds: [] });
+      useUiStore.getState().showNotification(
+        targetNodeIds.length === 1 ? 'Nodo eliminado' : `${targetNodeIds.length} nodos eliminados`,
+        'info',
+        {
+          label: 'Deshacer',
+          onClick: () => {
+            useProjectStore.getState().undo();
+          }
+        }
+      );
     } else if (selectedEdgeId) {
       if (isComments) return;
       useProjectStore.getState().pushSnapshot('Eliminar conector');

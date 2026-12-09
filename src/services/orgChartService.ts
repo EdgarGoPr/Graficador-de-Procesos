@@ -39,10 +39,15 @@ export const OrgChartService = {
   async save(
     id: string,
     orgChart: OrgChartFile,
-    opts?: { changeReason?: string }
+    opts?: { changeReason?: string; saveVersion?: boolean; isAutoSave?: boolean }
   ): Promise<{ id: string; code: string; orgChart: OrgChartFile }> {
     return api('PUT', `/org-charts/${encodeURIComponent(id)}`, {
-      body: { orgChart, ...(opts?.changeReason ? { changeReason: opts.changeReason } : {}) }
+      body: {
+        orgChart,
+        ...(opts?.changeReason ? { changeReason: opts.changeReason } : {}),
+        ...(opts?.saveVersion ? { saveVersion: true } : {}),
+        ...(opts?.isAutoSave ? { isAutoSave: true } : {})
+      }
     });
   },
 

@@ -270,7 +270,9 @@ export const AdminConsoleModal: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setAdminConsoleOpen(false)}
+            aria-label="Cerrar"
             className="p-1.5 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40 transition-colors"
           >
             <X className="w-5 h-5" />

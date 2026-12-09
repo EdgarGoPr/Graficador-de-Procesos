@@ -343,16 +343,25 @@ const OrgChartEditorInner: React.FC = () => {
   useEffect(() => {
     if (!currentOrgChart || !centerNodeId) return;
     const target = currentOrgChart.nodes.find((n) => n.id === centerNodeId);
-    clearCenterNode();
-    if (!target) return;
-    const raf = requestAnimationFrame(() => {
-      const vp = rf.getViewport();
-      void rf.setCenter(target.position.x + ORG_NODE_WIDTH / 2, target.position.y + ORG_NODE_HEIGHT / 2, {
-        zoom: Math.max(vp.zoom, 0.85),
-        duration: 350
+    if (!target) {
+      clearCenterNode();
+      return;
+    }
+    let rafId = 0;
+    const timer = window.setTimeout(() => {
+      clearCenterNode();
+      rafId = requestAnimationFrame(() => {
+        const vp = rf.getViewport();
+        void rf.setCenter(target.position.x + ORG_NODE_WIDTH / 2, target.position.y + ORG_NODE_HEIGHT / 2, {
+          zoom: Math.max(vp.zoom || 1, 1.05),
+          duration: 350
+        });
       });
-    });
-    return () => cancelAnimationFrame(raf);
+    }, 110);
+    return () => {
+      window.clearTimeout(timer);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [centerNodeId, centerNonce, currentOrgChart, rf, clearCenterNode]);
 
   // Centrar vista en un nodo recién creado si quedó fuera de la pantalla visible
@@ -396,6 +405,11 @@ const OrgChartEditorInner: React.FC = () => {
       id: orgNode.id,
       type: 'orgUnit',
       position: orgNode.position,
+      width: ORG_NODE_WIDTH,
+      height: ORG_NODE_HEIGHT,
+      initialWidth: ORG_NODE_WIDTH,
+      initialHeight: ORG_NODE_HEIGHT,
+      style: { width: ORG_NODE_WIDTH, height: ORG_NODE_HEIGHT },
       selected: orgNode.id === selectedNodeId,
       draggable: canEdit && !isCanvasLocked,
       data: {
@@ -591,46 +605,53 @@ const OrgChartEditorInner: React.FC = () => {
             </button>
           )}
 
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => {
+              if (!canEdit) return;
+              lastQuickAddAtRef.current = Date.now();
+              addUnitNode(null, 'EXECUTIVE', false);
+            }}
+            aria-label="Agregar nueva unidad raíz"
+            title={
+              canEdit
+                ? 'Agregar nueva unidad raíz'
+                : isDocLocked
+                ? 'Solo lectura en Aprobado/Vigente: usá Nueva revisión'
+                : 'Sin permiso de edición'
+            }
+            className="flex items-center gap-1 px-2.5 py-1.5 min-h-11 lg:min-h-0 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Nueva Raíz</span>
+          </button>
+
           {canEdit && (
-            <>
+            <div className="hidden lg:flex items-center gap-1 border-l border-theme-border pl-1.5">
               <button
                 type="button"
-                onClick={() => {
-                  lastQuickAddAtRef.current = Date.now();
-                  addUnitNode(null, 'EXECUTIVE', false);
-                }}
-                aria-label="Agregar nueva unidad raíz"
-                className="flex items-center gap-1 px-2.5 py-1.5 min-h-11 lg:min-h-0 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer shrink-0"
+                onClick={() => undo()}
+                disabled={!canUndo}
+                title="Deshacer (Ctrl/Cmd+Z)"
+                aria-label="Deshacer"
+                className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nueva Raíz</span>
+                <Undo2 className="w-3.5 h-3.5" />
+                <span>Deshacer</span>
               </button>
-
-              <div className="hidden lg:flex items-center gap-1 border-l border-theme-border pl-1.5">
-                <button
-                  type="button"
-                  onClick={() => undo()}
-                  disabled={!canUndo}
-                  title="Deshacer (Ctrl/Cmd+Z)"
-                  aria-label="Deshacer"
-                  className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span>Deshacer</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => redo()}
-                  disabled={!canRedo}
-                  title="Rehacer (Ctrl/Cmd+Shift+Z)"
-                  aria-label="Rehacer"
-                  className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                >
-                  <Redo2 className="w-3.5 h-3.5" />
-                  <span>Rehacer</span>
-                </button>
-              </div>
-            </>
+              <button
+                type="button"
+                onClick={() => redo()}
+                disabled={!canRedo}
+                title="Rehacer (Ctrl/Cmd+Shift+Z)"
+                aria-label="Rehacer"
+                className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+                <span>Rehacer</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -638,12 +659,13 @@ const OrgChartEditorInner: React.FC = () => {
         <div className="hidden lg:flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            disabled={!canEdit}
             onClick={() => applyAutoLayout(currentOrgChart.layoutDirection === 'TB' ? 'LR' : 'TB')}
             aria-label={
               currentOrgChart.layoutDirection === 'TB' ? 'Cambiar a vista Horizontal' : 'Cambiar a vista Vertical'
             }
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
-            title="Alternar orientación Vertical / Horizontal"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            title={canEdit ? 'Alternar orientación Vertical / Horizontal' : 'Deshabilitado en solo lectura'}
           >
             {currentOrgChart.layoutDirection === 'TB' ? (
               <>
@@ -660,10 +682,11 @@ const OrgChartEditorInner: React.FC = () => {
 
           <button
             type="button"
+            disabled={!canEdit}
             onClick={() => applyAutoLayout()}
             aria-label="Auto-ordenar organigrama"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
-            title="Auto-ordenar árbol sin superposiciones"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            title={canEdit ? 'Auto-ordenar árbol sin superposiciones' : 'Deshabilitado en solo lectura'}
           >
             <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
             <span>Auto-Ordenar</span>
@@ -786,11 +809,12 @@ const OrgChartEditorInner: React.FC = () => {
                     <button
                       type="button"
                       role="menuitem"
+                      disabled={!canEdit}
                       onClick={() => {
                         applyAutoLayout(currentOrgChart.layoutDirection === 'TB' ? 'LR' : 'TB');
                         setIsCompactMenuOpen(false);
                       }}
-                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                     >
                       {currentOrgChart.layoutDirection === 'TB' ? (
                         <>
@@ -807,11 +831,12 @@ const OrgChartEditorInner: React.FC = () => {
                     <button
                       type="button"
                       role="menuitem"
+                      disabled={!canEdit}
                       onClick={() => {
                         applyAutoLayout();
                         setIsCompactMenuOpen(false);
                       }}
-                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4 text-emerald-400" />
                       <span>Auto-Ordenar</span>
@@ -900,11 +925,10 @@ const OrgChartEditorInner: React.FC = () => {
                     disabled={isLast}
                     onClick={() => void navigateToBreadcrumb(idx)}
                     title={crumb.orgTitle}
-                    className={`px-1.5 py-0.5 rounded font-mono text-[11px] ${
-                      isLast
-                        ? 'font-bold text-theme-accent cursor-default'
-                        : 'text-theme-text hover:text-theme-accent hover:underline cursor-pointer'
-                    }`}
+                    className={`px-1.5 py-0.5 rounded font-mono text-[11px] ${isLast
+                      ? 'font-bold text-theme-accent cursor-default'
+                      : 'text-theme-text hover:text-theme-accent hover:underline cursor-pointer'
+                      }`}
                   >
                     {crumb.orgCode}
                   </button>
@@ -981,7 +1005,7 @@ const OrgChartEditorInner: React.FC = () => {
               }
             }}
             onPaneClick={() => selectNode(null)}
-            fitView
+            fitView={!centerNodeId}
             fitViewOptions={{ padding: 0.15 }}
             minZoom={0.15}
             maxZoom={2}
@@ -1030,13 +1054,18 @@ const OrgChartEditorInner: React.FC = () => {
                   const data = node.data as OrgUnitFlowNodeData | undefined;
                   return data?.orgNode?.colorHex || '#0284C7';
                 }}
+                nodeStrokeColor={(node) => {
+                  const data = node.data as OrgUnitFlowNodeData | undefined;
+                  return data?.orgNode?.colorHex || '#38BDF8';
+                }}
+                nodeStrokeWidth={2}
               />
             )}
           </ReactFlow>
         </div>
 
         {!isCompact && (
-          <aside className="w-80 xl:w-96 shrink-0 h-full overflow-hidden">
+          <aside className="hidden lg:block w-80 xl:w-96 shrink-0 h-full overflow-hidden">
             <OrgChartPropertiesPanel />
           </aside>
         )}

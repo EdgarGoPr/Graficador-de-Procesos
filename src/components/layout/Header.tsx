@@ -13,6 +13,8 @@ import { LogoPS } from '../common/LogoPS';
 import { NewRevisionModal } from '../modals/NewRevisionModal';
 import { ProjectParticipantsModal } from '../modals/ProjectParticipantsModal';
 import { EditProjectModal } from '../modals/EditProjectModal';
+import { AutoLayoutPromptModal } from '../modals/AutoLayoutPromptModal';
+import { clearProjectCustomEdgeTrajectories, hasCustomEdgeTrajectory } from '../../utils/edgeControlPoints';
 import { UserProfileMenu } from './UserProfileMenu';
 import {
   LayoutDashboard,
@@ -80,7 +82,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     showNotification,
     isPropertiesPanelOpen,
     setPropertiesPanelOpen,
-    setActiveRightTab
+    setActiveRightTab,
+    isAutoLayoutPromptOpen,
+    setAutoLayoutPromptOpen
   } = useUiStore();
 
   const {
@@ -160,19 +164,44 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     }
   };
 
+  const executeAutoLayout = (mode: 'preserve' | 'reset') => {
+    if (!currentProject) return;
+    pushSnapshot(
+      mode === 'reset'
+        ? 'Antes de Auto-Ordenar Lienzo (Restablecer conectores)'
+        : 'Antes de Auto-Ordenar Lienzo'
+    );
+    const sourceProj =
+      mode === 'reset' ? clearProjectCustomEdgeTrajectories(currentProject) : currentProject;
+    const aligned = autoLayoutProcessCanvas(sourceProj);
+    setProjectData(aligned);
+    if (canAccessCanvas) {
+      setActiveView('CANVAS');
+    }
+    showNotification(
+      mode === 'reset'
+        ? '✨ ¡Lienzo auto-ordenado y conectores restablecidos!'
+        : '✨ ¡Lienzo auto-ordenado y alineado por carril!',
+      'success'
+    );
+  };
+
+  const customTrajectoryCount = useMemo(() => {
+    if (!currentProject) return 0;
+    return (currentProject.edges || []).filter((e) => hasCustomEdgeTrajectory(e.data)).length;
+  }, [currentProject]);
+
   const handleAutoLayout = () => {
     if (!currentProject) return;
     if (currentCanvasPermission === 'READ_ONLY' || currentCanvasPermission === 'COMMENTS') {
       showNotification('Se requiere permiso de Editor para auto-ordenar el lienzo.', 'warning');
       return;
     }
-    pushSnapshot('Antes de Auto-Ordenar Lienzo');
-    const aligned = autoLayoutProcessCanvas(currentProject);
-    setProjectData(aligned);
-    if (canAccessCanvas) {
-      setActiveView('CANVAS');
+    if (customTrajectoryCount > 0) {
+      setAutoLayoutPromptOpen(true);
+      return;
     }
-    showNotification('✨ ¡Lienzo auto-ordenado y alineado por carril!', 'success');
+    executeAutoLayout('preserve');
   };
 
   // Global keyboard shortcuts
@@ -276,19 +305,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
       title: 'Vistas',
       items: currentProject
         ? [
-            ...(canAccessReport
-              ? [{ key: 'report', label: 'Manual PDF', description: `Completitud documental: ${readiness.scorePercentage}%`, icon: FileCheck, iconClass: 'text-amber-400', onClick: () => setActiveView('REPORT'), active: activeView === 'REPORT' }]
-              : []),
-            ...(canAccessSipoc
-              ? [{ key: 'sipoc', label: 'Matriz SIPOC', icon: Table, iconClass: 'text-emerald-400', onClick: () => setActiveView('SIPOC'), active: activeView === 'SIPOC' }]
-              : []),
-            ...(canAccessRaci
-              ? [{ key: 'raci', label: 'Matriz RACI', icon: GitGraph, iconClass: 'text-purple-400', onClick: () => setActiveView('RACI'), active: activeView === 'RACI' }]
-              : []),
-            ...(canAccessFlowchart
-              ? [{ key: 'flowchart', label: 'Flujograma Secuencial', icon: Workflow, iconClass: 'text-sky-400', onClick: () => setActiveView('FLOWCHART'), active: activeView === 'FLOWCHART' }]
-              : [])
-          ]
+          ...(canAccessReport
+            ? [{ key: 'report', label: 'Manual PDF', description: `Completitud documental: ${readiness.scorePercentage}%`, icon: FileCheck, iconClass: 'text-amber-400', onClick: () => setActiveView('REPORT'), active: activeView === 'REPORT' }]
+            : []),
+          ...(canAccessSipoc
+            ? [{ key: 'sipoc', label: 'Matriz SIPOC', icon: Table, iconClass: 'text-emerald-400', onClick: () => setActiveView('SIPOC'), active: activeView === 'SIPOC' }]
+            : []),
+          ...(canAccessRaci
+            ? [{ key: 'raci', label: 'Matriz RACI', icon: GitGraph, iconClass: 'text-purple-400', onClick: () => setActiveView('RACI'), active: activeView === 'RACI' }]
+            : []),
+          ...(canAccessFlowchart
+            ? [{ key: 'flowchart', label: 'Flujograma Secuencial', icon: Workflow, iconClass: 'text-sky-400', onClick: () => setActiveView('FLOWCHART'), active: activeView === 'FLOWCHART' }]
+            : [])
+        ]
         : []
     },
     {
@@ -299,9 +328,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           : []),
         ...(currentProject && canManageParticipants
           ? [
-              { key: 'participants', label: 'Permisos y participantes', icon: Users, onClick: () => setIsParticipantsModalOpen(true) },
-              { key: 'edit', label: 'Editar ficha del proceso', description: 'Título, código, autor y unidad', icon: Pencil, iconClass: 'text-amber-400', onClick: () => setIsEditModalOpen(true) }
-            ]
+            { key: 'participants', label: 'Permisos y participantes', icon: Users, onClick: () => setIsParticipantsModalOpen(true) },
+            { key: 'edit', label: 'Editar ficha del proceso', description: 'Título, código, autor y unidad', icon: Pencil, iconClass: 'text-amber-400', onClick: () => setIsEditModalOpen(true) }
+          ]
           : []),
         ...(currentProject && canAccessCanvas
           ? [{ key: 'revision', label: 'Guardar nueva versión', description: 'Versión inmutable del proyecto', icon: GitCommit, onClick: () => setIsRevisionModalOpen(true) }]
@@ -316,16 +345,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
       items:
         currentProject && canAccessToolsMenu
           ? [
-              { key: 'text2bpmn', label: 'Texto a BPMN / Plantillas', icon: Wand2, iconClass: 'text-sky-400', onClick: () => setTextToDiagramModalOpen(true) },
-              { key: 'autolayout', label: 'Auto-Ordenar Lienzo', icon: Sparkles, iconClass: 'text-emerald-400', onClick: handleAutoLayout },
-              { key: 'vault', label: 'Bóveda Documental IA', icon: Sparkles, iconClass: 'text-violet-400', onClick: () => setDocumentationModalOpen(true) },
-              { key: 'audit', label: 'Auditor de Calidad', icon: Shield, iconClass: 'text-emerald-400', onClick: () => setQualityAuditModalOpen(true) },
-              { key: 'simulation', label: 'Simulador de Flujos', icon: Flame, iconClass: 'text-amber-400', onClick: () => setSimulationModalOpen(true) },
-              { key: 'diff', label: 'Comparar Versiones', icon: GitCompare, iconClass: 'text-sky-400', onClick: () => setVersionDiffModalOpen(true) },
-              ...(activeView === 'CANVAS'
-                ? [{ key: 'navigator', label: 'Navegador de Jerarquías', icon: Compass, iconClass: 'text-purple-400', onClick: openNavigator }]
-                : [])
-            ]
+            { key: 'text2bpmn', label: 'Texto a BPMN / Plantillas', icon: Wand2, iconClass: 'text-sky-400', onClick: () => setTextToDiagramModalOpen(true) },
+            { key: 'autolayout', label: 'Auto-Ordenar Lienzo', icon: Sparkles, iconClass: 'text-emerald-400', onClick: handleAutoLayout },
+            { key: 'vault', label: 'Bóveda Documental IA', icon: Sparkles, iconClass: 'text-violet-400', onClick: () => setDocumentationModalOpen(true) },
+            { key: 'audit', label: 'Auditor de Calidad', icon: Shield, iconClass: 'text-emerald-400', onClick: () => setQualityAuditModalOpen(true) },
+            { key: 'simulation', label: 'Simulador de Flujos', icon: Flame, iconClass: 'text-amber-400', onClick: () => setSimulationModalOpen(true) },
+            { key: 'diff', label: 'Comparar Versiones', icon: GitCompare, iconClass: 'text-sky-400', onClick: () => setVersionDiffModalOpen(true) },
+            ...(activeView === 'CANVAS'
+              ? [{ key: 'navigator', label: 'Navegador de Jerarquías', icon: Compass, iconClass: 'text-purple-400', onClick: openNavigator }]
+              : [])
+          ]
           : []
     }
   ];
@@ -337,11 +366,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     <>
       <header
         style={{ backgroundColor: 'var(--theme-surface)' }}
-        className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-30 shrink-0 select-none shadow-sm transition-colors"
+        className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-30 shrink-0 select-none shadow-sm transition-colors max-w-full overflow-x-clip"
       >
         {/* Left: Logo & Project Details */}
         {/* lg: el bloque puede achicarse (el título se trunca) para que el resto del header nunca quede fuera */}
-        <div className="flex items-center space-x-2 lg:space-x-3 min-w-0 flex-1 md:flex-none md:shrink-0 lg:shrink lg:min-w-0">
+        <div className="flex items-center space-x-2 lg:space-x-3 min-w-0 flex-1 lg:max-w-[260px] xl:max-w-[340px] 2xl:max-w-[420px] overflow-hidden">
           <button
             type="button"
             onClick={handleGoToDashboard}
@@ -360,18 +389,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                 activeView === 'ORG_EDITOR' && currentOrgChart
                   ? currentOrgChart.title
                   : currentProject && activeView !== 'DASHBOARD' && activeView !== 'ORG_DASHBOARD'
-                  ? currentProject.documentControl.documentTitle
-                  : undefined
+                    ? currentProject.documentControl.documentTitle
+                    : undefined
               }
               className="text-sm font-bold text-theme-text truncate leading-tight"
             >
               {activeView === 'ORG_EDITOR' && currentOrgChart
                 ? currentOrgChart.title
                 : activeView === 'ORG_DASHBOARD'
-                ? 'Organigramas'
-                : currentProject && activeView !== 'DASHBOARD'
-                ? currentProject.documentControl.documentTitle
-                : 'Proyectos'}
+                  ? 'Organigramas'
+                  : currentProject && activeView !== 'DASHBOARD'
+                    ? currentProject.documentControl.documentTitle
+                    : 'Proyectos'}
             </div>
             {activeView === 'ORG_EDITOR' && currentOrgChart ? (
               <div className="text-xs text-theme-text-muted font-mono truncate leading-tight">
@@ -385,29 +414,37 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           </div>
 
           {activeView === 'ORG_EDITOR' && currentOrgChart ? (
-            <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0">
-              <div className="min-w-[10rem] max-w-md xl:max-w-lg truncate">
+            <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0 flex-1 overflow-hidden">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center space-x-1.5 min-w-0">
                   <span
                     title={currentOrgChart.title}
-                    className="text-xs font-bold text-theme-text truncate block min-w-0"
+                    className="text-xs font-bold text-theme-text truncate block min-w-0 flex-1"
                   >
                     {currentOrgChart.title}
                   </span>
                   <span
-                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${
-                      canModifyOrgChartContent(orgPermission, currentOrgChart)
-                        ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-                        : 'text-sky-400 bg-sky-500/10 border-sky-500/30'
-                    }`}
+                    title={
+                      isOrgChartLocked(currentOrgChart)
+                        ? 'Solo lectura (documento Aprobado o Vigente)'
+                        : hasOrgApproveAccess(orgPermission)
+                          ? 'Rol Revisor / Aprobador'
+                          : orgPermission === 'EDITOR'
+                            ? 'Rol Editor'
+                            : 'Rol Solo Lectura'
+                    }
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 max-w-[96px] truncate ${canModifyOrgChartContent(orgPermission, currentOrgChart)
+                      ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+                      : 'text-sky-400 bg-sky-500/10 border-sky-500/30'
+                      }`}
                   >
                     {isOrgChartLocked(currentOrgChart)
-                      ? 'Solo Lectura (Vigente/Aprob.)'
+                      ? 'Solo Lectura'
                       : hasOrgApproveAccess(orgPermission)
-                      ? 'Aprobador'
-                      : orgPermission === 'EDITOR'
-                      ? 'Editor'
-                      : 'Solo Lectura'}
+                        ? 'Aprobador'
+                        : orgPermission === 'EDITOR'
+                          ? 'Editor'
+                          : 'Solo Lectura'}
                   </span>
                 </div>
                 <div className="flex items-center space-x-2 text-[10px] text-theme-text-muted font-mono">
@@ -437,13 +474,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   )}
                   {currentCanvasPermission && (
                     <span
-                      className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border ${
-                        currentCanvasPermission === 'READ_ONLY'
-                          ? 'text-sky-400 bg-sky-500/10 border-sky-500/30'
-                          : currentCanvasPermission === 'COMMENTS'
+                      className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border ${currentCanvasPermission === 'READ_ONLY'
+                        ? 'text-sky-400 bg-sky-500/10 border-sky-500/30'
+                        : currentCanvasPermission === 'COMMENTS'
                           ? 'text-amber-400 bg-amber-500/10 border-amber-500/30'
                           : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-                      }`}
+                        }`}
                     >
                       {currentCanvasPermission === 'READ_ONLY' && 'Solo Lectura'}
                       {currentCanvasPermission === 'COMMENTS' && 'Comentarios'}
@@ -465,13 +501,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                             ? `Completitud documental: ${readiness.scorePercentage}%. Sugerencia: ${readiness.missingTips[0]}`
                             : '¡Proceso 100% completo y listo para descargar Manual PDF!'
                         }
-                        className={`px-1.5 py-0.2 rounded font-bold cursor-pointer ${
-                          readiness.scorePercentage >= 80
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : readiness.scorePercentage >= 50
-                              ? 'bg-amber-500/15 text-amber-400'
-                              : 'bg-red-500/15 text-red-400'
-                        }`}
+                        className={`px-1.5 py-0.2 rounded font-bold cursor-pointer ${readiness.scorePercentage >= 80
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : readiness.scorePercentage >= 50
+                            ? 'bg-amber-500/15 text-amber-400'
+                            : 'bg-red-500/15 text-red-400'
+                          }`}
                       >
                         Salud PDF: {readiness.scorePercentage}%
                       </button>
@@ -485,17 +520,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
 
         {/* Center: Primary View Options & Dropdowns (Unified "Herramientas" Design) */}
         {/* Tablet: solo íconos (etiqueta accesible); móvil: dentro del menú ☰ (PST-119) */}
-        <div className="hidden md:flex items-center space-x-1.5 lg:space-x-2">
+        <div className="hidden md:flex items-center space-x-1.5 lg:space-x-2 shrink-0">
           {/* Projects Dashboard */}
           {canAccessDashboard && (
             <button
               onClick={() => setActiveView('DASHBOARD')}
               aria-label="Proyectos"
-              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                activeView === 'DASHBOARD'
-                  ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
-                  : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
-              }`}
+              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${activeView === 'DASHBOARD'
+                ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
+                : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
+                }`}
             >
               <LayoutDashboard className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
               <span className="hidden lg:inline">Proyectos</span>
@@ -507,11 +541,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             <button
               onClick={() => setActiveView('ORG_DASHBOARD')}
               aria-label="Organigramas"
-              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                activeView === 'ORG_DASHBOARD' || activeView === 'ORG_EDITOR'
-                  ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
-                  : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
-              }`}
+              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${activeView === 'ORG_DASHBOARD' || activeView === 'ORG_EDITOR'
+                ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
+                : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
+                }`}
             >
               <Network className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
               <span className="hidden lg:inline">Organigramas</span>
@@ -523,11 +556,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             <button
               onClick={() => setActiveView('CANVAS')}
               aria-label="Lienzo"
-              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                activeView === 'CANVAS'
-                  ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
-                  : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
-              }`}
+              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${activeView === 'CANVAS'
+                ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
+                : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
+                }`}
             >
               <GitGraph className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
               <span className="hidden lg:inline">Lienzo</span>
@@ -544,11 +576,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                 }}
                 aria-label="Vistas y Manual PDF"
                 aria-expanded={isViewsMenuOpen}
-                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
-                  isAnalyticalViewActive || isViewsMenuOpen
-                    ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
-                    : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
-                }`}
+                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${isAnalyticalViewActive || isViewsMenuOpen
+                  ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
+                  : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
+                  }`}
               >
                 <Table className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
                 <span className="hidden lg:inline xl:hidden">Vistas</span>
@@ -652,11 +683,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                 }}
                 aria-label="Herramientas"
                 aria-expanded={isToolsMenuOpen}
-                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
-                  isToolsMenuOpen
-                    ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
-                    : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
-                }`}
+                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${isToolsMenuOpen
+                  ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
+                  : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
+                  }`}
               >
                 <Sparkles className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
                 <span className="hidden lg:inline">Herramientas</span>
@@ -844,11 +874,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
               onClick={handleSave}
               disabled={isOrgSaving}
               aria-label={isOrgSaving ? 'Guardando organigrama' : hasOrgUnsavedChanges ? 'Guardar organigrama' : 'Organigrama guardado'}
-              className={`flex items-center justify-center space-x-1.5 px-3 py-1.5 max-lg:h-11 max-lg:min-w-11 max-lg:px-3 rounded-xl text-sm md:text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                hasOrgUnsavedChanges
-                  ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white animate-pulse shadow-blue-500/20'
-                  : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
-              }`}
+              className={`flex items-center justify-center space-x-1.5 px-3 py-1.5 max-lg:h-11 max-lg:min-w-11 max-lg:px-3 rounded-xl text-sm md:text-xs font-bold transition-all shadow-sm cursor-pointer ${hasOrgUnsavedChanges
+                ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white animate-pulse shadow-blue-500/20'
+                : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
+                }`}
               title={isOrgSaving ? 'Guardando cambios...' : hasOrgUnsavedChanges ? 'Guardar cambios (Ctrl+S)' : 'Todos los cambios guardados'}
             >
               <Save className="w-5 h-5 md:w-3.5 md:h-3.5" />
@@ -868,11 +897,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   <button
                     onClick={handleUndo}
                     disabled={!canUndo}
-                    className={`md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg transition-all ${
-                      canUndo
-                        ? 'text-theme-text hover:text-theme-accent hover:bg-theme-surface cursor-pointer'
-                        : 'text-theme-text-muted/40 cursor-not-allowed opacity-40'
-                    }`}
+                    className={`md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg transition-all ${canUndo
+                      ? 'text-theme-text hover:text-theme-accent hover:bg-theme-surface cursor-pointer'
+                      : 'text-theme-text-muted/40 cursor-not-allowed opacity-40'
+                      }`}
                     title={canUndo ? 'Deshacer último cambio (Ctrl+Z)' : 'Nada que deshacer'}
                   >
                     <Undo2 className="w-3.5 h-3.5" />
@@ -880,11 +908,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   <button
                     onClick={handleRedo}
                     disabled={!canRedo}
-                    className={`md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg transition-all ${
-                      canRedo
-                        ? 'text-theme-text hover:text-theme-accent hover:bg-theme-surface cursor-pointer'
-                        : 'text-theme-text-muted/40 cursor-not-allowed opacity-40'
-                    }`}
+                    className={`md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg transition-all ${canRedo
+                      ? 'text-theme-text hover:text-theme-accent hover:bg-theme-surface cursor-pointer'
+                      : 'text-theme-text-muted/40 cursor-not-allowed opacity-40'
+                      }`}
                     title={canRedo ? 'Rehacer cambio (Ctrl+Y)' : 'Nada que rehacer'}
                   >
                     <Redo2 className="w-3.5 h-3.5" />
@@ -935,17 +962,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   onClick={handleSave}
                   disabled={isSaving}
                   aria-label={isSaving ? 'Guardando cambios' : hasUnsavedChanges ? 'Guardar cambios' : 'Todos los cambios guardados'}
-                  className={`flex items-center justify-center space-x-1.5 px-3 py-1.5 max-lg:h-11 max-lg:min-w-11 max-lg:px-3 rounded-xl text-sm md:text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                    hasUnsavedChanges
-                      ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white animate-pulse shadow-blue-500/20'
-                      : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
-                  }`}
+                  className={`flex items-center justify-center space-x-1.5 px-3 py-1.5 max-lg:h-11 max-lg:min-w-11 max-lg:px-3 rounded-xl text-sm md:text-xs font-bold transition-all shadow-sm cursor-pointer ${hasUnsavedChanges
+                    ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white animate-pulse shadow-blue-500/20'
+                    : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
+                    }`}
                   title={
                     isSaving
                       ? 'Guardando cambios...'
                       : hasUnsavedChanges
-                      ? 'Guardar cambios pendientes (Ctrl+S)'
-                      : 'Todos los cambios guardados (Ctrl+S)'
+                        ? 'Guardar cambios pendientes (Ctrl+S)'
+                        : 'Todos los cambios guardados (Ctrl+S)'
                   }
                 >
                   <Save className="w-5 h-5 md:w-3.5 md:h-3.5" />
@@ -964,11 +990,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             <button
               onClick={onOpenNewProjectModal}
               aria-label="Crear un nuevo proyecto"
-              className={`hidden md:flex items-center space-x-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                !currentProject
-                  ? 'px-3 py-1.5 bg-theme-accent/15 hover:bg-theme-accent hover:text-white border-theme-accent/30 text-theme-accent shadow-sm'
-                  : 'md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 bg-theme-surface-subtle hover:bg-theme-surface text-theme-text hover:text-theme-accent border-theme-border/80'
-              }`}
+              className={`hidden md:flex items-center space-x-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${!currentProject
+                ? 'px-3 py-1.5 bg-theme-accent/15 hover:bg-theme-accent hover:text-white border-theme-accent/30 text-theme-accent shadow-sm'
+                : 'md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 bg-theme-surface-subtle hover:bg-theme-surface text-theme-text hover:text-theme-accent border-theme-border/80'
+                }`}
               title="Crear un nuevo proyecto"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -1041,6 +1066,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             createdByEmail: currentProject.documentControl.createdByEmail,
             createdByUserId: currentProject.documentControl.createdByUserId
           }}
+        />
+      )}
+
+      {isAutoLayoutPromptOpen && currentProject && (
+        <AutoLayoutPromptModal
+          isOpen={isAutoLayoutPromptOpen}
+          customEdgesCount={customTrajectoryCount}
+          onConfirm={(mode) => {
+            setAutoLayoutPromptOpen(false);
+            executeAutoLayout(mode);
+          }}
+          onCancel={() => setAutoLayoutPromptOpen(false)}
         />
       )}
     </>

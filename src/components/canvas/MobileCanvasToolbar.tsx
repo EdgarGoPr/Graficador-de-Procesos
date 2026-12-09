@@ -1,5 +1,14 @@
-import React from 'react';
-import { Compass, SlidersHorizontal, Shapes, Undo2, Redo2, Map as MapIcon, Spline } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Compass,
+  SlidersHorizontal,
+  Shapes,
+  Undo2,
+  Redo2,
+  Map as MapIcon,
+  Spline,
+  MoreHorizontal
+} from 'lucide-react';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useProjectStore } from '../../store/useProjectStore';
@@ -32,10 +41,10 @@ export const CanvasToolbarButton: React.FC<ToolbarButtonProps> = ({ label, icon:
 );
 
 /**
- * Barra flotante del editor por debajo de escritorio (PST-118).
- * Columna vertical arriba a la derecha, para no chocar con las migas de pan (arriba a la izquierda).
+ * Barra flotante del editor por debajo de lg (360 / 390 / 768 px):
+ * acciones principales + menú colapsable "⋯" con objetivos táctiles mínimos de 44 px.
  */
-export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: number }> = ({ mode, rightOffset = 0 }) => {
+export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: number }> = ({ rightOffset = 0 }) => {
   const {
     isPropertiesPanelOpen,
     setPropertiesPanelOpen,
@@ -51,8 +60,8 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
   } = useUiStore();
   const { currentCanvasPermission } = useAuthStore();
   const { undo, redo, canUndo, canRedo } = useProjectStore();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  // Mismo comportamiento que los botones del header de escritorio.
   const handleUndo = () => {
     if (canUndo && undo()) showNotification('↩️ Acción deshecha', 'info');
   };
@@ -72,57 +81,105 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
   };
 
   return (
-    // En pantallas bajas (celular en horizontal) la barra pasa a ser una fila.
     <div
       className="absolute top-3 z-30 flex flex-col gap-2 [@media(max-height:520px)]:flex-row"
       style={{ right: rightOffset + 12 }}
       role="toolbar"
       aria-label="Herramientas del lienzo"
     >
-      {/* En móvil y tablet el header no tiene lugar para Deshacer/Rehacer: van acá (PST-119) */}
-      {(mode === 'mobile' || mode === 'tablet') && (
-        <>
-          <CanvasToolbarButton label="Deshacer" icon={Undo2} onClick={handleUndo} disabled={!canUndo} />
-          <CanvasToolbarButton label="Rehacer" icon={Redo2} onClick={handleRedo} disabled={!canRedo} />
-        </>
-      )}
-      {mode === 'tablet' && currentCanvasPermission !== 'READ_ONLY' && (
-        <CanvasToolbarButton
-          label={isPaletteDrawerOpen ? 'Cerrar paleta de modelado' : 'Abrir paleta de modelado'}
-          icon={Shapes}
-          active={isPaletteDrawerOpen}
-          onClick={() => setPaletteDrawerOpen(!isPaletteDrawerOpen)}
-        />
-      )}
-      <CanvasToolbarButton
-        label={isNavigatorOpen ? 'Cerrar navegador de procesos' : 'Abrir navegador de procesos'}
-        icon={Compass}
-        active={isNavigatorOpen}
-        onClick={() => toggleTab('NAVIGATOR', isNavigatorOpen)}
-      />
+      <CanvasToolbarButton label="Deshacer" icon={Undo2} onClick={handleUndo} disabled={!canUndo} />
+      <CanvasToolbarButton label="Rehacer" icon={Redo2} onClick={handleRedo} disabled={!canRedo} />
       <CanvasToolbarButton
         label={isPropertiesOpen ? 'Cerrar propiedades' : 'Abrir propiedades'}
         icon={SlidersHorizontal}
         active={isPropertiesOpen}
         onClick={() => toggleTab('PROPERTIES', isPropertiesOpen)}
       />
-      <CanvasToolbarButton
-        label={isMinimapVisible ? 'Ocultar minimapa' : 'Mostrar minimapa'}
-        icon={MapIcon}
-        active={isMinimapVisible}
-        onClick={() => setMinimapVisible(!isMinimapVisible)}
-      />
-      {currentCanvasPermission !== 'READ_ONLY' && currentCanvasPermission !== 'COMMENTS' && (
-        <CanvasToolbarButton
-          label={isConnectMode ? 'Salir del modo conectar' : 'Conectar nodos (tocar origen y destino)'}
-          icon={Spline}
-          active={isConnectMode}
-          onClick={() => {
-            if (!isConnectMode) setPropertiesPanelOpen(false);
-            setConnectMode(!isConnectMode);
-          }}
-        />
-      )}
+
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setIsMenuOpen((v) => !v)}
+          aria-label="Más herramientas del lienzo"
+          aria-expanded={isMenuOpen}
+          className={`h-11 w-11 flex items-center justify-center rounded-xl border shadow-lg backdrop-blur-md transition-colors ${
+            isMenuOpen
+              ? 'bg-theme-accent text-white border-theme-accent'
+              : 'bg-theme-surface/95 text-theme-text border-theme-border'
+          }`}
+        >
+          <MoreHorizontal className="w-5 h-5" />
+        </button>
+
+        {isMenuOpen && (
+          <>
+            <div
+              onClick={() => setIsMenuOpen(false)}
+              className="fixed inset-0 z-30"
+              aria-hidden="true"
+            />
+            <div
+              role="menu"
+              aria-label="Opciones del lienzo"
+              className="absolute right-0 top-12 z-40 w-56 rounded-2xl bg-theme-surface border border-theme-border shadow-2xl p-1.5 space-y-1"
+            >
+              {currentCanvasPermission !== 'READ_ONLY' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPaletteDrawerOpen(!isPaletteDrawerOpen);
+                    setIsMenuOpen(false);
+                  }}
+                  className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                >
+                  <Shapes className="w-4 h-4 text-sky-400" />
+                  <span>{isPaletteDrawerOpen ? 'Cerrar paleta' : 'Paleta de modelado'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  toggleTab('NAVIGATOR', isNavigatorOpen);
+                  setIsMenuOpen(false);
+                }}
+                className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+              >
+                <Compass className="w-4 h-4 text-purple-400" />
+                <span>{isNavigatorOpen ? 'Cerrar navegador' : 'Navegador jerárquico'}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMinimapVisible(!isMinimapVisible);
+                  setIsMenuOpen(false);
+                }}
+                className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+              >
+                <MapIcon className="w-4 h-4 text-emerald-400" />
+                <span>{isMinimapVisible ? 'Ocultar minimapa' : 'Mostrar minimapa'}</span>
+              </button>
+              {currentCanvasPermission !== 'READ_ONLY' && currentCanvasPermission !== 'COMMENTS' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    if (!isConnectMode) setPropertiesPanelOpen(false);
+                    setConnectMode(!isConnectMode);
+                    setIsMenuOpen(false);
+                  }}
+                  className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                >
+                  <Spline className="w-4 h-4 text-amber-400" />
+                  <span>{isConnectMode ? 'Salir del modo conectar' : 'Modo conectar nodos'}</span>
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 };

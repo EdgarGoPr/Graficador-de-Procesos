@@ -94,10 +94,52 @@ describe('RACI, SIPOC y Auditor WARN-QUAL-002 (PST-115)', () => {
     ]);
   });
 
-  it('SIPOC excluye carriles (CAR-xx), notas e inicio/fin de las filas', () => {
+  it('SIPOC excluye carriles (CAR-xx), notas, inicio/fin y compuertas de decisión de las filas (PST-140)', () => {
     const sipoc = generateSipocMatrix(nodes, edges, pools);
-    expect(sipoc.map((s) => s.standardId)).toEqual(['TSK-01', 'TSK-02', 'GTW-01']);
+    expect(sipoc.map((s) => s.standardId)).toEqual(['TSK-01', 'TSK-02']);
     expect(sipoc.some((s) => s.standardId.startsWith('CAR-'))).toBe(false);
+    expect(sipoc.some((s) => s.standardId.startsWith('GTW-'))).toBe(false);
+  });
+
+  it('Auditor detects tareas sin flujo de entrada, rulos/cruces de conectores y desglosa nodos excluidos (PST-140)', () => {
+    const t1 = makeNode('ini_1', 'StartEvent', 'lane_1', 'Inicio', 'INI-01');
+    const tNoIn = makeNode('tsk_no_in', 'UserTask', 'lane_1', 'Tarea sin entrada', 'TSK-01');
+    const tMid = makeNode('tsk_mid', 'UserTask', 'lane_1', 'Paso intermedio', 'TSK-02');
+    const tTopRight = makeNode('tsk_tr', 'UserTask', 'lane_1', 'Paso arriba derecha', 'TSK-03');
+    const tEnd = makeNode('fin_1', 'EndEvent', 'lane_2', 'Fin', 'FIN-01');
+    const lane = makeNode('car_x', 'PoolLane', 'lane_1', 'Carril', 'CAR-01');
+    const note = makeNode('not_x', 'StickyNote', 'lane_1', 'Nota', 'NOT-01');
+
+    t1.position = { x: 100, y: 100 };
+    tTopRight.position = { x: 500, y: 100 };
+    tMid.position = { x: 100, y: 300 };
+    tEnd.position = { x: 500, y: 300 };
+    tNoIn.position = { x: 250, y: 460 };
+
+    const eLoop: Edge<SequenceFlowData> = {
+      ...makeEdge('ini_1', 'fin_1'),
+      data: {
+        id: 'e_loop',
+        source: 'ini_1',
+        target: 'fin_1',
+        relativeControlPoints: [{ t: -0.35, offset: 80 }]
+      }
+    };
+    const eCrossB = makeEdge('tsk_mid', 'tsk_tr');
+
+    const audit = runQualityAudit(
+      [lane, note, t1, tNoIn, tMid, tTopRight, tEnd],
+      [eLoop, eCrossB, makeEdge('tsk_no_in', 'fin_1'), makeEdge('ini_1', 'tsk_mid'), makeEdge('tsk_tr', 'fin_1')],
+      pools
+    );
+    expect(audit.stats.projectNodeCount).toBe(7);
+    expect(audit.stats.totalNodes).toBe(5);
+    expect(audit.stats.excludedLaneCount).toBe(1);
+    expect(audit.stats.excludedNoteCount).toBe(1);
+
+    expect(audit.issues.some((i) => i.code === 'ERR-TOP-006' && i.nodeId === 'tsk_no_in')).toBe(true);
+    expect(audit.issues.some((i) => i.code === 'WARN-FLOW-001')).toBe(true);
+    expect(audit.issues.some((i) => i.code === 'WARN-FLOW-002')).toBe(true);
   });
 
   it('Auditor emite WARN-QUAL-002 para tareas sin título o con texto por defecto', () => {

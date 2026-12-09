@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Position } from '@xyflow/react';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
@@ -41,6 +42,15 @@ import {
 import { CARD_THEME_PRESETS } from '../../types/theme';
 import { buildIsoDurationString } from '../../services/leadTimeCalculator';
 import { MasterCatalogsService } from '../../services/masterCatalogsService';
+import { getSmartEdgePath, getPointOnSvgPath } from '../../utils/smartRouting';
+import {
+  resolveEdgeControlPoints,
+  resolveEdgeRoutingMode,
+  toRelativeControlPoints,
+  distributeControlPointsOnPath,
+  estimateEdgeEndpointsFromNodes,
+  hasCustomEdgeTrajectory
+} from '../../utils/edgeControlPoints';
 
 const CARD_BG_SWATCHES = [
   { label: 'Original', color: '' },
@@ -262,13 +272,13 @@ export const PropertiesPanel: React.FC = () => {
               <div>
                 <span className="text-[10px] text-theme-text-muted block">Origen:</span>
                 <span className="font-mono text-theme-accent font-semibold">
-                  {sourceNode?.data?.standardId || 'Nodo'} - {sourceNode?.data?.title || 'Inicio'}
+                  {sourceNode?.data?.standardId || 'Nodo'} - {sourceNode?.data?.title || 'Sin título'}
                 </span>
               </div>
               <div className="pt-1.5 border-t border-theme-border">
                 <span className="text-[10px] text-theme-text-muted block">Destino:</span>
                 <span className="font-mono text-[#3B82F6] font-semibold">
-                  {targetNode?.data?.standardId || 'Nodo'} - {targetNode?.data?.title || 'Destino'}
+                  {targetNode?.data?.standardId || 'Nodo'} - {targetNode?.data?.title || 'Sin título'}
                 </span>
               </div>
             </div>
@@ -348,82 +358,160 @@ export const PropertiesPanel: React.FC = () => {
             )}
           </div>
 
-          {/* Curvatura y Puntos de Ajuste de la Conexión */}
-          <div className="space-y-3 pt-3 border-t border-theme-border">
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono flex items-center space-x-1">
-                <Compass className="w-3.5 h-3.5 text-theme-accent mr-1" />
-                <span>Puntos de Ajuste de la Conexión</span>
-              </label>
-              {(edge.data?.controlPoints?.length || edge.data?.controlPoint) ? (
-                <button
-                  onClick={() => updateEdgeData(edge.id, { controlPoints: undefined, controlPoint: undefined })}
-                  className="text-[10px] text-theme-accent hover:underline flex items-center space-x-1"
-                  title="Restablecer a trazado automático"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Restablecer</span>
-                </button>
-              ) : null}
-            </div>
+          {/* Tipo de trazado + Puntos de Ajuste de la Conexión */}
+          {(() => {
+            const endpoints = estimateEdgeEndpointsFromNodes(edge, activeGraph.nodes) || {
+              source: { x: 0, y: 0 },
+              target: { x: 200, y: 0 }
+            };
+            const { source: srcPt, target: tgtPt } = endpoints;
+            const activeRoutingMode = resolveEdgeRoutingMode(edge.data, currentProject?.defaultRoutingMode);
+            const currentPoints = resolveEdgeControlPoints(edge.data, srcPt, tgtPt);
+            const hasCustom = hasCustomEdgeTrajectory(edge.data);
+            const count = Math.max(
+              1,
+              Math.min(4, edge.data?.controlPointsCount || (currentPoints.length > 0 ? currentPoints.length : 1))
+            );
+            const [previewPath] = getSmartEdgePath({
+              sourceX: srcPt.x,
+              sourceY: srcPt.y,
+              sourcePosition: Position.Right,
+              targetX: tgtPt.x,
+              targetY: tgtPt.y,
+              targetPosition: Position.Left,
+              nodes: activeGraph.nodes,
+              sourceNodeId: edge.source,
+              targetNodeId: edge.target,
+              controlPoints: currentPoints.length > 0 ? currentPoints : undefined,
+              routingMode: activeRoutingMode,
+            });
 
-            {/* Selector de cantidad de puntos (1 a 4) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] font-mono text-theme-text-muted">
-                <span>Cantidad de Puntos:</span>
-                <span className="text-theme-accent font-semibold">
-                  {Math.max(1, Math.min(4, edge.data?.controlPointsCount || (edge.data?.controlPoints ? edge.data.controlPoints.length : 1)))} {Math.max(1, Math.min(4, edge.data?.controlPointsCount || (edge.data?.controlPoints ? edge.data.controlPoints.length : 1))) === 1 ? 'punto' : 'puntos'}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-theme-surface-subtle border border-theme-border">
-                {[1, 2, 3, 4].map((num) => {
-                  const currentCount = Math.max(1, Math.min(4, edge.data?.controlPointsCount || (edge.data?.controlPoints ? edge.data.controlPoints.length : 1)));
-                  const isActive = currentCount === num;
-                  return (
+            const persistPoints = (nextPts: Array<{ x: number; y: number }>, nextCount?: number) => {
+              if (nextPts.length === 0) {
+                updateEdgeData(edge.id, {
+                  relativeControlPoints: undefined,
+                  controlPoints: undefined,
+                  controlPoint: undefined,
+                  controlPointsCount: nextCount,
+                });
+                return;
+              }
+              const rel = toRelativeControlPoints(nextPts, srcPt, tgtPt);
+              updateEdgeData(edge.id, {
+                relativeControlPoints: rel,
+                controlPoints: nextPts,
+                controlPoint: nextPts[0],
+                controlPointsCount: nextCount ?? nextPts.length,
+              });
+            };
+
+            return (
+              <div className="space-y-3 pt-3 border-t border-theme-border">
+                {/* Modo de Trazado */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-theme-text-muted">
+                    <span className="font-bold uppercase tracking-wider text-theme-text">Tipo de Trazado</span>
+                    <span className="text-[9px]">
+                      {edge.data?.routingMode ? 'Individual' : 'Del proyecto'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-theme-surface-subtle border border-theme-border">
+                    {([
+                      { id: 'ORTHOGONAL' as const, label: 'Ortogonal' },
+                      { id: 'CURVED' as const, label: 'Curvo' }
+                    ]).map((modeOpt) => {
+                      const isModeActive = activeRoutingMode === modeOpt.id;
+                      return (
+                        <button
+                          key={modeOpt.id}
+                          type="button"
+                          onClick={() => updateEdgeData(edge.id, { routingMode: modeOpt.id })}
+                          className={`py-1 text-center font-mono text-[11px] font-bold rounded transition-all ${
+                            isModeActive
+                              ? 'bg-theme-accent text-slate-950 shadow-sm'
+                              : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-surface'
+                          }`}
+                        >
+                          {modeOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono flex items-center space-x-1">
+                    <Compass className="w-3.5 h-3.5 text-theme-accent mr-1" />
+                    <span>Puntos de Ajuste</span>
+                  </label>
+                  {hasCustom ? (
                     <button
-                      key={num}
                       type="button"
-                      onClick={() => {
-                        const currentCps = Array.isArray(edge.data?.controlPoints)
-                          ? [...edge.data.controlPoints]
-                          : edge.data?.controlPoint
-                          ? [edge.data.controlPoint]
-                          : [];
-                        const sliced = currentCps.slice(0, num);
-                        updateEdgeData(edge.id, {
-                          controlPointsCount: num,
-                          controlPoints: sliced.length > 0 ? sliced : undefined,
-                          controlPoint: sliced[0] || undefined
-                        });
-                      }}
-                      className={`py-1 text-center font-mono text-xs font-bold rounded transition-all ${
-                        isActive
-                          ? 'bg-theme-accent text-slate-950 shadow-sm'
-                          : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-surface'
-                      }`}
+                      onClick={() => persistPoints([], undefined)}
+                      className="text-[10px] text-theme-accent hover:underline flex items-center space-x-1"
+                      title="Restablecer a trazado automático"
                     >
-                      {num} {num === 1 ? 'Pto' : 'Ptos'}
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Restablecer</span>
                     </button>
-                  );
-                })}
-              </div>
-            </div>
+                  ) : null}
+                </div>
 
-            {/* Listado y estado de cada punto activo */}
-            {(() => {
-              const count = Math.max(1, Math.min(4, edge.data?.controlPointsCount || (edge.data?.controlPoints ? edge.data.controlPoints.length : 1)));
-              const currentPoints: Array<{ x: number; y: number }> = Array.isArray(edge.data?.controlPoints)
-                ? edge.data.controlPoints
-                : edge.data?.controlPoint
-                ? [edge.data.controlPoint]
-                : [];
+                {/* Selector de cantidad de puntos (1 a 4) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-theme-text-muted">
+                    <span>Cantidad de Puntos:</span>
+                    <span className="text-theme-accent font-semibold">
+                      {count} {count === 1 ? 'punto' : 'puntos'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-theme-surface-subtle border border-theme-border">
+                    {[1, 2, 3, 4].map((num) => {
+                      const isActive = count === num;
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => {
+                            if (currentPoints.length === 0) {
+                              updateEdgeData(edge.id, { controlPointsCount: num });
+                              return;
+                            }
+                            const nextPts =
+                              currentPoints.length > num
+                                ? currentPoints.slice(0, num)
+                                : distributeControlPointsOnPath(
+                                    currentPoints,
+                                    num,
+                                    (ratio) =>
+                                      getPointOnSvgPath(previewPath, ratio) || {
+                                        x: srcPt.x + (tgtPt.x - srcPt.x) * ratio,
+                                        y: srcPt.y + (tgtPt.y - srcPt.y) * ratio,
+                                      },
+                                    srcPt,
+                                    tgtPt
+                                  );
+                            persistPoints(nextPts, num);
+                          }}
+                          className={`py-1 text-center font-mono text-xs font-bold rounded transition-all ${
+                            isActive
+                              ? 'bg-theme-accent text-slate-950 shadow-sm'
+                              : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-surface'
+                          }`}
+                        >
+                          {num} {num === 1 ? 'Pto' : 'Ptos'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-              return (
+                {/* Listado y estado de cada punto activo */}
                 <div className="space-y-1.5 p-2 rounded-lg bg-theme-surface-subtle border border-theme-border text-[11px]">
                   <div className="flex items-center justify-between font-mono text-[10px] text-theme-text-muted pb-1 border-b border-theme-border/50">
                     <span>Estado del Trazado:</span>
-                    <span className={`font-semibold ${currentPoints.length > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                      {currentPoints.length > 0 ? 'Personalizado' : 'Automático'}
+                    <span className={`font-semibold ${hasCustom ? 'text-amber-400' : 'text-emerald-400'}`}>
+                      {hasCustom ? 'Personalizado (Relativo)' : 'Automático'}
                     </span>
                   </div>
                   {Array.from({ length: count }).map((_, idx) => {
@@ -438,22 +526,19 @@ export const PropertiesPanel: React.FC = () => {
                             P{idx + 1}
                           </span>
                           <span className="text-theme-text-muted">
-                            {isCustom ? `X: ${Math.round(pt.x)} | Y: ${Math.round(pt.y)}` : 'Automático (en la curva)'}
+                            {isCustom ? `X: ${Math.round(pt.x)} | Y: ${Math.round(pt.y)}` : 'Automático (sobre el trazado)'}
                           </span>
                         </div>
                         {isCustom && (
                           <button
                             type="button"
                             onClick={() => {
-                              const next = [...currentPoints];
-                              next.splice(idx, 1);
-                              updateEdgeData(edge.id, {
-                                controlPoints: next.length > 0 ? next : undefined,
-                                controlPoint: next[0] || undefined,
-                              });
+                              const next = currentPoints.filter((_, i) => i !== idx);
+                              persistPoints(next, next.length > 0 ? next.length : undefined);
                             }}
                             className="text-[9px] text-theme-text-muted hover:text-red-400 px-1"
-                            title="Restablecer este punto"
+                            aria-label={`Quitar punto de ajuste ${idx + 1}`}
+                            title="Quitar este punto"
                           >
                             ×
                           </button>
@@ -462,13 +547,13 @@ export const PropertiesPanel: React.FC = () => {
                     );
                   })}
                 </div>
-              );
-            })()}
 
-            <p className="text-[10px] text-theme-text-muted leading-relaxed">
-              Define hasta <strong>4 puntos de ajuste</strong> para moldear libremente la trayectoria de la conexión, rodear obstáculos o alinear quiebres. Arrastra los puntos interactivos numerados en el lienzo. Doble clic para restablecer.
-            </p>
-          </div>
+                <p className="text-[10px] text-theme-text-muted leading-relaxed">
+                  Hacé clic y arrastrá cualquier tramo de la línea o usá hasta <strong>4 puntos de ajuste</strong> relativos. Doble clic sobre un punto para quitarlo.
+                </p>
+              </div>
+            );
+          })()}
 
           {/* Personalización Cromática de la Conexión */}
           <div className="space-y-3 pt-3 border-t border-theme-border">

@@ -1,4 +1,5 @@
-import { Node, Position, getBezierPath } from '@xyflow/react';
+import { Node, Position, getBezierPath, getSmoothStepPath } from '@xyflow/react';
+import type { EdgeRoutingMode } from '../types/process';
 
 export interface Point {
   x: number;
@@ -25,6 +26,7 @@ export interface SmartRoutingOptions {
   sourceNodeId?: string;
   targetNodeId?: string;
   padding?: number;
+  routingMode?: EdgeRoutingMode;
   controlPoint?: Point;
   controlPoints?: Point[];
   controlPointsCount?: number;
@@ -258,10 +260,10 @@ export function getControlledEdgePath(
 }
 
 /**
- * Calculates a smooth C1-continuous multi-point cubic Bezier spline
- * that passes exactly through 1 to 4 manual control points.
+ * Calculates a loop-free smooth C1 curve through 1..4 manual control points
+ * using Centripetal Catmull-Rom splines (alpha = 0.5), guaranteed never to self-loop or cusp.
  */
-export function getMultiControlledEdgePath(
+export function getCentripetalCatmullRomEdgePath(
   sourceX: number,
   sourceY: number,
   sourcePosition: Position = Position.Right,
@@ -277,92 +279,227 @@ export function getMultiControlledEdgePath(
       sourcePosition,
       targetX,
       targetY,
-      targetPosition,
+      targetPosition
     });
     return [path, lx, ly];
   }
 
-  if (points.length === 1) {
-    return getControlledEdgePath(
+  const getDir = (pos: Position): Point => {
+    switch (pos) {
+      case Position.Right: return { x: 1, y: 0 };
+      case Position.Left: return { x: -1, y: 0 };
+      case Position.Bottom: return { x: 0, y: 1 };
+      case Position.Top: return { x: 0, y: -1 };
+      default: return { x: 1, y: 0 };
+    }
+  };
+
+  const srcDir = getDir(sourcePosition);
+  const tgtDir = getDir(targetPosition);
+
+  const knots: Point[] = [{ x: sourceX, y: sourceY }, ...points, { x: targetX, y: targetY }];
+  const firstStep = Math.max(24, Math.hypot(knots[1].x - knots[0].x, knots[1].y - knots[0].y) * 0.5);
+  const lastIdx = knots.length - 1;
+  const lastStep = Math.max(24, Math.hypot(knots[lastIdx].x - knots[lastIdx - 1].x, knots[lastIdx].y - knots[lastIdx - 1].y) * 0.5);
+
+  // Nodos fantasma alineados con los handles de salida y entrada para evitar rulos en extremos
+  const pPre: Point = {
+    x: sourceX - srcDir.x * firstStep,
+    y: sourceY - srcDir.y * firstStep
+  };
+  const pPost: Point = {
+    x: targetX - tgtDir.x * lastStep,
+    y: targetY - tgtDir.y * lastStep
+  };
+
+  const ext = [pPre, ...knots, pPost];
+  const alpha = 0.5;
+  const dt = (a: Point, b: Point): number => {
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    return Math.max(1e-3, Math.pow(d, alpha));
+  };
+
+  let path = `M ${Math.round(knots[0].x * 10) / 10} ${Math.round(knots[0].y * 10) / 10}`;
+
+  for (let i = 1; i < ext.length - 2; i++) {
+    const p0 = ext[i - 1];
+    const p1 = ext[i];
+    const p2 = ext[i + 1];
+    const p3 = ext[i + 2];
+
+    const t01 = dt(p0, p1);
+    const t12 = dt(p1, p2);
+    const t23 = dt(p2, p3);
+
+    const m1x =
+      ((p1.x - p0.x) / t01 - (p2.x - p0.x) / (t01 + t12) + (p2.x - p1.x) / t12) * t12;
+    const m1y =
+      ((p1.y - p0.y) / t01 - (p2.y - p0.y) / (t01 + t12) + (p2.y - p1.y) / t12) * t12;
+
+    const m2x =
+      ((p2.x - p1.x) / t12 - (p3.x - p1.x) / (t12 + t23) + (p3.x - p2.x) / t23) * t12;
+    const m2y =
+      ((p2.y - p1.y) / t12 - (p3.y - p1.y) / (t12 + t23) + (p3.y - p2.y) / t23) * t12;
+
+    const c1x = p1.x + m1x / 3;
+    const c1y = p1.y + m1y / 3;
+    const c2x = p2.x - m2x / 3;
+    const c2y = p2.y - m2y / 3;
+
+    path += ` C ${Math.round(c1x * 10) / 10} ${Math.round(c1y * 10) / 10}, ${Math.round(c2x * 10) / 10} ${Math.round(c2y * 10) / 10}, ${Math.round(p2.x * 10) / 10} ${Math.round(p2.y * 10) / 10}`;
+  }
+
+  const midIdx = Math.floor(points.length / 2);
+  return [path, points[midIdx].x, points[midIdx].y];
+}
+
+/** Construye una polilínea ortogonal (solo tramos horizontales/verticales) con esquinas redondeadas. */
+export function buildRoundedOrthogonalPath(vertices: Point[], radius = 10): string {
+  if (vertices.length === 0) return '';
+  const cleaned: Point[] = [];
+  for (const v of vertices) {
+    const prev = cleaned[cleaned.length - 1];
+    if (!prev || Math.hypot(v.x - prev.x, v.y - prev.y) >= 0.5) {
+      cleaned.push({ x: Math.round(v.x * 10) / 10, y: Math.round(v.y * 10) / 10 });
+    }
+  }
+  if (cleaned.length === 1) return `M ${cleaned[0].x} ${cleaned[0].y}`;
+  if (cleaned.length === 2) return `M ${cleaned[0].x} ${cleaned[0].y} L ${cleaned[1].x} ${cleaned[1].y}`;
+
+  // Eliminar puntos colineales intermedios para que el redondeo no degrade esquinas reales
+  const simplified: Point[] = [cleaned[0]];
+  for (let i = 1; i < cleaned.length - 1; i++) {
+    const a = simplified[simplified.length - 1];
+    const b = cleaned[i];
+    const c = cleaned[i + 1];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cross) > 0.5) {
+      simplified.push(b);
+    }
+  }
+  simplified.push(cleaned[cleaned.length - 1]);
+
+  let d = `M ${simplified[0].x} ${simplified[0].y}`;
+  for (let i = 1; i < simplified.length - 1; i++) {
+    const prev = simplified[i - 1];
+    const curr = simplified[i];
+    const next = simplified[i + 1];
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len1 = Math.hypot(dx1, dy1);
+    const len2 = Math.hypot(dx2, dy2);
+    if (len1 < 1 || len2 < 1) {
+      d += ` L ${curr.x} ${curr.y}`;
+      continue;
+    }
+    const r = Math.min(radius, len1 / 2, len2 / 2);
+    const inX = Math.round((curr.x - (dx1 / len1) * r) * 10) / 10;
+    const inY = Math.round((curr.y - (dy1 / len1) * r) * 10) / 10;
+    const outX = Math.round((curr.x + (dx2 / len2) * r) * 10) / 10;
+    const outY = Math.round((curr.y + (dy2 / len2) * r) * 10) / 10;
+    d += ` L ${inX} ${inY} Q ${curr.x} ${curr.y} ${outX} ${outY}`;
+  }
+  const last = simplified[simplified.length - 1];
+  d += ` L ${last.x} ${last.y}`;
+  return d;
+}
+
+/**
+ * Traza segmentos estrictamente ortogonales (en ángulo recto con esquinas redondeadas)
+ * pasando por cada punto de control en orden desde origen hasta destino.
+ */
+export function getOrthogonalControlledEdgePath(
+  sourceX: number,
+  sourceY: number,
+  sourcePosition: Position = Position.Right,
+  targetX: number,
+  targetY: number,
+  targetPosition: Position = Position.Left,
+  points: Point[]
+): [pathString: string, labelX: number, labelY: number] {
+  const isHorizontal = (pos: Position) => pos === Position.Left || pos === Position.Right;
+  const srcHoriz = isHorizontal(sourcePosition);
+  const tgtHoriz = isHorizontal(targetPosition);
+
+  if (!points || points.length === 0) {
+    const [path, lx, ly] = getSmoothStepPath({
       sourceX,
       sourceY,
       sourcePosition,
       targetX,
       targetY,
       targetPosition,
-      points[0]
+      borderRadius: 10
+    });
+    return [path, lx, ly];
+  }
+
+  const knots: Point[] = [{ x: sourceX, y: sourceY }, ...points, { x: targetX, y: targetY }];
+  const vertices: Point[] = [{ x: sourceX, y: sourceY }];
+
+  // Elegir orientación de codo por segmento: primer tramo respeta eje de salida, último respeta eje de entrada
+  let preferHorizontal = srcHoriz;
+  for (let i = 0; i < knots.length - 1; i++) {
+    const a = knots[i];
+    const b = knots[i + 1];
+    const isLast = i === knots.length - 2;
+
+    let horizFirst = preferHorizontal;
+    if (isLast) {
+      // Para entrar en el eje del target (horizontal -> último segmento horizontal, es decir vertical primero!)
+      horizFirst = !tgtHoriz;
+    }
+
+    if (horizFirst) {
+      if (Math.abs(b.x - a.x) > 0.5 && Math.abs(b.y - a.y) > 0.5) {
+        vertices.push({ x: b.x, y: a.y });
+      }
+    } else {
+      if (Math.abs(b.x - a.x) > 0.5 && Math.abs(b.y - a.y) > 0.5) {
+        vertices.push({ x: a.x, y: b.y });
+      }
+    }
+    vertices.push(b);
+    preferHorizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+  }
+
+  const path = buildRoundedOrthogonalPath(vertices, 10);
+  const midIdx = Math.floor(points.length / 2);
+  return [path, points[midIdx].x, points[midIdx].y];
+}
+
+export function getMultiControlledEdgePath(
+  sourceX: number,
+  sourceY: number,
+  sourcePosition: Position = Position.Right,
+  targetX: number,
+  targetY: number,
+  targetPosition: Position = Position.Left,
+  points: Point[],
+  routingMode: EdgeRoutingMode = 'ORTHOGONAL'
+): [pathString: string, labelX: number, labelY: number] {
+  if (routingMode === 'ORTHOGONAL') {
+    return getOrthogonalControlledEdgePath(
+      sourceX,
+      sourceY,
+      sourcePosition,
+      targetX,
+      targetY,
+      targetPosition,
+      points
     );
   }
-
-  const allPoints: Point[] = [
-    { x: sourceX, y: sourceY },
-    ...points,
-    { x: targetX, y: targetY },
-  ];
-
-  const n = allPoints.length;
-  let path = `M ${Math.round(allPoints[0].x)} ${Math.round(allPoints[0].y)}`;
-
-  const getDirectionVector = (pos: Position): { dx: number; dy: number } => {
-    switch (pos) {
-      case Position.Right: return { dx: 1, dy: 0 };
-      case Position.Left: return { dx: -1, dy: 0 };
-      case Position.Bottom: return { dx: 0, dy: 1 };
-      case Position.Top: return { dx: 0, dy: -1 };
-      default: return { dx: 1, dy: 0 };
-    }
-  };
-
-  const srcDir = getDirectionVector(sourcePosition);
-  const tgtDir = getDirectionVector(targetPosition);
-
-  // Compute tangent vectors at each knot
-  const tangents: Array<{ dx: number; dy: number }> = [];
-
-  // P0 tangent exits along sourcePosition
-  tangents.push(srcDir);
-
-  // Intermediate points P1..P_{n-2}
-  for (let i = 1; i < n - 1; i++) {
-    const prev = allPoints[i - 1];
-    const next = allPoints[i + 1];
-    const vx = next.x - prev.x;
-    const vy = next.y - prev.y;
-    const len = Math.hypot(vx, vy);
-    if (len > 0.0001) {
-      tangents.push({ dx: vx / len, dy: vy / len });
-    } else {
-      tangents.push({ dx: 1, dy: 0 });
-    }
-  }
-
-  // P_{n-1} enters along targetPosition inward
-  tangents.push({ dx: -tgtDir.dx, dy: -tgtDir.dy });
-
-  // Build cubic Bezier segments
-  for (let i = 0; i < n - 1; i++) {
-    const pStart = allPoints[i];
-    const pEnd = allPoints[i + 1];
-    const dist = Math.hypot(pEnd.x - pStart.x, pEnd.y - pStart.y);
-
-    const kStart = Math.min(Math.max(dist * 0.35, 15), 140);
-    const kEnd = Math.min(Math.max(dist * 0.35, 15), 140);
-
-    const cp1x = pStart.x + tangents[i].dx * kStart;
-    const cp1y = pStart.y + tangents[i].dy * kStart;
-
-    const cp2x = pEnd.x - tangents[i + 1].dx * kEnd;
-    const cp2y = pEnd.y - tangents[i + 1].dy * kEnd;
-
-    path += ` C ${Math.round(cp1x)} ${Math.round(cp1y)}, ${Math.round(cp2x)} ${Math.round(cp2y)}, ${pEnd.x} ${pEnd.y}`;
-  }
-
-  // Center label on middle control point
-  const midIndex = Math.floor(points.length / 2);
-  const labelX = points[midIndex].x;
-  const labelY = points[midIndex].y;
-
-  return [path, labelX, labelY];
+  return getCentripetalCatmullRomEdgePath(
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+    points
+  );
 }
 
 
@@ -433,10 +570,27 @@ export function calculateBackwardLoopBypass(
     (srcPos === Position.Top || srcPos === Position.Bottom) &&
     (tgtPos === Position.Top || tgtPos === Position.Bottom);
 
+  const routingMode = (optionsOrMode => optionsOrMode)(arguments.length > 7 ? (arguments[7] as EdgeRoutingMode) : 'CURVED');
+
   if (isVertical) {
     const detourX = allMaxX + 50;
     const bottomStubY = Math.max(src.y + 40, allMaxY + 35);
     const topStubY = Math.min(tgt.y - 40, allMinY - 35);
+
+    if (routingMode === 'ORTHOGONAL') {
+      const path = buildRoundedOrthogonalPath(
+        [
+          src,
+          { x: src.x, y: bottomStubY },
+          { x: detourX, y: bottomStubY },
+          { x: detourX, y: topStubY },
+          { x: tgt.x, y: topStubY },
+          tgt
+        ],
+        10
+      );
+      return [path, detourX, (bottomStubY + topStubY) / 2];
+    }
 
     const path = `M ${src.x} ${src.y} C ${src.x} ${bottomStubY}, ${detourX} ${bottomStubY}, ${detourX} ${(bottomStubY + topStubY) / 2} C ${detourX} ${topStubY}, ${tgt.x} ${topStubY}, ${tgt.x} ${tgt.y}`;
     const lx = detourX;
@@ -461,6 +615,21 @@ export function calculateBackwardLoopBypass(
   const leftStubX = Math.min(tgt.x - 45, allMinX - 35);
   const midX = (rightStubX + leftStubX) / 2;
 
+  if (routingMode === 'ORTHOGONAL') {
+    const path = buildRoundedOrthogonalPath(
+      [
+        src,
+        { x: rightStubX, y: src.y },
+        { x: rightStubX, y: detourY },
+        { x: leftStubX, y: detourY },
+        { x: leftStubX, y: tgt.y },
+        tgt
+      ],
+      10
+    );
+    return [path, midX, detourY];
+  }
+
   const path = `M ${src.x} ${src.y} C ${rightStubX} ${src.y}, ${rightStubX} ${detourY}, ${midX} ${detourY} C ${leftStubX} ${detourY}, ${leftStubX} ${tgt.y}, ${tgt.x} ${tgt.y}`;
   const lx = midX;
   const ly = detourY;
@@ -469,7 +638,7 @@ export function calculateBackwardLoopBypass(
 }
 
 /**
- * Calculates a clean, natural Bezier connection that preserves the original aesthetic,
+ * Calculates a clean, natural connection (Orthogonal by default in BPMN, or Centripetal Catmull-Rom Curved),
  * automatically bypasses cards on backward/loop connections,
  * and respects up to 4 manual control points when defined.
  */
@@ -485,11 +654,12 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
     sourceNodeId,
     targetNodeId,
     padding = 16,
+    routingMode = 'ORTHOGONAL',
     controlPoint,
     controlPoints
   } = options;
 
-  // 0. If manual control points are specified (1 to 4 points), use multi-controlled spline immediately
+  // 0. Manual control points (1 to 4 points)
   const manualPoints = controlPoints && controlPoints.length > 0
     ? controlPoints
     : controlPoint
@@ -497,18 +667,6 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
     : [];
 
   if (manualPoints.length > 0) {
-    if (manualPoints.length === 1) {
-      return getControlledEdgePath(
-        sourceX,
-        sourceY,
-        sourcePosition,
-        targetX,
-        targetY,
-        targetPosition,
-        manualPoints[0],
-        nodes
-      );
-    }
     return getMultiControlledEdgePath(
       sourceX,
       sourceY,
@@ -516,20 +674,22 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
       targetX,
       targetY,
       targetPosition,
-      manualPoints
+      manualPoints,
+      routingMode
     );
   }
 
   // 1. If this is a backward connection (connecting to a card before it), automatically route around cards
   if (isBackwardConnection(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition)) {
-    return calculateBackwardLoopBypass(
+    return (calculateBackwardLoopBypass as any)(
       { x: sourceX, y: sourceY },
       sourcePosition,
       { x: targetX, y: targetY },
       targetPosition,
       nodes,
       sourceNodeId,
-      targetNodeId
+      targetNodeId,
+      routingMode
     );
   }
 
@@ -543,17 +703,33 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
     obstacles.push(getNodeBox(node, padding));
   }
 
-  // 3. If there are no intermediate obstacles on the canvas, return native Bezier curve immediately
-  if (obstacles.length === 0) {
+  const getDefaultAutoPath = (): [string, number, number] => {
+    if (routingMode === 'ORTHOGONAL') {
+      const [path, lx, ly] = getSmoothStepPath({
+        sourceX,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY,
+        targetPosition,
+        borderRadius: 10
+      });
+      return [path, lx, ly];
+    }
     const [path, lx, ly] = getBezierPath({
       sourceX,
       sourceY,
       sourcePosition,
       targetX,
       targetY,
-      targetPosition,
+      targetPosition
     });
     return [path, lx, ly];
+  };
+
+  // 3. If there are no intermediate obstacles on the canvas, return default path immediately
+  if (obstacles.length === 0) {
+    return getDefaultAutoPath();
   }
 
   // 4. Compute Bezier control points and test for collisions with third-party obstacles
@@ -563,26 +739,19 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
 
   const collidingObstacles = getCollidingObstacles(p0, c1, c2, p3, obstacles);
 
-  // If no third-party obstacles are in the way, return the natural Bezier path
+  // If no third-party obstacles are in the way, return the natural path
   if (collidingObstacles.length === 0) {
-    const [path, lx, ly] = getBezierPath({
-      sourceX,
-      sourceY,
-      sourcePosition,
-      targetX,
-      targetY,
-      targetPosition,
-    });
-    return [path, lx, ly];
+    return getDefaultAutoPath();
   }
 
-  // 5. A third-party obstacle is genuinely blocking the trajectory -> compute clean smooth bypass
+  // 5. A third-party obstacle is genuinely blocking the trajectory -> compute clean bypass
   return calculateCleanBypass(
     p0,
     sourcePosition,
     p3,
     targetPosition,
-    collidingObstacles
+    collidingObstacles,
+    routingMode
   );
 }
 
@@ -704,7 +873,8 @@ function calculateCleanBypass(
   srcPos: Position,
   tgt: Point,
   tgtPos: Position,
-  collidingObs: Box[]
+  collidingObs: Box[],
+  routingMode: EdgeRoutingMode = 'ORTHOGONAL'
 ): [string, number, number] {
   let minObsY = Infinity;
   let maxObsY = -Infinity;
@@ -727,6 +897,23 @@ function calculateCleanBypass(
 
   const c2x = tgtPos === Position.Left ? tgt.x - 35 : (tgtPos === Position.Right ? tgt.x + 35 : tgt.x);
   const c2y = tgtPos === Position.Top ? tgt.y - 35 : (tgtPos === Position.Bottom ? tgt.y + 35 : tgt.y);
+
+  if (routingMode === 'ORTHOGONAL') {
+    const exitX = srcPos === Position.Right ? src.x + 28 : srcPos === Position.Left ? src.x - 28 : src.x;
+    const enterX = tgtPos === Position.Left ? tgt.x - 28 : tgtPos === Position.Right ? tgt.x + 28 : tgt.x;
+    const path = buildRoundedOrthogonalPath(
+      [
+        src,
+        { x: exitX, y: src.y },
+        { x: exitX, y: detourY },
+        { x: enterX, y: detourY },
+        { x: enterX, y: tgt.y },
+        tgt
+      ],
+      10
+    );
+    return [path, midX, detourY];
+  }
 
   const path = `M ${src.x} ${src.y} C ${c1x} ${c1y}, ${midX} ${detourY}, ${midX} ${detourY} C ${midX} ${detourY}, ${c2x} ${c2y}, ${tgt.x} ${tgt.y}`;
   const lx = midX;

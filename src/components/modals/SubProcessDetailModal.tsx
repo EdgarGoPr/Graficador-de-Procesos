@@ -117,7 +117,9 @@ export const SubProcessDetailModal: React.FC<SubProcessDetailModalProps> = ({
               <span>Enfocar en Lienzo</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Cerrar"
               className="p-2 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover text-theme-text-muted hover:text-theme-text transition-colors"
             >
               <X className="w-4 h-4" />

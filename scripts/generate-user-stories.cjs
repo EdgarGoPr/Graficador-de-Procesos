@@ -1230,6 +1230,33 @@ function generateExcel() {
       criteriosAceptacion: '1. GET /api/org-charts/search-index + indexación en CommandPaletteModal y OrgChartDashboard con salto y centrado al nodo.\n2. Delete/Escape/Flechas, drag-to-reparent con confirmación, handles ocultos no conectables y fix de carrera tras Subordinado.\n3. Breadcrumbs de sub-organigramas con botón Volver al origen y sin autoselección de raíz.\n4. Menú ⋯ y BottomSheet por debajo de lg con botones >= 44 px sin scroll horizontal.\n5. aria-label completo, htmlFor/id, y validador orgChartQuality.ts + OrgChartQualityModal.tsx con tests.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-138',
+      modulo: 'Lienzo BPMN · Conectores y Enrutamiento (QA Regresión P0)',
+      titulo: 'Conectores con agarre compensado por zoom, drag directo, 2–4 puntos relativos, trazado Ortogonal/Curvo, reconexión BPMN y Auto-Ordenar seguro',
+      historiaUsuario: 'Como analista BPMN, quiero moldear conectores directamente con el mouse a cualquier zoom, elegir trazado ortogonal o curvo con puntos relativos y reconectar extremos sin ensuciar el estado al seleccionar, para modelar diagramas precisos y limpios.',
+      criteriosAceptacion: '1. Puntos >= 14 px visibles y 24 px de hit-area compensados por 1/zoom, visibles en hover.\n2. pointerdown sobre la línea crea y arrastra en 1 gesto con setPointerCapture y 1 snapshot Undo; doble clic quita un punto.\n3. 2/3/4 puntos distribuidos a 1/(n+1) sin encimar y ordenados origen -> destino.\n4. Trazado ORTHOGONAL (defecto BPMN) y CURVED (Catmull-Rom centrípeto) por conector y proyecto.\n5. Almacenamiento en relativeControlPoints con migración de legados, modal de Auto-Ordenar, onReconnect BPMN y selección sin dirty state.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-139',
+      modulo: 'Organigramas & Diseño Adaptativo < lg (QA Regresión P1)',
+      titulo: 'Gobernanza ISO 9001 7.5.2, superior no recomendado, MiniMap, detector Levenshtein y hojas móviles por debajo de lg',
+      historiaUsuario: 'Como responsable de calidad o usuario en celular/tablet, quiero que el autoguardado no cree versiones espurias, la aprobación pida confirmación y motive controles ISO, el MiniMap muestre todos los nodos, Validar detecte tipeos y toda la interfaz < lg use hojas inferiores sin desborde, para operar con rigor normativo en cualquier dispositivo.',
+      criteriosAceptacion: '1. Selector Depende de mantiene superior heredado Staff/Puesto como "(no recomendado)" (caso UO-07).\n2. Autoguardado no versiona; solo cambios de estado o "Guardar versión" con motivo; "Crear nueva revisión" limpia motivo; horas 24 h; migración 009.\n3. Modal OrgChartApproveModal con motivo obligatorio, control de avisos abiertos, preventSelfApproval y sin autocompletar "Revisado por".\n4. En Aprobado/Vigente solo siguen activos Validar, PNG, JSON y Nueva revisión.\n5. MiniMap con width/height/initialWidth/initialHeight; Validar + diccionario/Levenshtein; Header sin solapes; BottomSheet y menú "⋯" debajo de lg en 360/390/768 px.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-140',
+      modulo: 'Lienzo BPMN, Auditor de Calidad y Matrices SIPOC/RACI (QA Regresión P2)',
+      titulo: 'Ajustar vista con margen 0.1, colocación libre en centro, Auditor con entradas/rulos/cruces, SIPOC sin compuertas y toast Deshacer',
+      historiaUsuario: 'Como analista de procesos, quiero que Ajustar vista encuadre todo sin recortes, la paleta ubique el nodo en centro libre con el código del proyecto, el Auditor detecte faltas de entrada y cruces, las tablas no partan códigos y eliminar muestre Deshacer, para cerrar la auditoría QA sin regresiones.',
+      criteriosAceptacion: '1. fitView padding 0.1 y minZoom 0.1 en ProcessCanvas y FlowchartView.\n2. Paleta ubica cerca del centro libre, selecciona el nodo y respeta esquema de código del proyecto; panel conector muestra "Sin título".\n3. Auditor explica carriles/notas excluidos y emite ERR-TOP-006 y WARN-FLOW-001/002.\n4. SIPOC excluye compuertas de decisión y SIPOC/RACI aplican whitespace-nowrap en columna ID.\n5. Eliminar nodos en el Lienzo muestra toast "Nodo eliminado · Deshacer".',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

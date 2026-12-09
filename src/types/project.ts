@@ -1,5 +1,5 @@
 import { Node, Edge } from '@xyflow/react';
-import { BpmnNodeData, SequenceFlowData, PoolDefinition } from './process';
+import { BpmnNodeData, EdgeRoutingMode, SequenceFlowData, PoolDefinition } from './process';
 import { PrintFrame } from './printFrame';
 import { ProcessDocumentationVault } from './ai';
 import type { RaciRoleType } from './raci';
@@ -89,6 +89,8 @@ export interface ProcessProjectFile {
   raciOverrides?: Record<string, Record<string, RaciRoleType>>;
   /** Organigrama organizacional de referencia vinculado opcionalmente (PST-131). */
   linkedOrgChartId?: string;
+  /** Tipo de trazado por defecto para conectores BPMN del proyecto (PST-138). */
+  defaultRoutingMode?: EdgeRoutingMode;
   fileName?: string; // e.g. "2026-09-01_proc-tribunal-faltas-v1.json"
 }
 
