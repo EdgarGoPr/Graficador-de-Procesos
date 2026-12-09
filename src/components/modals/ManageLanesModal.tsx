@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useOrgChartStore } from '../../store/useOrgChartStore';
+import { OrgChartService } from '../../services/orgChartService';
 import { LaneDefinition } from '../../types/process';
+import type { OrgChartNode } from '../../types/orgChart';
 import {
   Layers,
   X,
@@ -13,7 +16,9 @@ import {
   ChevronUp,
   ChevronDown,
   Wrench,
-  UserCheck
+  UserCheck,
+  Network,
+  Link2Off
 } from 'lucide-react';
 
 const PRESET_COLORS = [
@@ -30,15 +35,21 @@ const PRESET_COLORS = [
 export const ManageLanesModal: React.FC = () => {
   const { isManageLanesModalOpen, setManageLanesModalOpen, showNotification } = useUiStore();
   const { currentProject } = useProjectStore();
-  const { updateLane, moveLane, deleteLane } = useCanvasStore();
+  const { orgChartList } = useOrgChartStore();
+  const { addLane, updateLane, moveLane, deleteLane } = useCanvasStore();
 
   const [isAddingLane, setIsAddingLane] = useState(false);
   const [editingLaneId, setEditingLaneId] = useState<string | null>(null);
 
+  // Org chart picker cache
+  const [selectedOrgChartId, setSelectedOrgChartId] = useState('');
+  const [orgNodes, setOrgNodes] = useState<OrgChartNode[]>([]);
+  const [selectedOrgNodeId, setSelectedOrgNodeId] = useState('');
+
   // New Lane form
   const [newName, setNewName] = useState('');
-  const [, setNewRole] = useState('');
-  const [, setNewSystem] = useState('');
+  const [newRole, setNewRole] = useState('');
+  const [newSystem, setNewSystem] = useState('');
   const [newColor, setNewColor] = useState('#38bdf8');
 
   // Edit Lane form
@@ -46,6 +57,34 @@ export const ManageLanesModal: React.FC = () => {
   const [editRole, setEditRole] = useState('');
   const [editSystem, setEditSystem] = useState('');
   const [editColor, setEditColor] = useState('#38bdf8');
+  const [editOrgChartId, setEditOrgChartId] = useState<string | undefined>(undefined);
+  const [editOrgNodeId, setEditOrgNodeId] = useState<string | undefined>(undefined);
+  const [editOrgNodeCode, setEditOrgNodeCode] = useState<string | undefined>(undefined);
+  const [editOrgNodeName, setEditOrgNodeName] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isManageLanesModalOpen) return;
+    const defaultChartId = currentProject?.linkedOrgChartId || orgChartList[0]?.id || '';
+    setSelectedOrgChartId((prev) => prev || defaultChartId);
+  }, [isManageLanesModalOpen, currentProject?.linkedOrgChartId, orgChartList]);
+
+  useEffect(() => {
+    if (!selectedOrgChartId) {
+      setOrgNodes([]);
+      return;
+    }
+    let cancelled = false;
+    OrgChartService.get(selectedOrgChartId)
+      .then((res) => {
+        if (!cancelled) setOrgNodes(res.orgChart.nodes || []);
+      })
+      .catch(() => {
+        if (!cancelled) setOrgNodes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedOrgChartId]);
 
   if (!isManageLanesModalOpen || !currentProject) return null;
 
@@ -57,8 +96,18 @@ export const ManageLanesModal: React.FC = () => {
     setNewRole('');
     setNewSystem('');
     setNewColor(PRESET_COLORS[lanes.length % PRESET_COLORS.length].hex);
+    setSelectedOrgNodeId('');
     setIsAddingLane(true);
     setEditingLaneId(null);
+  };
+
+  const handlePickOrgNodeForNew = (nodeId: string) => {
+    setSelectedOrgNodeId(nodeId);
+    const unit = orgNodes.find((n) => n.id === nodeId);
+    if (!unit) return;
+    setNewName(unit.name);
+    setNewRole(unit.roleTitle || unit.holderName || unit.name);
+    if (unit.colorHex) setNewColor(unit.colorHex);
   };
 
   const handleConfirmAdd = () => {
@@ -66,11 +115,22 @@ export const ManageLanesModal: React.FC = () => {
       showNotification('Por favor ingrese un nombre para el carril', 'error');
       return;
     }
+    const createdId = addLane(pool?.id, newName.trim(), newRole.trim(), newSystem.trim(), newColor);
+    const linkedUnit = selectedOrgNodeId ? orgNodes.find((n) => n.id === selectedOrgNodeId) : undefined;
+    if (createdId && linkedUnit && selectedOrgChartId) {
+      updateLane(createdId, {
+        orgChartId: selectedOrgChartId,
+        orgNodeId: linkedUnit.id,
+        orgNodeCode: linkedUnit.code,
+        orgNodeName: linkedUnit.name
+      });
+    }
     showNotification(`Carril "${newName}" creado correctamente`, 'success');
     setIsAddingLane(false);
     setNewName('');
     setNewRole('');
     setNewSystem('');
+    setSelectedOrgNodeId('');
   };
 
   const handleStartEdit = (lane: LaneDefinition) => {
@@ -79,7 +139,31 @@ export const ManageLanesModal: React.FC = () => {
     setEditRole(lane.role);
     setEditSystem(lane.system || '');
     setEditColor(lane.colorHex || '#38bdf8');
+    setEditOrgChartId(lane.orgChartId);
+    setEditOrgNodeId(lane.orgNodeId);
+    setEditOrgNodeCode(lane.orgNodeCode);
+    setEditOrgNodeName(lane.orgNodeName);
+    if (lane.orgChartId) setSelectedOrgChartId(lane.orgChartId);
     setIsAddingLane(false);
+  };
+
+  const handlePickOrgNodeForEdit = (nodeId: string) => {
+    if (!nodeId) {
+      setEditOrgChartId(undefined);
+      setEditOrgNodeId(undefined);
+      setEditOrgNodeCode(undefined);
+      setEditOrgNodeName(undefined);
+      return;
+    }
+    const unit = orgNodes.find((n) => n.id === nodeId);
+    if (!unit) return;
+    setEditOrgChartId(selectedOrgChartId);
+    setEditOrgNodeId(unit.id);
+    setEditOrgNodeCode(unit.code);
+    setEditOrgNodeName(unit.name);
+    setEditName(unit.name);
+    setEditRole(unit.roleTitle || unit.holderName || unit.name);
+    if (unit.colorHex) setEditColor(unit.colorHex);
   };
 
   const handleConfirmEdit = (laneId: string) => {
@@ -91,7 +175,11 @@ export const ManageLanesModal: React.FC = () => {
       name: editName.trim(),
       role: editRole.trim(),
       system: editSystem.trim(),
-      colorHex: editColor
+      colorHex: editColor,
+      orgChartId: editOrgChartId,
+      orgNodeId: editOrgNodeId,
+      orgNodeCode: editOrgNodeCode,
+      orgNodeName: editOrgNodeName
     });
     showNotification(`Carril actualizado exitosamente`, 'success');
     setEditingLaneId(null);
@@ -159,6 +247,45 @@ export const ManageLanesModal: React.FC = () => {
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
+
+              {orgChartList.length > 0 && (
+                <div className="p-2.5 rounded-lg bg-theme-surface border border-theme-border space-y-2">
+                  <div className="text-[10px] font-mono font-bold uppercase text-sky-400 flex items-center gap-1.5">
+                    <Network className="w-3.5 h-3.5" />
+                    <span>Vincular desde Organigrama (Opcional)</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <select
+                      value={selectedOrgChartId}
+                      onChange={(e) => {
+                        setSelectedOrgChartId(e.target.value);
+                        setSelectedOrgNodeId('');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
+                    >
+                      <option value="">Seleccionar organigrama...</option>
+                      {orgChartList.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.code} — {o.title}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={selectedOrgNodeId}
+                      disabled={orgNodes.length === 0}
+                      onChange={(e) => handlePickOrgNodeForNew(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg bg-theme-surface-subtle border border-theme-border text-xs text-theme-text disabled:opacity-50"
+                    >
+                      <option value="">Elegir oficina / cargo...</option>
+                      {orgNodes.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.code} — {n.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
 
               <div className="text-xs">
                 <div>
@@ -258,6 +385,54 @@ export const ManageLanesModal: React.FC = () => {
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
+
+                    {orgChartList.length > 0 && (
+                      <div className="p-2.5 rounded-lg bg-theme-surface border border-theme-border space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-mono font-bold uppercase text-sky-400 flex items-center gap-1.5">
+                            <Network className="w-3.5 h-3.5" />
+                            <span>Vincular con unidad de Organigrama</span>
+                          </span>
+                          {editOrgNodeId && (
+                            <button
+                              type="button"
+                              onClick={() => handlePickOrgNodeForEdit('')}
+                              className="text-[10px] text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <Link2Off className="w-3 h-3" />
+                              <span>Desvincular</span>
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <select
+                            value={selectedOrgChartId}
+                            onChange={(e) => setSelectedOrgChartId(e.target.value)}
+                            className="px-2.5 py-1.5 rounded-lg bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
+                          >
+                            <option value="">Seleccionar organigrama...</option>
+                            {orgChartList.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.code} — {o.title}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={editOrgNodeId || ''}
+                            disabled={orgNodes.length === 0}
+                            onChange={(e) => handlePickOrgNodeForEdit(e.target.value)}
+                            className="px-2.5 py-1.5 rounded-lg bg-theme-surface-subtle border border-theme-border text-xs text-theme-text disabled:opacity-50"
+                          >
+                            <option value="">(Sin vínculo)</option>
+                            {orgNodes.map((n) => (
+                              <option key={n.id} value={n.id}>
+                                {n.code} — {n.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
                       <div>
@@ -361,6 +536,12 @@ export const ManageLanesModal: React.FC = () => {
                         <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border text-theme-text-muted">
                           #{index + 1}
                         </span>
+                        {lane.orgNodeId && (
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-sky-400 flex items-center gap-1">
+                            <Network className="w-2.5 h-2.5" />
+                            <span>{lane.orgNodeCode || lane.orgNodeName || 'Organigrama'}</span>
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-3 text-[11px] text-theme-text-muted mt-0.5">
                         <span className="flex items-center gap-1">

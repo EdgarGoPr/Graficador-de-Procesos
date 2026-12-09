@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { useProjectStore } from './store/useProjectStore';
+import { useOrgChartStore } from './store/useOrgChartStore';
 import { useUiStore } from './store/useUiStore';
 import { useAuthStore } from './store/useAuthStore';
 import { Header } from './components/layout/Header';
 import { EditorLayout } from './components/layout/EditorLayout';
 import { ProjectDashboard } from './components/dashboard/ProjectDashboard';
+import { OrgChartDashboard } from './components/orgchart/OrgChartDashboard';
+import { OrgChartEditor } from './components/orgchart/OrgChartEditor';
 import { SipocMatrixView } from './components/sipoc/SipocMatrixView';
 import { RaciMatrixView } from './components/raci/RaciMatrixView';
 import { FlowchartView } from './components/flowchart/FlowchartView';
@@ -68,8 +71,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (sessionUserId) {
       initialize();
+      useOrgChartStore.getState().loadOrgChartList();
     } else {
       useProjectStore.setState({ currentProject: null, projectList: [] });
+      useOrgChartStore.getState().clearCurrentOrgChart();
     }
   }, [sessionUserId, initialize]);
 
@@ -80,6 +85,8 @@ export const App: React.FC = () => {
     const viewModuleMap: Record<string, Parameters<typeof hasUserModuleAccess>[1]> = {
       DASHBOARD: 'DASHBOARD',
       CANVAS: 'CANVAS',
+      ORG_DASHBOARD: 'ORG_CHARTS',
+      ORG_EDITOR: 'ORG_CHARTS',
       REPORT: 'VIEW_REPORT',
       SIPOC: 'VIEW_SIPOC',
       RACI: 'VIEW_RACI',
@@ -90,6 +97,7 @@ export const App: React.FC = () => {
     if (requiredModule && !hasUserModuleAccess(currentUser, requiredModule)) {
       const fallbackOrder: Array<{ view: typeof activeView; mod: Parameters<typeof hasUserModuleAccess>[1] }> = [
         { view: 'DASHBOARD', mod: 'DASHBOARD' },
+        { view: 'ORG_DASHBOARD', mod: 'ORG_CHARTS' },
         { view: 'CANVAS', mod: 'CANVAS' },
         { view: 'REPORT', mod: 'VIEW_REPORT' },
         { view: 'FLOWCHART', mod: 'VIEW_FLOWCHART' },
@@ -167,6 +175,10 @@ export const App: React.FC = () => {
           {activeView === 'DASHBOARD' && (
             <ProjectDashboard onOpenNewModal={() => setIsNewProjectModalOpen(true)} />
           )}
+
+          {activeView === 'ORG_DASHBOARD' && <OrgChartDashboard />}
+
+          {activeView === 'ORG_EDITOR' && <OrgChartEditor />}
 
           {activeView === 'CANVAS' && (
             <ReactFlowProvider>

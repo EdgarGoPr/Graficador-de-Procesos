@@ -11,6 +11,7 @@ export type CanvasPermission = 'READ_ONLY' | 'COMMENTS' | 'EDITOR';
 export type SystemModuleKey =
   | 'DASHBOARD'
   | 'CANVAS'
+  | 'ORG_CHARTS'
   | 'VIEW_REPORT'
   | 'VIEW_SIPOC'
   | 'VIEW_RACI'
@@ -22,6 +23,7 @@ export type SystemModuleKey =
 export const ALL_SYSTEM_MODULES: SystemModuleKey[] = [
   'DASHBOARD',
   'CANVAS',
+  'ORG_CHARTS',
   'VIEW_REPORT',
   'VIEW_SIPOC',
   'VIEW_RACI',
@@ -48,6 +50,12 @@ export const SYSTEM_MODULE_LABELS: {
     label: 'Lienzo',
     group: 'MAIN',
     description: 'Acceso al espacio de graficación visual e inspección de nodos'
+  },
+  {
+    key: 'ORG_CHARTS',
+    label: 'Organigramas',
+    group: 'MAIN',
+    description: 'Creación y edición de organigramas organizacionales por oficina'
   },
   {
     key: 'VIEW_REPORT',
@@ -108,8 +116,8 @@ export const MODULE_PRESET_PROFILES: {
   {
     id: 'AUDITOR_READER',
     name: 'Lector Documental / Auditor',
-    description: 'Proyectos y todas las Vistas & Manual PDF (sin Lienzo ni creación)',
-    modules: ['DASHBOARD', 'VIEW_REPORT', 'VIEW_SIPOC', 'VIEW_RACI', 'VIEW_FLOWCHART', 'EXPORT_CENTER']
+    description: 'Proyectos, Organigramas y todas las Vistas & Manual PDF (sin Lienzo ni creación)',
+    modules: ['DASHBOARD', 'ORG_CHARTS', 'VIEW_REPORT', 'VIEW_SIPOC', 'VIEW_RACI', 'VIEW_FLOWCHART', 'EXPORT_CENTER']
   },
   {
     id: 'VISUAL_OPERATOR',
@@ -238,6 +246,11 @@ export type AuditActionType =
   | 'PROJECT_RESTORED_FROM_TRASH'
   | 'PROJECT_MOVED_TO_TRASH'
   | 'PROJECT_PURGED'
+  | 'ORG_CHART_CREATED'
+  | 'ORG_CHART_UPDATED'
+  | 'ORG_CHART_DELETED'
+  | 'ORG_CHART_PERMISSION_ASSIGNED'
+  | 'ORG_CHART_PERMISSION_REMOVED'
   | 'AUTH_2FA_ENABLED';
 
 export interface AuditLogEntry {

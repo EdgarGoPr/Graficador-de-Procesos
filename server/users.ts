@@ -12,6 +12,7 @@ export const PERMISSION_LEVELS = ['READ_ONLY', 'COMMENTS', 'EDITOR'] as const;
 export const ALL_SYSTEM_MODULES = [
   'DASHBOARD',
   'CANVAS',
+  'ORG_CHARTS',
   'VIEW_REPORT',
   'VIEW_SIPOC',
   'VIEW_RACI',

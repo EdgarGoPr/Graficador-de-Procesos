@@ -1140,6 +1140,51 @@ function generateExcel() {
       criteriosAceptacion: '1. Botón "Comandos de Carga" en el Paso 1 del modal "Texto a BPMN" que abre la pantalla de guía preservando el texto y título cargados al regresar al editor.\n2. Catálogo centralizado (commandsCatalog.ts) con las 5 reglas de oro, los 13 comandos (Inicio, Tarea de usuario, SLA/Herramientas, Punto de control, Tarea de servicio, Tarea manual, Subproceso, Temporizador, Decisión binaria, Decisión N vías, Bucle, Paralelo y Fin) y el ejemplo práctico integrador de 14 pasos.\n3. Resaltado visual diferenciado de [campos a completar] en las plantillas y {valores completados} en cada ejemplo individual e integrador.\n4. Buscador instantáneo y filtros por categoría (Estructura, Tareas y Eventos, Decisiones y Flujo, Atributos).\n5. Acciones rápidas para copiar o insertar plantillas por comando y cargar el ejemplo integrador limpio (sin llaves) directamente en el editor.\n6. Tests unitarios (textToBpmnCommands.test.ts) que validan los 13 comandos, el helper stripExampleBraces y confirman que el ejemplo integrador produce los 10 tipos BPMN, bucle, SLAs, herramientas y 0 advertencias.',
       fechaImplementacion: '2026-12-03',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-128',
+      modulo: 'Organigramas Organizacionales (Backend & DB)',
+      titulo: 'Modelo independiente de organigramas, migración 007 y API REST con permisos compartidos',
+      historiaUsuario: 'Como arquitecto organizacional, quiero persistir y gestionar organigramas por oficina en tablas propias independientes de los proyectos BPMN, para mantener la estructura orgánica separada de los flujos de trabajo.',
+      criteriosAceptacion: '1. Migración idempotente db/migrations/007_org_charts.sql con tablas org_charts y org_chart_members, RLS y permisos para processtudio_app.\n2. API en server/routes/orgCharts.ts con códigos correlativos ORG-0001, lectura compartida, edición restringida a propietario/editores/ADMIN, duplicación, miembros y proyectos vinculados.\n3. Suite tests/org-charts.test.ts cubriendo CRUD, permisos, migración e independencia.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-129',
+      modulo: 'Organigramas Organizacionales (Layout & Dashboard)',
+      titulo: 'Motor puro de layout jerárquico TB/LR, store dedicado y Panel de Organigramas',
+      historiaUsuario: 'Como analista organizacional, quiero un panel independiente de Organigramas y un motor automático que ordene árboles verticales u horizontales con unidades Staff sin superposiciones, para administrar múltiples oficinas fácilmente.',
+      criteriosAceptacion: '1. Módulo puro orgChartLayout.ts con soporte TB/LR, bandas Staff laterales, prevención de ciclos y códigos correlativos UO/STF/CRG.\n2. Store useOrgChartStore.ts con autoguardado y permiso modular ORG_CHARTS.\n3. OrgChartDashboard.tsx y NewOrgChartModal.tsx con creación en blanco, plantilla estándar o importación desde ORG_UNITS.\n4. Tests en tests-client/orgChartLayout.test.ts.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-130',
+      modulo: 'Organigramas Organizacionales (Editor Visual)',
+      titulo: 'Editor visual de organigramas, sub-organigramas de detalle, editores y exportación PNG/JSON',
+      historiaUsuario: 'Como diseñador organizacional, quiero editar unidades, cargos, titulares, dotación, staff y enlaces a sub-organigramas en un lienzo visual interactivo y exportarlo en PNG a 300 ppp o JSON, para documentar cada oficina.',
+      criteriosAceptacion: '1. OrgChartEditor.tsx, OrgUnitNode.tsx y OrgChartPropertiesPanel.tsx sobre @xyflow/react.\n2. Acciones rápidas de agregar subordinado, staff, par, reasignar superior sin ciclos y salto a sub-organigrama de detalle.\n3. Gestión de editores (OrgChartMembersModal.tsx) y exportación PNG 300 ppp y JSON.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-131',
+      modulo: 'Integración Organigramas ↔ Proyectos',
+      titulo: 'Vinculación opcional de proyectos y carriles con oficinas del organigrama',
+      historiaUsuario: 'Como modelador de procesos, quiero vincular opcionalmente un proyecto o sus carriles con unidades de un organigrama y ver desde cada oficina qué procesos están asociados, sin que sea obligatorio tener ambos.',
+      criteriosAceptacion: '1. Campos opcionales linkedOrgChartId en ProcessProjectFile y orgChartId/orgNodeId en LaneDefinition (100 % retrocompatibles).\n2. Selector de organigrama de referencia en NewProjectModal y EditProjectModal, y vinculación de carriles en ManageLanesModal.\n3. Pestaña Procesos en OrgChartPropertiesPanel para abrir procesos vinculados directo al lienzo.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-132',
+      modulo: 'Organigramas Organizacionales (Release V 3.6.0)',
+      titulo: 'Verificación integral, documentación de historias y publicación V 3.6.0',
+      historiaUsuario: 'Como responsable de producto, quiero validar la compilación, la suite completa de tests y actualizar las historias y el CHANGELOG de la versión 3.6.0, para dejar listo el despliegue.',
+      criteriosAceptacion: '1. npm run build (tsc cliente/servidor, vite build, check-bundle y Excel de historias) en verde.\n2. npm test completo (servidor y cliente) sin fallos.\n3. CHANGELOG.md, package.json, package-lock.json y version.ts sincronizados en 3.6.0.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

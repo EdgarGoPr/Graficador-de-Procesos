@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasUserModuleAccess } from '../../types/auth';
@@ -36,7 +37,8 @@ import {
   Pencil,
   Wand2,
   Search,
-  Menu
+  Menu,
+  Network
 } from 'lucide-react';
 import { MobileNavDrawer, NavSection } from './MobileNavDrawer';
 import { useLayoutMode } from '../../hooks/useBreakpoint';
@@ -81,6 +83,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     releaseCanvasLock
   } = useAuthStore();
 
+  const {
+    currentOrgChart,
+    currentPermission: orgPermission,
+    isSaving: isOrgSaving,
+    hasUnsavedChanges: hasOrgUnsavedChanges,
+    saveCurrentOrgChart
+  } = useOrgChartStore();
+
   const [isViewsMenuOpen, setIsViewsMenuOpen] = useState(false);
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
@@ -94,6 +104,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
   // Permisos de módulos por usuario (PST-090)
   const canAccessDashboard = hasUserModuleAccess(currentUser, 'DASHBOARD');
   const canAccessCanvas = hasUserModuleAccess(currentUser, 'CANVAS');
+  const canAccessOrgCharts = hasUserModuleAccess(currentUser, 'ORG_CHARTS');
   const canAccessReport = hasUserModuleAccess(currentUser, 'VIEW_REPORT');
   const canAccessSipoc = hasUserModuleAccess(currentUser, 'VIEW_SIPOC');
   const canAccessRaci = hasUserModuleAccess(currentUser, 'VIEW_RACI');
@@ -185,6 +196,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
   }, [currentProject, hasUnsavedChanges, canUndo, canRedo, undo, redo, canAccessToolsMenu]);
 
   const handleSave = async () => {
+    if (activeView === 'ORG_EDITOR') {
+      if (!currentOrgChart) return;
+      if (orgPermission !== 'EDITOR') {
+        showNotification('Tenés acceso de solo lectura sobre este organigrama.', 'warning');
+        return;
+      }
+      const ok = await saveCurrentOrgChart();
+      if (ok) {
+        showNotification(`Organigrama ${currentOrgChart.code} guardado.`, 'success');
+      }
+      return;
+    }
+
     if (!currentProject) return;
     if (currentCanvasPermission === 'READ_ONLY') {
       showNotification('No puedes guardar cambios en modo Solo Lectura.', 'warning');
@@ -221,6 +245,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
       items: [
         ...(canAccessDashboard
           ? [{ key: 'dashboard', label: 'Proyectos', icon: LayoutDashboard, onClick: handleGoToDashboard, active: activeView === 'DASHBOARD' }]
+          : []),
+        ...(canAccessOrgCharts
+          ? [{ key: 'orgcharts', label: 'Organigramas', icon: Network, onClick: () => setActiveView('ORG_DASHBOARD'), active: activeView === 'ORG_DASHBOARD' || activeView === 'ORG_EDITOR' }]
           : []),
         ...(canAccessCanvas && currentProject
           ? [{ key: 'canvas', label: 'Lienzo', icon: GitGraph, onClick: () => setActiveView('CANVAS'), active: activeView === 'CANVAS' }]
@@ -318,18 +345,52 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           {/* Móvil: título corto del proyecto o de la sección */}
           <div className="md:hidden min-w-0 flex-1">
             <div className="text-sm font-bold text-theme-text truncate leading-tight">
-              {currentProject && activeView !== 'DASHBOARD'
+              {activeView === 'ORG_EDITOR' && currentOrgChart
+                ? currentOrgChart.title
+                : activeView === 'ORG_DASHBOARD'
+                ? 'Organigramas'
+                : currentProject && activeView !== 'DASHBOARD'
                 ? currentProject.documentControl.documentTitle
                 : 'Proyectos'}
             </div>
-            {currentProject && activeView !== 'DASHBOARD' && (
+            {activeView === 'ORG_EDITOR' && currentOrgChart ? (
+              <div className="text-xs text-theme-text-muted font-mono truncate leading-tight">
+                {currentOrgChart.code} · v{currentOrgChart.version}
+              </div>
+            ) : currentProject && activeView !== 'DASHBOARD' && activeView !== 'ORG_DASHBOARD' ? (
               <div className="text-xs text-theme-text-muted font-mono truncate leading-tight">
                 {currentProject.documentControl.documentCode} · v{currentProject.documentControl.version}
               </div>
-            )}
+            ) : null}
           </div>
 
-          {currentProject ? (
+          {activeView === 'ORG_EDITOR' && currentOrgChart ? (
+            <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0">
+              <div className="max-w-xs xl:max-w-sm truncate min-w-0">
+                <div className="flex items-center space-x-1.5">
+                  <span className="text-xs font-bold text-theme-text truncate block">
+                    {currentOrgChart.title}
+                  </span>
+                  <span
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border ${
+                      orgPermission === 'EDITOR'
+                        ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+                        : 'text-sky-400 bg-sky-500/10 border-sky-500/30'
+                    }`}
+                  >
+                    {orgPermission === 'EDITOR' ? 'Editor' : 'Solo Lectura'}
+                  </span>
+                </div>
+                <div className="flex items-center space-x-2 text-[10px] text-theme-text-muted font-mono">
+                  <span className="text-theme-accent font-semibold">{currentOrgChart.code}</span>
+                  <span>&bull;</span>
+                  <span className="text-[#F59E0B] font-semibold">v{currentOrgChart.version}</span>
+                  <span>&bull;</span>
+                  <span>{currentOrgChart.nodes.length} unidades</span>
+                </div>
+              </div>
+            </div>
+          ) : currentProject && activeView !== 'ORG_DASHBOARD' ? (
             <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0">
               <div className="max-w-xs xl:max-w-sm truncate min-w-0">
                 <div className="flex items-center space-x-1.5">
@@ -409,6 +470,22 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             >
               <LayoutDashboard className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
               <span className="hidden lg:inline">Proyectos</span>
+            </button>
+          )}
+
+          {/* Organigramas (módulo independiente) */}
+          {canAccessOrgCharts && (
+            <button
+              onClick={() => setActiveView('ORG_DASHBOARD')}
+              aria-label="Organigramas"
+              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                activeView === 'ORG_DASHBOARD' || activeView === 'ORG_EDITOR'
+                  ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
+                  : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
+              }`}
+            >
+              <Network className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
+              <span className="hidden lg:inline">Organigramas</span>
             </button>
           )}
 
@@ -732,8 +809,28 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             <Search className="w-3.5 h-3.5" />
           </button>
 
-          {/* Project Actions Cluster (When a Project is Active) */}
-          {currentProject && (
+          {/* OrgChart Save Action (When editing an Org Chart) */}
+          {activeView === 'ORG_EDITOR' && currentOrgChart && orgPermission === 'EDITOR' && (
+            <button
+              onClick={handleSave}
+              disabled={isOrgSaving}
+              aria-label={isOrgSaving ? 'Guardando organigrama' : hasOrgUnsavedChanges ? 'Guardar organigrama' : 'Organigrama guardado'}
+              className={`flex items-center justify-center space-x-1.5 px-3 py-1.5 max-lg:h-11 max-lg:min-w-11 max-lg:px-3 rounded-xl text-sm md:text-xs font-bold transition-all shadow-sm cursor-pointer ${
+                hasOrgUnsavedChanges
+                  ? 'bg-gradient-to-r from-[#0284C7] to-[#3B82F6] hover:brightness-110 text-white animate-pulse shadow-blue-500/20'
+                  : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
+              }`}
+              title={isOrgSaving ? 'Guardando cambios...' : hasOrgUnsavedChanges ? 'Guardar cambios (Ctrl+S)' : 'Todos los cambios guardados'}
+            >
+              <Save className="w-5 h-5 md:w-3.5 md:h-3.5" />
+              {(isOrgSaving || hasOrgUnsavedChanges) && (
+                <span className="hidden md:inline">{isOrgSaving ? 'Guardando...' : 'Guardar'}</span>
+              )}
+            </button>
+          )}
+
+          {/* Project Actions Cluster (When a Project is Active and not in Org Chart mode) */}
+          {currentProject && activeView !== 'ORG_DASHBOARD' && activeView !== 'ORG_EDITOR' && (
             <div className="flex items-center space-x-1.5">
               {/* History Undo / Redo */}
               {/* En móvil y tablet, Deshacer/Rehacer están en la barra del lienzo (PST-119) */}

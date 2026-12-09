@@ -1,0 +1,166 @@
+import React from 'react';
+import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Building2, ExternalLink, GitFork, Plus, ShieldCheck, User, Users } from 'lucide-react';
+import type { OrgChartLayoutDirection, OrgChartNode, OrgUnitKind } from '../../types/orgChart';
+
+export interface OrgUnitFlowNodeData extends Record<string, unknown> {
+  orgNode: OrgChartNode;
+  direction: OrgChartLayoutDirection;
+  canEdit: boolean;
+  linkedProcessCount: number;
+  hasLinkedSubOrg: boolean;
+  onAddChild: (nodeId: string) => void;
+  onAddStaff: (nodeId: string) => void;
+  onOpenLinkedSubOrg: (subOrgId: string) => void;
+}
+
+const KIND_LABELS: Record<OrgUnitKind, string> = {
+  EXECUTIVE: 'Dirección',
+  MANAGEMENT: 'Gerencia',
+  DEPARTMENT: 'Área / Depto.',
+  OFFICE: 'Oficina',
+  POSITION: 'Puesto / Cargo',
+  STAFF: 'Asesoría / Staff'
+};
+
+export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as OrgUnitFlowNodeData;
+  const node = d.orgNode;
+  const accent = node.colorHex || (node.isStaff || node.unitKind === 'STAFF' ? '#8B5CF6' : '#0284C7');
+  const isStaff = Boolean(node.isStaff || node.unitKind === 'STAFF');
+  const isLR = d.direction === 'LR';
+
+  return (
+    <div
+      style={{
+        width: 240,
+        minHeight: 116,
+        borderColor: selected ? accent : undefined
+      }}
+      className={`relative rounded-xl bg-theme-surface border-2 transition-all shadow-lg select-none overflow-visible ${
+        selected ? 'ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl' : 'border-theme-border hover:border-theme-accent/50'
+      } ${isStaff ? 'border-dashed' : ''}`}
+    >
+      {/* Top color bar */}
+      <div style={{ backgroundColor: accent }} className="h-1.5 w-full rounded-t-[10px]" />
+
+      {/* Handles for TB / LR / Staff routing */}
+      <Handle
+        type="target"
+        id="top"
+        position={isLR ? Position.Left : Position.Top}
+        className="!w-2.5 !h-2.5 !bg-theme-accent !border-2 !border-theme-surface"
+      />
+      <Handle
+        type="target"
+        id="left"
+        position={Position.Left}
+        className="!w-2 !h-2 !opacity-0 pointer-events-none"
+      />
+      <Handle
+        type="source"
+        id="bottom"
+        position={isLR ? Position.Right : Position.Bottom}
+        className="!w-2.5 !h-2.5 !bg-theme-accent !border-2 !border-theme-surface"
+      />
+      <Handle
+        type="source"
+        id="right"
+        position={Position.Right}
+        className="!w-2 !h-2 !opacity-0 pointer-events-none"
+      />
+
+      <div className="p-3 space-y-1.5">
+        {/* Header badges */}
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              style={{ color: accent, borderColor: `${accent}55`, backgroundColor: `${accent}18` }}
+              className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0"
+            >
+              {node.code || 'UO'}
+            </span>
+            <span className="text-[10px] font-mono text-theme-text-muted truncate flex items-center gap-1">
+              {isStaff ? <ShieldCheck className="w-3 h-3 text-purple-400 shrink-0" /> : <Building2 className="w-3 h-3 shrink-0" />}
+              {KIND_LABELS[node.unitKind] || 'Unidad'}
+            </span>
+          </div>
+
+          {d.linkedProcessCount > 0 && (
+            <span
+              title={`${d.linkedProcessCount} proceso(s) vinculado(s)`}
+              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-bold flex items-center gap-0.5 shrink-0"
+            >
+              <GitFork className="w-2.5 h-2.5" />
+              {d.linkedProcessCount}
+            </span>
+          )}
+        </div>
+
+        {/* Name */}
+        <div className="text-xs font-extrabold text-theme-text leading-snug line-clamp-2">
+          {node.name || 'Sin nombre'}
+        </div>
+
+        {/* Role / Holder / Headcount */}
+        <div className="flex items-center justify-between gap-2 text-[11px] text-theme-text-muted pt-0.5">
+          <span className="truncate flex items-center gap-1 min-w-0">
+            <User className="w-3 h-3 shrink-0 opacity-75" />
+            <span className="truncate">{node.holderName || node.roleTitle || 'Sin titular'}</span>
+          </span>
+          {typeof node.headcount === 'number' && node.headcount > 0 && (
+            <span className="text-[10px] font-mono shrink-0 flex items-center gap-0.5">
+              <Users className="w-3 h-3" />
+              {node.headcount}
+            </span>
+          )}
+        </div>
+
+        {/* Optional link to sub-organigram */}
+        {d.hasLinkedSubOrg && node.linkedOrgChartId && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              d.onOpenLinkedSubOrg(node.linkedOrgChartId!);
+            }}
+            className="mt-1 w-full flex items-center justify-center gap-1 py-1 px-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 text-[10px] font-bold cursor-pointer"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>Ver organigrama de oficina</span>
+          </button>
+        )}
+      </div>
+
+      {/* Quick Add Buttons when selected */}
+      {selected && d.canEdit && (
+        <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 ps-export-hide">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              d.onAddChild(node.id);
+            }}
+            title="Agregar unidad subordinada"
+            className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-theme-accent hover:brightness-110 text-white text-[10px] font-bold shadow-md cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3 h-3" />
+            <span>Subordinado</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              d.onAddStaff(node.id);
+            }}
+            title="Agregar unidad asesora / Staff"
+            className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-purple-600 hover:brightness-110 text-white text-[10px] font-bold shadow-md cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3 h-3" />
+            <span>Staff</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};

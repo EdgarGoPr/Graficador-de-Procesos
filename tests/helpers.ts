@@ -19,7 +19,8 @@ export const MIGRATIONS = [
   '003_app_role.sql',
   '004_audit_append_only.sql',
   '005_sessions_rate_limit.sql',
-  '006_project_identity.sql'
+  '006_project_identity.sql',
+  '007_org_charts.sql'
 ];
 
 export const IDS = {

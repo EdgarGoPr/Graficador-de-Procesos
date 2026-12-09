@@ -54,6 +54,11 @@ export interface LaneDefinition {
   system: string;
   colorHex: string;
   order: number;
+  /** Vínculo opcional con una oficina o cargo de un Organigrama (PST-131) */
+  orgChartId?: string;
+  orgNodeId?: string;
+  orgNodeCode?: string;
+  orgNodeName?: string;
 }
 
 export interface PoolDefinition {

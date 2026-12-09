@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { StorageService } from '../../services/storageService';
@@ -13,7 +14,8 @@ import {
   Building2,
   Hash,
   Target,
-  Save
+  Save,
+  Network
 } from 'lucide-react';
 
 export interface ProjectForEdit {
@@ -39,6 +41,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   project
 }) => {
   const { currentProject, refreshProjectList, projectList } = useProjectStore();
+  const { orgChartList } = useOrgChartStore();
   const { showNotification } = useUiStore();
   const { currentUser } = useAuthStore();
 
@@ -47,6 +50,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   const [author, setAuthor] = useState('');
   const [orgUnit, setOrgUnit] = useState('');
   const [objective, setObjective] = useState('');
+  const [linkedOrgChartId, setLinkedOrgChartId] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -57,6 +61,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       setAuthor(project.authorName || '');
       setOrgUnit(project.organizationUnit || '');
       setObjective(project.processObjective || '');
+      setLinkedOrgChartId('');
 
       // Load full project to ensure full objective is populated
       setIsLoading(true);
@@ -69,6 +74,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             setOrgUnit(fullProj.documentControl.organizationUnit || '');
             setObjective(fullProj.documentControl.processObjective || '');
           }
+          setLinkedOrgChartId(fullProj?.linkedOrgChartId || '');
         })
         .catch((err) => {
           console.warn('Error al cargar datos completos del proyecto para edición:', err);
@@ -123,6 +129,11 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       fullProject.documentControl.organizationUnit = orgUnit.trim() || fullProject.documentControl.organizationUnit;
       fullProject.documentControl.processObjective = objective.trim() || fullProject.documentControl.processObjective;
       fullProject.documentControl.updatedAt = now;
+      if (linkedOrgChartId) {
+        fullProject.linkedOrgChartId = linkedOrgChartId;
+      } else {
+        delete fullProject.linkedOrgChartId;
+      }
 
       // Synchronize primary pool title and organization
       if (fullProject.pools && fullProject.pools.length > 0) {
@@ -286,6 +297,27 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
               onChange={(e) => setOrgUnit(e.target.value)}
               className="w-full bg-theme-surface-subtle border border-theme-border rounded-xl px-3 py-2 text-theme-text placeholder-theme-text-muted focus:border-emerald-400 outline-none text-xs font-medium"
             />
+          </div>
+
+          {/* Optional Org Chart Link */}
+          <div>
+            <label className="flex items-center text-[11px] font-bold text-theme-text mb-1">
+              <Network className="w-3.5 h-3.5 mr-1.5 text-sky-400" />
+              Organigrama de Referencia (Opcional)
+            </label>
+            <select
+              disabled={isLoading || isSaving}
+              value={linkedOrgChartId}
+              onChange={(e) => setLinkedOrgChartId(e.target.value)}
+              className="w-full bg-theme-surface-subtle border border-theme-border rounded-xl px-3 py-2 text-theme-text outline-none text-xs font-medium focus:border-sky-400"
+            >
+              <option value="">Ninguno (proyecto independiente)</option>
+              {orgChartList.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.code} — {o.title}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Process Objective */}

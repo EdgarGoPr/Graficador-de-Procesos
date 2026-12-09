@@ -1,5 +1,28 @@
 # CHANGELOG – ProcesStudio
 
+## 3.6.0 – Módulo Independiente de Organigramas Organizacionales (2026-12-09) · `PST-128` a `PST-132`
+
+Rama: `feat/organigramas`. Incremento **MINOR** por nueva funcionalidad mayor retrocompatible (`feat`).
+
+**Qué cambió**
+- **Módulo independiente "Organigramas" (`ORG_CHARTS`):**
+  - Acceso directo desde el encabezado (**Organigramas**) y menú móvil, sin necesidad de abrir un proyecto BPMN.
+  - Listado propio (`OrgChartDashboard.tsx`) con búsqueda, tarjetas por código correlativo (`ORG-0001`), importación/exportación JSON, duplicación y eliminación controlada.
+  - Creación guiada (`NewOrgChartModal.tsx`) desde plantilla estándar (Dirección + Staff + 3 áreas), nodo en blanco o importación inicial desacoplada desde el Catálogo de Unidades (`ORG_UNITS`).
+- **Editor visual jerárquico (`OrgChartEditor.tsx`, `OrgUnitNode.tsx`, `OrgChartPropertiesPanel.tsx`):**
+  - Construido sobre `@xyflow/react` con motor de layout puro (`src/services/orgChartLayout.ts`): orientación **Vertical (`TB`)** y **Horizontal (`LR`)**, unidades asesoras **Staff** laterales con línea punteada, detección de ciclos al reasignar superior y 0 superposiciones.
+  - Alta rápida de unidades subordinadas, staff y pares; edición de tipo, código, cargo, titular, dotación, color, funciones y enlace opcional a **sub-organigrama de detalle** de una oficina.
+  - Gestión de participantes/editores (`OrgChartMembersModal.tsx`): lectura compartida para la organización y edición restringida a propietario, editores asignados o `ADMIN`.
+  - Exportación en **PNG de alta resolución (300 ppp)** y JSON.
+- **Conexión opcional con Proyectos y Carriles (`PST-131`):**
+  - `ProcessProjectFile.linkedOrgChartId` y `LaneDefinition.orgChartId` / `orgNodeId` opcionales y 100 % retrocompatibles.
+  - Selector de organigrama de referencia en *Nuevo Proyecto* y *Editar Ficha*, y vinculación de carriles a oficinas/cargos en *Gestionar Carriles* (`ManageLanesModal.tsx`).
+  - Pestaña **Procesos** en el editor de organigramas con los proyectos/carriles vinculados a cada oficina y apertura directa al lienzo.
+- **Base de datos y Backend (`db/migrations/007_org_charts.sql`, `server/routes/orgCharts.ts`):**
+  - Nuevas tablas `org_charts` y `org_chart_members` con RLS, permisos para `processtudio_app` y trazabilidad en `audit_logs`.
+
+**Despliegue:** correr `db/migrations/007_org_charts.sql` en Neon **antes** de mergear `feat/organigramas` a `main`.
+
 ## 3.5.0 – Pantalla "Comandos de Carga" en Texto a BPMN (2026-12-03) · `PST-127`
 
 Rama: `main`. **Sin migraciones de base** ni cambios en el formato JSON de los proyectos. Incremento **MINOR** por nueva funcionalidad retrocompatible (`feat`).

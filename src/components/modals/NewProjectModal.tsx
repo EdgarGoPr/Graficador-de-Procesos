@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { MasterCatalogsService } from '../../services/masterCatalogsService';
-import { X, Plus, Shield, Building2, User, FileText, Wand2 } from 'lucide-react';
+import { X, Plus, Shield, Building2, User, FileText, Wand2, Network } from 'lucide-react';
 
 interface NewProjectModalProps {
   isOpen: boolean;
@@ -12,12 +13,14 @@ interface NewProjectModalProps {
 
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClose }) => {
   const { createNewProject } = useProjectStore();
+  const { orgChartList } = useOrgChartStore();
   const { setActiveView, showNotification, setTextToDiagramModalOpen } = useUiStore();
   const { currentUser } = useAuthStore();
 
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [orgUnit, setOrgUnit] = useState('');
+  const [linkedOrgChartId, setLinkedOrgChartId] = useState('');
   const [openWizardAfter, setOpenWizardAfter] = useState(false);
 
   const catalogs = MasterCatalogsService.getCatalogsSync();
@@ -45,6 +48,13 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
       orgUnit.trim() || 'Unidad Organizativa'
     );
 
+    if (linkedOrgChartId) {
+      const store = useProjectStore.getState();
+      if (store.currentProject) {
+        store.setProjectData({ ...store.currentProject, linkedOrgChartId });
+      }
+    }
+
     showNotification(`Proyecto creado: ${fileName}`, 'success');
     setActiveView('CANVAS');
     onClose();
@@ -54,6 +64,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
     setTitle('');
     setAuthor('');
     setOrgUnit('');
+    setLinkedOrgChartId('');
     setOpenWizardAfter(false);
   };
 
@@ -132,6 +143,27 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
               ))}
             </datalist>
           </div>
+
+          {orgChartList.length > 0 && (
+            <div>
+              <label className="flex items-center text-[11px] font-bold text-theme-text mb-1">
+                <Network className="w-3.5 h-3.5 mr-1.5 text-sky-400" />
+                Organigrama de Referencia (Opcional)
+              </label>
+              <select
+                value={linkedOrgChartId}
+                onChange={(e) => setLinkedOrgChartId(e.target.value)}
+                className="w-full bg-theme-surface-subtle border border-theme-border rounded-xl px-3 py-2 text-theme-text outline-none text-xs"
+              >
+                <option value="">Ninguno (proyecto independiente)</option>
+                {orgChartList.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.code} — {o.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Option to launch AI / Template Generator immediately */}
           <label className="flex items-center space-x-2.5 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 cursor-pointer">

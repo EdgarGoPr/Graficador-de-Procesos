@@ -6,11 +6,13 @@ import { Router } from './router.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerMiscRoutes } from './routes/misc.js';
+import { registerOrgChartRoutes } from './routes/orgCharts.js';
 import { registerProjectRoutes } from './routes/projects.js';
 
 const router = new Router();
 registerAuthRoutes(router);
 registerProjectRoutes(router);
+registerOrgChartRoutes(router);
 registerAdminRoutes(router);
 registerMiscRoutes(router);
 

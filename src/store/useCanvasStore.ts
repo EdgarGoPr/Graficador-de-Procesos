@@ -233,7 +233,19 @@ interface CanvasStoreState {
   
   // Lane & Pool management
   addLane: (poolId?: string, name?: string, role?: string, system?: string, colorHex?: string) => string | undefined;
-  updateLane: (laneId: string, updates: { name?: string; role?: string; system?: string; colorHex?: string }) => void;
+  updateLane: (
+    laneId: string,
+    updates: {
+      name?: string;
+      role?: string;
+      system?: string;
+      colorHex?: string;
+      orgChartId?: string;
+      orgNodeId?: string;
+      orgNodeCode?: string;
+      orgNodeName?: string;
+    }
+  ) => void;
   moveLane: (laneId: string, direction: 'up' | 'down') => void;
   deleteLane: (laneId: string) => void;
   alignAllLanes: () => void;
@@ -1633,7 +1645,19 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     return newLaneId;
   },
 
-  updateLane: (laneId: string, updates: { name?: string; role?: string; system?: string; colorHex?: string }) => {
+  updateLane: (
+    laneId: string,
+    updates: {
+      name?: string;
+      role?: string;
+      system?: string;
+      colorHex?: string;
+      orgChartId?: string;
+      orgNodeId?: string;
+      orgNodeCode?: string;
+      orgNodeName?: string;
+    }
+  ) => {
     const projectStore = useProjectStore.getState();
     const currentProject = projectStore.currentProject;
     if (!currentProject) return;
