@@ -4,6 +4,7 @@ import type {
   OrgChartLinkedProjectRef,
   OrgChartMember,
   OrgChartPermission,
+  OrgChartRevision,
   OrgChartSummary
 } from '../types/orgChart';
 
@@ -29,8 +30,34 @@ export const OrgChartService = {
     return api('POST', '/org-charts', { body: { orgChart } });
   },
 
-  async save(id: string, orgChart: OrgChartFile): Promise<{ id: string; code: string; orgChart: OrgChartFile }> {
-    return api('PUT', `/org-charts/${encodeURIComponent(id)}`, { body: { orgChart } });
+  async save(
+    id: string,
+    orgChart: OrgChartFile,
+    opts?: { changeReason?: string }
+  ): Promise<{ id: string; code: string; orgChart: OrgChartFile }> {
+    return api('PUT', `/org-charts/${encodeURIComponent(id)}`, {
+      body: { orgChart, ...(opts?.changeReason ? { changeReason: opts.changeReason } : {}) }
+    });
+  },
+
+  async listRevisions(id: string): Promise<OrgChartRevision[]> {
+    const res = await api<{ revisions: OrgChartRevision[] }>('GET', `/org-charts/${encodeURIComponent(id)}/revisions`);
+    return res.revisions || [];
+  },
+
+  async createRevision(id: string, changeReason?: string): Promise<{ orgChart: OrgChartFile }> {
+    return api('POST', `/org-charts/${encodeURIComponent(id)}/revisions`, {
+      body: changeReason ? { changeReason } : {}
+    });
+  },
+
+  async restoreRevision(
+    id: string,
+    revisionId: string
+  ): Promise<{ orgChart: OrgChartFile }> {
+    return api('POST', `/org-charts/${encodeURIComponent(id)}/revisions/${encodeURIComponent(revisionId)}/restore`, {
+      body: {}
+    });
   },
 
   async duplicate(id: string, title?: string): Promise<{ id: string; code: string; orgChart: OrgChartFile }> {

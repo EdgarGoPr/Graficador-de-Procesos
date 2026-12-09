@@ -17,19 +17,25 @@ import {
 } from '../services/orgChartHistory';
 import { apiErrorMessage } from '../services/apiClient';
 import { useUiStore } from './useUiStore';
-import type {
-  OrgChartFile,
-  OrgChartLayoutDirection,
-  OrgChartLinkedProjectRef,
-  OrgChartNode,
-  OrgChartPermission,
-  OrgChartSummary,
-  OrgUnitKind
+import {
+  canModifyOrgChartContent,
+  hasOrgEditAccess,
+  normalizeOrgVersion,
+  type OrgChartFile,
+  type OrgChartLayoutDirection,
+  type OrgChartLinkedProjectRef,
+  type OrgChartNode,
+  type OrgChartPermission,
+  type OrgChartRevision,
+  type OrgChartStatus,
+  type OrgChartSummary,
+  type OrgUnitKind
 } from '../types/orgChart';
 
 let orgAutoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastBurstKey = '';
 let lastBurstAt = 0;
+let localEditEpoch = 0;
 
 export function positionsMapFromNodes(nodes: OrgChartNode[]): Record<string, { x: number; y: number }> {
   const out: Record<string, { x: number; y: number }> = {};
@@ -57,8 +63,12 @@ function trimOrgChartFields(chart: OrgChartFile): OrgChartFile {
     title: (chart.title || '').trim(),
     organizationName: (chart.organizationName || '').trim(),
     scopeUnit: (chart.scopeUnit || '').trim(),
-    version: (chart.version || '1.0').trim(),
+    version: normalizeOrgVersion(chart.version),
     authorName: (chart.authorName || '').trim(),
+    preparedBy: chart.preparedBy !== undefined ? chart.preparedBy.trim() : undefined,
+    reviewedBy: chart.reviewedBy !== undefined ? chart.reviewedBy.trim() : undefined,
+    effectiveDate: chart.effectiveDate !== undefined ? chart.effectiveDate.trim() : undefined,
+    changeReason: chart.changeReason !== undefined ? chart.changeReason.trim() : undefined,
     nodes: chart.nodes.map((n) => ({
       ...n,
       code: (n.code || '').trim(),
@@ -79,6 +89,8 @@ interface OrgChartStoreState {
   selectedNodeId: string | null;
   pendingDeleteNodeId: string | null;
   linkedProjects: OrgChartLinkedProjectRef[];
+  revisions: OrgChartRevision[];
+  isLoadingRevisions: boolean;
   isLoading: boolean;
   isSaving: boolean;
   hasUnsavedChanges: boolean;
@@ -98,6 +110,13 @@ interface OrgChartStoreState {
   openOrgChart: (id: string) => Promise<boolean>;
   createOrgChart: (payload: Partial<OrgChartFile>) => Promise<OrgChartFile | null>;
   saveCurrentOrgChart: () => Promise<boolean>;
+  transitionOrgStatus: (
+    targetStatus: OrgChartStatus,
+    extra?: { reviewedBy?: string; effectiveDate?: string; changeReason?: string }
+  ) => Promise<boolean>;
+  loadRevisions: (id?: string) => Promise<void>;
+  createNewRevision: (changeReason?: string) => Promise<boolean>;
+  restoreRevision: (revisionId: string) => Promise<boolean>;
   duplicateOrgChart: (id: string, title?: string) => Promise<string | null>;
   deleteOrgChart: (id: string) => Promise<boolean>;
   refreshLinkedProjects: (id?: string) => Promise<void>;
@@ -142,6 +161,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   selectedNodeId: null,
   pendingDeleteNodeId: null,
   linkedProjects: [],
+  revisions: [],
+  isLoadingRevisions: false,
   isLoading: false,
   isSaving: false,
   hasUnsavedChanges: false,
@@ -169,6 +190,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       const rawChart = res.orgChart;
       const chart: OrgChartFile = {
         ...rawChart,
+        version: normalizeOrgVersion(rawChart.version),
         codeCounters: seedCodeCounters(rawChart.nodes, rawChart.codeCounters),
         positionsByDirection: rawChart.positionsByDirection || {
           [rawChart.layoutDirection]: positionsMapFromNodes(rawChart.nodes)
@@ -190,6 +212,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
         lastCreatedNodeId: null
       }));
       get().refreshLinkedProjects(id);
+      void get().loadRevisions(id);
       return true;
     } catch (err) {
       notifyErr(err, 'No se pudo abrir el organigrama.');
@@ -210,7 +233,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       set((s) => ({
         currentOrgChart: res.orgChart,
         nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
-        currentPermission: 'EDITOR',
+        currentPermission: 'APPROVER',
         isOwner: true,
         selectedNodeId: res.orgChart.nodes[0]?.id || null,
         pendingDeleteNodeId: null,
@@ -241,7 +264,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   saveCurrentOrgChart: async () => {
     const { currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return false;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return false;
 
     const trimmed = trimOrgChartFields(currentOrgChart);
     if (!trimmed.title) {
@@ -262,25 +285,155 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       return false;
     }
 
+    const epochAtStart = localEditEpoch;
     set({ isSaving: true });
     try {
       const res = await OrgChartService.save(trimmed.id, trimmed);
       // Importante: nunca borrar past/future al autoguardar (PST-134)
       set((s) => {
         const latest = s.currentOrgChart;
-        const stillMatches = latest && latest.id === res.orgChart.id && !s.hasUnsavedChanges;
+        const noConcurrentEdit = latest && latest.id === res.orgChart.id && localEditEpoch === epochAtStart;
         return {
-          currentOrgChart: stillMatches ? res.orgChart : latest,
+          currentOrgChart: noConcurrentEdit
+            ? res.orgChart
+            : latest && latest.id === res.orgChart.id
+            ? { ...latest, version: res.orgChart.version, updatedAt: res.orgChart.updatedAt }
+            : latest,
           nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
-          hasUnsavedChanges: false,
+          hasUnsavedChanges: !noConcurrentEdit,
           lastSavedAt: new Date().toISOString(),
           isSaving: false
         };
       });
       await get().loadOrgChartList();
+      void get().loadRevisions(trimmed.id);
       return true;
     } catch (err) {
       notifyErr(err, 'No se pudo guardar el organigrama.');
+      set({ isSaving: false });
+      return false;
+    }
+  },
+
+  transitionOrgStatus: async (
+    targetStatus: OrgChartStatus,
+    extra?: { reviewedBy?: string; effectiveDate?: string; changeReason?: string }
+  ) => {
+    const { currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || !hasOrgEditAccess(currentPermission)) return false;
+    const candidate = trimOrgChartFields({
+      ...currentOrgChart,
+      ...extra,
+      status: targetStatus
+    });
+    const { emptyNameIds, duplicateCodeIds } = validateOrgChartUnits(candidate.nodes);
+    if (!candidate.title || emptyNameIds.length > 0 || duplicateCodeIds.length > 0) {
+      useUiStore
+        .getState()
+        .showNotification('Corregí el título y las unidades antes de cambiar el estado documental.', 'warning');
+      return false;
+    }
+
+    set({ isSaving: true });
+    try {
+      if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
+      const res = await OrgChartService.save(candidate.id, candidate, { changeReason: extra?.changeReason });
+      localEditEpoch++;
+      set((s) => ({
+        currentOrgChart: res.orgChart,
+        nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
+        hasUnsavedChanges: false,
+        lastSavedAt: new Date().toISOString(),
+        isSaving: false
+      }));
+      await Promise.all([get().loadOrgChartList(), get().loadRevisions(candidate.id)]);
+      useUiStore
+        .getState()
+        .showNotification(`Organigrama actualizado a v${normalizeOrgVersion(res.orgChart.version)}.`, 'success');
+      return true;
+    } catch (err) {
+      notifyErr(err, 'No se pudo cambiar el estado del organigrama.');
+      set({ isSaving: false });
+      return false;
+    }
+  },
+
+  loadRevisions: async (id?: string) => {
+    const targetId = id || get().currentOrgChart?.id;
+    if (!targetId) {
+      set({ revisions: [], isLoadingRevisions: false });
+      return;
+    }
+    set({ isLoadingRevisions: true });
+    try {
+      const revisions = await OrgChartService.listRevisions(targetId);
+      set({ revisions, isLoadingRevisions: false });
+    } catch {
+      set({ revisions: [], isLoadingRevisions: false });
+    }
+  },
+
+  createNewRevision: async (changeReason?: string) => {
+    const { currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || !hasOrgEditAccess(currentPermission)) return false;
+    set({ isSaving: true });
+    try {
+      if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
+      const res = await OrgChartService.createRevision(currentOrgChart.id, changeReason);
+      localEditEpoch++;
+      lastBurstKey = '';
+      set((s) => ({
+        currentOrgChart: res.orgChart,
+        nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
+        hasUnsavedChanges: false,
+        lastSavedAt: new Date().toISOString(),
+        isSaving: false,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false
+      }));
+      await Promise.all([get().loadOrgChartList(), get().loadRevisions(currentOrgChart.id)]);
+      useUiStore
+        .getState()
+        .showNotification(`Nueva revisión v${normalizeOrgVersion(res.orgChart.version)} en Borrador lista para editar.`, 'success');
+      return true;
+    } catch (err) {
+      notifyErr(err, 'No se pudo crear una nueva revisión.');
+      set({ isSaving: false });
+      return false;
+    }
+  },
+
+  restoreRevision: async (revisionId: string) => {
+    const { currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || !hasOrgEditAccess(currentPermission)) return false;
+    set({ isSaving: true });
+    try {
+      if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
+      const res = await OrgChartService.restoreRevision(currentOrgChart.id, revisionId);
+      localEditEpoch++;
+      lastBurstKey = '';
+      set((s) => ({
+        currentOrgChart: res.orgChart,
+        nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
+        selectedNodeId: null,
+        hasUnsavedChanges: false,
+        lastSavedAt: new Date().toISOString(),
+        isSaving: false,
+        fitViewNonce: s.fitViewNonce + 1,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false
+      }));
+      await Promise.all([get().loadOrgChartList(), get().loadRevisions(currentOrgChart.id)]);
+      useUiStore
+        .getState()
+        .showNotification(`Versión restaurada en borrador v${normalizeOrgVersion(res.orgChart.version)}.`, 'success');
+      return true;
+    } catch (err) {
+      notifyErr(err, 'No se pudo restaurar la versión.');
       set({ isSaving: false });
       return false;
     }
@@ -339,7 +492,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   pushHistorySnapshot: (description = 'Cambio en organigrama', burstKey?: string) => {
     const { currentOrgChart, currentPermission, past } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return;
     const now = Date.now();
     if (burstKey && burstKey === lastBurstKey && now - lastBurstAt < 800) {
       lastBurstAt = now;
@@ -358,11 +511,14 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   undo: () => {
     const { past, future, currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR' || past.length === 0) return false;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart) || past.length === 0) {
+      return false;
+    }
     const prev = past[past.length - 1];
     const nextPast = past.slice(0, -1);
     const nextFuture = [createOrgSnapshot(currentOrgChart, prev.description), ...future].slice(0, 50);
     lastBurstKey = '';
+    localEditEpoch++;
     set((s) => ({
       currentOrgChart: prev.chart,
       nodesCacheByChartId: { ...s.nodesCacheByChartId, [prev.chart.id]: prev.chart.nodes },
@@ -380,11 +536,14 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   redo: () => {
     const { past, future, currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR' || future.length === 0) return false;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart) || future.length === 0) {
+      return false;
+    }
     const nextSnap = future[0];
     const nextFuture = future.slice(1);
     const nextPast = pushOrgHistory(past, createOrgSnapshot(currentOrgChart, nextSnap.description));
     lastBurstKey = '';
+    localEditEpoch++;
     set((s) => ({
       currentOrgChart: nextSnap.chart,
       nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextSnap.chart.id]: nextSnap.chart.nodes },
@@ -406,10 +565,13 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   },
 
   setCurrentOrgChart: (chart: OrgChartFile, skipSave = false, snapshotDesc?: string, burstKey?: string) => {
-    const canEdit = get().currentPermission === 'EDITOR';
+    const { currentPermission, currentOrgChart } = get();
+    const canEdit = canModifyOrgChartContent(currentPermission, currentOrgChart);
+    if (!skipSave && !canEdit) return;
     if (canEdit && !skipSave && snapshotDesc) {
       get().pushHistorySnapshot(snapshotDesc, burstKey);
     }
+    localEditEpoch++;
     set((s) => ({
       currentOrgChart: chart,
       nodesCacheByChartId: { ...s.nodesCacheByChartId, [chart.id]: chart.nodes },
@@ -422,6 +584,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   clearCurrentOrgChart: () => {
     if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
     lastBurstKey = '';
+    localEditEpoch++;
     set({
       orgChartList: [],
       currentOrgChart: null,
@@ -431,6 +594,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       selectedNodeId: null,
       pendingDeleteNodeId: null,
       linkedProjects: [],
+      revisions: [],
       hasUnsavedChanges: false,
       past: [],
       future: [],
@@ -447,7 +611,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   addUnitNode: (parentId: string | null, unitKind: OrgUnitKind = 'DEPARTMENT', isStaff = false) => {
     const { currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return null;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return null;
 
     if (parentId) {
       const parent = currentOrgChart.nodes.find((n) => n.id === parentId);
@@ -507,6 +671,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     };
 
     lastBurstKey = '';
+    localEditEpoch++;
     set((s) => ({
       currentOrgChart: nextChart,
       nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
@@ -521,9 +686,10 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   updateUnitNode: (nodeId: string, updates: Partial<OrgChartNode>, burstKey?: string) => {
     const { currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return;
 
     get().pushHistorySnapshot('Editar unidad', burstKey);
+    localEditEpoch++;
 
     let updatedNodes = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, ...updates } : n));
     const needsRelayout = updates.isStaff !== undefined || updates.unitKind !== undefined || updates.parentId !== undefined;
@@ -552,10 +718,11 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   moveUnitPosition: (nodeId: string, position: { x: number; y: number }, pushUndo = false) => {
     const { currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return;
     if (pushUndo) {
       get().pushHistorySnapshot('Mover unidad');
     }
+    localEditEpoch++;
     const nextNodes = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, position } : n));
     const nextChart: OrgChartFile = {
       ...currentOrgChart,
@@ -576,7 +743,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   reparentUnitNode: (nodeId: string, newParentId: string | null) => {
     const { currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return false;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return false;
     if (wouldCreateCycle(currentOrgChart.nodes, nodeId, newParentId)) {
       useUiStore
         .getState()
@@ -594,6 +761,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     }
 
     get().pushHistorySnapshot('Cambiar superior jerárquico');
+    localEditEpoch++;
     const updated = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, parentId: newParentId } : n));
     const laidOut = layoutOrgChartNodes(updated, currentOrgChart.layoutDirection);
     const nextChart: OrgChartFile = { ...currentOrgChart, nodes: laidOut };
@@ -609,13 +777,14 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   deleteUnitNode: (nodeId: string, mode: 'subtree' | 'reassign', reassignParentId: string | null = null) => {
     const { currentOrgChart, currentPermission } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
+    if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return;
 
     const target = currentOrgChart.nodes.find((n) => n.id === nodeId);
     if (!target) return;
 
     const seeded = seedCodeCounters(currentOrgChart.nodes, currentOrgChart.codeCounters);
     get().pushHistorySnapshot(mode === 'subtree' ? `Eliminar rama ${target.code}` : `Eliminar ${target.code}`);
+    localEditEpoch++;
 
     let remaining: OrgChartNode[];
     if (mode === 'subtree') {
@@ -651,11 +820,12 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   applyAutoLayout: (direction?: OrgChartLayoutDirection) => {
     const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart) return;
+    const canModify = canModifyOrgChartContent(currentPermission, currentOrgChart);
     const prevDir = currentOrgChart.layoutDirection;
     const nextDir = direction || prevDir;
     const isDirectionSwitch = Boolean(direction && direction !== prevDir);
 
-    if (currentPermission === 'EDITOR') {
+    if (canModify) {
       get().pushHistorySnapshot(direction ? `Cambiar orientación a ${nextDir}` : 'Auto-ordenar organigrama');
     }
 
@@ -684,7 +854,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       nodes: nextNodes
     };
     lastBurstKey = '';
-    if (currentPermission === 'EDITOR') {
+    if (canModify) {
+      localEditEpoch++;
       set((s) => ({
         currentOrgChart: nextChart,
         nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },

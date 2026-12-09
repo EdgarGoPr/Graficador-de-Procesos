@@ -2,9 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
+  CheckCircle2,
   ExternalLink,
+  Eye,
   GitFork,
+  History,
+  Lock,
   Plus,
+  Send,
   ShieldCheck,
   Trash2,
   X
@@ -23,7 +28,17 @@ import {
   wouldCreateOrgChartCycle
 } from '../../services/orgChartLayout';
 import { OrgChartService } from '../../services/orgChartService';
-import type { OrgChartStatus, OrgUnitKind } from '../../types/orgChart';
+import {
+  canModifyOrgChartContent,
+  formatOrgVersion,
+  hasOrgApproveAccess,
+  hasOrgEditAccess,
+  isOrgChartLocked,
+  type OrgChartRevision,
+  type OrgChartStatus,
+  type OrgUnitKind
+} from '../../types/orgChart';
+import { OrgChartRevisionModal } from './OrgChartRevisionModal';
 
 interface OrgChartPropertiesPanelProps {
   onCloseMobile?: () => void;
@@ -40,6 +55,13 @@ const UNIT_KINDS: { value: OrgUnitKind; label: string }[] = [
 
 const COLORS = ['#0284C7', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#06B6D4', '#64748B'];
 
+const STATUS_LABELS: Record<OrgChartStatus, string> = {
+  DRAFT: 'Borrador',
+  IN_REVIEW: 'En Revisión',
+  APPROVED: 'Aprobado',
+  EFFECTIVE: 'Vigente'
+};
+
 export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = ({ onCloseMobile }) => {
   const {
     currentOrgChart,
@@ -47,6 +69,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
     selectedNodeId,
     orgChartList,
     linkedProjects,
+    revisions,
+    isLoadingRevisions,
+    isSaving,
     nodesCacheByChartId,
     setCurrentOrgChart,
     openOrgChart,
@@ -54,13 +79,17 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
     updateUnitNode,
     reparentUnitNode,
     requestDeleteNode,
-    pushHistorySnapshot
+    pushHistorySnapshot,
+    transitionOrgStatus,
+    createNewRevision,
+    restoreRevision
   } = useOrgChartStore();
   const { openProject } = useProjectStore();
   const { acquireCanvasLock, currentUser } = useAuthStore();
   const { setActiveView, showNotification } = useUiStore();
 
   const [activeTab, setActiveTab] = useState<'UNIT' | 'CHART' | 'PROCESSES'>('UNIT');
+  const [previewRevision, setPreviewRevision] = useState<OrgChartRevision | null>(null);
   const [subOrgNodesMap, setSubOrgNodesMap] = useState<Record<string, typeof currentOrgChart extends null ? never : NonNullable<typeof currentOrgChart>['nodes']>>({});
 
   // Hidrata caché de nodos de otros organigramas disponibles para detectar ciclos A -> B -> A al instante
@@ -124,7 +153,10 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
   }, [linkedProjects, selectedNode]);
 
   if (!currentOrgChart) return null;
-  const canEdit = currentPermission === 'EDITOR';
+  const canEditAccess = hasOrgEditAccess(currentPermission);
+  const canApprove = hasOrgApproveAccess(currentPermission);
+  const isLocked = isOrgChartLocked(currentOrgChart);
+  const canEdit = canModifyOrgChartContent(currentPermission, currentOrgChart);
 
   const isSelectedNameEmpty = Boolean(selectedNode && unitValidation.emptyNameIds.includes(selectedNode.id));
   const isSelectedCodeDuplicate = Boolean(selectedNode && unitValidation.duplicateCodeIds.includes(selectedNode.id));
@@ -251,6 +283,42 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {isLocked && (
+          <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs space-y-2">
+            <div className="flex items-center gap-1.5 font-bold text-sky-300">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Solo lectura · Estado {STATUS_LABELS[currentOrgChart.status]} ({formatOrgVersion(currentOrgChart.version)})
+              </span>
+            </div>
+            <p className="text-[11px] text-theme-text-muted leading-snug">
+              Los documentos aprobados o vigentes no pueden modificarse directamente (ISO 9001 7.5).
+            </p>
+            {canEditAccess && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => void createNewRevision()}
+                  className="px-2.5 py-1.5 rounded-lg bg-theme-accent text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                >
+                  Crear nueva revisión
+                </button>
+                {currentOrgChart.status === 'APPROVED' && canApprove && (
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => void transitionOrgStatus('EFFECTIVE')}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Marcar como Vigente
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {structureWarnings.length > 0 && (
           <div
             role="status"
@@ -604,15 +672,14 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
               </div>
               <div>
                 <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
-                  Versión
+                  Versión (automática)
                 </label>
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={currentOrgChart.version}
-                  onChange={(e) => updateChartMeta({ version: e.target.value }, `chart_${currentOrgChart.id}_version`)}
-                  className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-mono text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
-                />
+                <div
+                  title="La versión sube automáticamente en Borrador/Revisión (menor) y al Aprobar (mayor)."
+                  className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle/70 border border-theme-border text-xs font-mono font-bold text-[#F59E0B]"
+                >
+                  {formatOrgVersion(currentOrgChart.version)}
+                </div>
               </div>
             </div>
 
@@ -646,23 +713,223 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
               />
             </div>
 
-            <div>
-              <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
-                Estado
-              </label>
-              <select
-                disabled={!canEdit}
-                value={currentOrgChart.status}
-                onChange={(e) =>
-                  updateChartMeta({ status: e.target.value as OrgChartStatus }, `chart_${currentOrgChart.id}_status`)
-                }
-                className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
-              >
-                <option value="DRAFT">Borrador</option>
-                <option value="IN_REVIEW">En Revisión</option>
-                <option value="APPROVED">Aprobado</option>
-                <option value="EFFECTIVE">Vigente</option>
-              </select>
+            {/* Flujo de estados ISO 9001 / ISO 45001 */}
+            <div className="p-3 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono font-bold uppercase text-theme-text-muted">
+                  Estado documental
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-theme-surface border border-theme-border text-[11px] font-mono font-bold text-theme-accent">
+                  {STATUS_LABELS[currentOrgChart.status] || currentOrgChart.status}
+                </span>
+              </div>
+
+              {canEditAccess && (
+                <div className="flex flex-wrap gap-1.5">
+                  {currentOrgChart.status === 'DRAFT' && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void transitionOrgStatus('IN_REVIEW')}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>Enviar a Revisión</span>
+                    </button>
+                  )}
+
+                  {currentOrgChart.status === 'IN_REVIEW' && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void transitionOrgStatus('DRAFT')}
+                      className="px-2.5 py-1.5 rounded-lg bg-theme-surface hover:bg-theme-surface-hover text-theme-text border border-theme-border text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      Volver a Borrador
+                    </button>
+                  )}
+
+                  {(currentOrgChart.status === 'DRAFT' || currentOrgChart.status === 'IN_REVIEW') && (
+                    <button
+                      type="button"
+                      disabled={isSaving || !canApprove}
+                      title={
+                        canApprove
+                          ? 'Aprobar organigrama (incrementa versión mayor y bloquea edición)'
+                          : 'Solo usuarios con rol Revisor/Aprobador o Administrador pueden aprobar'
+                      }
+                      onClick={() => void transitionOrgStatus('APPROVED')}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Aprobar versión</span>
+                    </button>
+                  )}
+
+                  {currentOrgChart.status === 'APPROVED' && canApprove && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void transitionOrgStatus('EFFECTIVE')}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Marcar como Vigente</span>
+                    </button>
+                  )}
+
+                  {isLocked && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void createNewRevision()}
+                      className="px-2.5 py-1.5 rounded-lg bg-theme-accent text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      Crear nueva revisión
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {!canApprove && canEdit && (
+                <p className="text-[10px] text-theme-text-muted leading-snug">
+                  Para pasar a <strong>Aprobado</strong> o <strong>Vigente</strong> necesitás rol de Revisor/Aprobador.
+                </p>
+              )}
+            </div>
+
+            {/* Control documental ISO 9001 7.5 */}
+            <div className="grid grid-cols-1 gap-2.5">
+              <div>
+                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  Elaborado por
+                </label>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={currentOrgChart.preparedBy ?? currentOrgChart.authorName ?? ''}
+                  onChange={(e) =>
+                    updateChartMeta({ preparedBy: e.target.value }, `chart_${currentOrgChart.id}_prep`)
+                  }
+                  placeholder="Responsable de elaboración"
+                  className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  Revisado por
+                </label>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={currentOrgChart.reviewedBy || ''}
+                  onChange={(e) =>
+                    updateChartMeta({ reviewedBy: e.target.value }, `chart_${currentOrgChart.id}_rev`)
+                  }
+                  placeholder="Revisor asignado"
+                  className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                    Fecha de vigencia
+                  </label>
+                  <input
+                    type="date"
+                    disabled={!canEdit}
+                    value={currentOrgChart.effectiveDate || ''}
+                    onChange={(e) =>
+                      updateChartMeta({ effectiveDate: e.target.value }, `chart_${currentOrgChart.id}_eff`)
+                    }
+                    className="w-full px-2.5 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                    Aprobado por
+                  </label>
+                  <div className="px-2.5 py-2 rounded-xl bg-theme-surface-subtle/60 border border-theme-border text-[11px] text-theme-text truncate">
+                    {currentOrgChart.approvedBy
+                      ? `${currentOrgChart.approvedBy}${
+                          currentOrgChart.approvedAt
+                            ? ` · ${new Date(currentOrgChart.approvedAt).toLocaleDateString('es-AR')}`
+                            : ''
+                        }`
+                      : 'Pendiente'}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  Motivo del cambio
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={!canEdit}
+                  value={currentOrgChart.changeReason || ''}
+                  onChange={(e) =>
+                    updateChartMeta({ changeReason: e.target.value }, `chart_${currentOrgChart.id}_reason`)
+                  }
+                  placeholder="Descripción breve de la modificación o emisión..."
+                  className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                />
+              </div>
+            </div>
+
+            {/* Historial de versiones */}
+            <div className="pt-2 border-t border-theme-border space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono font-bold uppercase text-theme-text-muted flex items-center gap-1">
+                  <History className="w-3.5 h-3.5 text-theme-accent" />
+                  <span>Historial de versiones ({revisions.length})</span>
+                </span>
+              </div>
+
+              {isLoadingRevisions ? (
+                <p className="text-xs text-theme-text-muted">Cargando historial...</p>
+              ) : revisions.length === 0 ? (
+                <p className="text-xs text-theme-text-muted bg-theme-surface-subtle p-3 rounded-xl border border-theme-border">
+                  Aún no hay revisiones registradas.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+                  {revisions.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="p-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono text-[11px] font-bold text-[#F59E0B]">
+                            {formatOrgVersion(rev.version)}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-theme-surface border border-theme-border text-theme-text-muted">
+                            {STATUS_LABELS[rev.status] || rev.status}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewRevision(rev)}
+                          className="flex items-center gap-1 text-[11px] font-bold text-sky-400 hover:underline cursor-pointer shrink-0"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>Ver / Restaurar</span>
+                        </button>
+                      </div>
+                      <div className="text-[10px] text-theme-text-muted truncate">
+                        {new Date(rev.createdAt).toLocaleString('es-AR')} · {rev.approvedBy || rev.authorName || 'Sistema'}
+                      </div>
+                      {rev.changeReason && (
+                        <div className="text-[11px] text-theme-text line-clamp-2">{rev.changeReason}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -754,6 +1021,15 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
           </div>
         )}
       </div>
+
+      <OrgChartRevisionModal
+        revision={previewRevision}
+        canRestore={canEditAccess}
+        onClose={() => setPreviewRevision(null)}
+        onRestore={async (revId) => {
+          await restoreRevision(revId);
+        }}
+      />
     </div>
   );
 };

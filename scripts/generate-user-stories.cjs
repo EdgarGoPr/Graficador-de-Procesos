@@ -1212,6 +1212,15 @@ function generateExcel() {
       criteriosAceptacion: '1. orgChartLayout.ts + OrgConnectorEdge ubican Staff lateral a mitad de nivel en TB/LR sin cruzar troncos ni aristas.\n2. positionsByDirection conserva posiciones por orientación + fitView animado (padding 0.15) + centrado en nodos nuevos.\n3. Controls con tooltips en español (Acercar, Alejar, Ajustar vista, Bloquear edición) y MiniMap oscuro coloreado por unidad.\n4. line-clamp-2 + title en tarjetas, encabezado ampliado y toast por encima del VersionBadge.\n5. Tests de geometría y reversibilidad en orgChartLayout.test.ts y orgChartHistory.test.ts.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / En desarrollo (fix/organigramas-qa)'
+    },
+    {
+      id: 'PST-136',
+      modulo: 'Organigramas Organizacionales (QA P2 · Control Documental ISO)',
+      titulo: 'Control de documentos ISO 9001/45001, versionado automático, flujo de aprobación, historial y rol Revisor/Aprobador',
+      historiaUsuario: 'Como responsable de Calidad, quiero un control documental completo en Organigramas con estados Borrador/En Revisión/Aprobado/Vigente, bloqueo tras aprobación, versionado automático mayor.menor, historial restaurable y rol Revisor/Aprobador, para cumplir ISO 9001/45001.',
+      criteriosAceptacion: '1. Migración 008_org_chart_governance.sql agrega rol APPROVER y tabla org_chart_revisions con backfill idempotente.\n2. Versión solo lectura mayor.menor unificada (v1.0) en ficha, dashboard y encabezado.\n3. Solo APPROVER/propietario/ADMIN aprueban; APPROVED y EFFECTIVE bloquean edición hasta "Crear nueva revisión".\n4. Historial de revisiones con vista previa (OrgChartRevisionModal) y restauración en nuevo borrador.\n5. OrgChartMembersModal con rol APPROVER, sin desborde horizontal y cierre con Escape/backdrop.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / En desarrollo (fix/organigramas-qa)'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

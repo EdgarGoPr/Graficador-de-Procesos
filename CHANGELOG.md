@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.9.0 – Organigramas QA (P2): Control Documental ISO 9001/45001, Estados y Versionado (2026-12-09) · `PST-136`
+
+Rama: `fix/organigramas-qa`. **Requiere ejecutar la migración `db/migrations/008_org_chart_governance.sql` en Neon.** Incremento **MINOR** por control documental completo ISO 9001 7.5 / ISO 45001 7.5 retrocompatible (`feat`).
+
+**Qué cambió**
+- **Migración `008_org_chart_governance.sql`:** amplía `org_chart_members` con el rol `APPROVER` (*Revisor/Aprobador*) y crea la tabla inmutable `org_chart_revisions` con RLS, permisos para `processtudio_app` y *backfill* automático de organigramas previos.
+- **Versionado automático `mayor.menor` y Ficha ISO (`server/routes/orgCharts.ts`, `OrgChartPropertiesPanel.tsx`):** versión de solo lectura unificada (`v1.0`) en encabezado, dashboard y ficha; sube menor al guardar en *Borrador*/*En Revisión*, sube mayor al *Aprobar*; incorpora *Elaborado por*, *Revisado por*, *Aprobado por* (usuario + fecha de servidor), *Fecha de vigencia* y *Motivo del cambio*.
+- **Flujo de estados y bloqueo (`DRAFT → IN_REVIEW → APPROVED → EFFECTIVE`):** solo `APPROVER` / propietario / `ADMIN` pueden aprobar; en *Aprobado* y *Vigente* el lienzo y panel pasan a solo lectura; el botón **Crear nueva revisión** genera un borrador manteniendo el historial aprobado.
+- **Historial de versiones (`OrgChartRevisionModal.tsx`):** lista cronológica con fecha, autor, estado y motivo, vista previa de unidades y restauración controlada en nuevo borrador.
+- **Editores y Revisores (`OrgChartMembersModal.tsx`):** rol `APPROVER`, arreglo del desborde horizontal del botón *Agregar*, cierre con `Escape` y clic afuera, y selector depurado a roles de escritura/aprobación.
+
 ## 3.8.0 – Organigramas QA (P1): Disposición Staff, Tema Oscuro React Flow y Vistas (2026-12-09) · `PST-135`
 
 Rama: `fix/organigramas-qa`. **Sin migraciones de base.** Incremento **MINOR** por mejoras de diseño, layout y experiencia visual retrocompatibles (`feat`).

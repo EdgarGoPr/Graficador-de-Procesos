@@ -42,6 +42,12 @@ import {
 } from 'lucide-react';
 import { MobileNavDrawer, NavSection } from './MobileNavDrawer';
 import { useLayoutMode } from '../../hooks/useBreakpoint';
+import {
+  canModifyOrgChartContent,
+  formatOrgVersion,
+  hasOrgApproveAccess,
+  isOrgChartLocked
+} from '../../types/orgChart';
 
 interface HeaderProps {
   onOpenNewProjectModal: () => void;
@@ -198,8 +204,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
   const handleSave = async () => {
     if (activeView === 'ORG_EDITOR') {
       if (!currentOrgChart) return;
-      if (orgPermission !== 'EDITOR') {
-        showNotification('Tenés acceso de solo lectura sobre este organigrama.', 'warning');
+      if (!canModifyOrgChartContent(orgPermission, currentOrgChart)) {
+        showNotification(
+          isOrgChartLocked(currentOrgChart)
+            ? 'Este organigrama está Aprobado/Vigente (solo lectura). Creá una nueva revisión para editarlo.'
+            : 'Tenés acceso de solo lectura sobre este organigrama.',
+          'warning'
+        );
         return;
       }
       const ok = await saveCurrentOrgChart();
@@ -364,7 +375,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             </div>
             {activeView === 'ORG_EDITOR' && currentOrgChart ? (
               <div className="text-xs text-theme-text-muted font-mono truncate leading-tight">
-                {currentOrgChart.code} · v{currentOrgChart.version}
+                {currentOrgChart.code} · {formatOrgVersion(currentOrgChart.version)}
               </div>
             ) : currentProject && activeView !== 'DASHBOARD' && activeView !== 'ORG_DASHBOARD' ? (
               <div className="text-xs text-theme-text-muted font-mono truncate leading-tight">
@@ -384,19 +395,25 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                     {currentOrgChart.title}
                   </span>
                   <span
-                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border ${
-                      orgPermission === 'EDITOR'
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                      canModifyOrgChartContent(orgPermission, currentOrgChart)
                         ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
                         : 'text-sky-400 bg-sky-500/10 border-sky-500/30'
                     }`}
                   >
-                    {orgPermission === 'EDITOR' ? 'Editor' : 'Solo Lectura'}
+                    {isOrgChartLocked(currentOrgChart)
+                      ? 'Solo Lectura (Vigente/Aprob.)'
+                      : hasOrgApproveAccess(orgPermission)
+                      ? 'Aprobador'
+                      : orgPermission === 'EDITOR'
+                      ? 'Editor'
+                      : 'Solo Lectura'}
                   </span>
                 </div>
                 <div className="flex items-center space-x-2 text-[10px] text-theme-text-muted font-mono">
                   <span className="text-theme-accent font-semibold">{currentOrgChart.code}</span>
                   <span>&bull;</span>
-                  <span className="text-[#F59E0B] font-semibold">v{currentOrgChart.version}</span>
+                  <span className="text-[#F59E0B] font-semibold">{formatOrgVersion(currentOrgChart.version)}</span>
                   <span>&bull;</span>
                   <span>{currentOrgChart.nodes.length} unidades</span>
                 </div>
@@ -822,7 +839,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           </button>
 
           {/* OrgChart Save Action (When editing an Org Chart) */}
-          {activeView === 'ORG_EDITOR' && currentOrgChart && orgPermission === 'EDITOR' && (
+          {activeView === 'ORG_EDITOR' && currentOrgChart && canModifyOrgChartContent(orgPermission, currentOrgChart) && (
             <button
               onClick={handleSave}
               disabled={isOrgSaving}

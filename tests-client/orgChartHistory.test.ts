@@ -17,7 +17,10 @@ vi.mock('../src/services/orgChartService', () => ({
     listMembers: vi.fn(),
     setMemberPermission: vi.fn(),
     removeMember: vi.fn(),
-    listLinkedProjects: vi.fn(async () => [])
+    listLinkedProjects: vi.fn(async () => []),
+    listRevisions: vi.fn(async () => []),
+    createRevision: vi.fn(),
+    restoreRevision: vi.fn()
   }
 }));
 

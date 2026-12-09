@@ -44,6 +44,11 @@ import { useUiStore } from '../../store/useUiStore';
 import { computeSafeScale, expandToIntegerRect, EXPORT_MARGIN, unionRects } from '../../utils/exportBounds';
 import { setPngDpi } from '../../utils/pngMetadata';
 import type { SheetSnap } from '../../utils/bottomSheetSnap';
+import {
+  canModifyOrgChartContent,
+  hasOrgEditAccess,
+  isOrgChartLocked
+} from '../../types/orgChart';
 import { BottomSheet } from '../common/BottomSheet';
 import { OrgChartDeleteModal } from './OrgChartDeleteModal';
 import { OrgChartMembersModal } from './OrgChartMembersModal';
@@ -160,7 +165,8 @@ const OrgChartEditorInner: React.FC = () => {
     requestDeleteNode,
     deleteUnitNode,
     applyAutoLayout,
-    openOrgChart
+    openOrgChart,
+    createNewRevision
   } = useOrgChartStore();
   const { setActiveView, showNotification, theme } = useUiStore();
   const rf = useReactFlow();
@@ -173,7 +179,9 @@ const OrgChartEditorInner: React.FC = () => {
   const [isCanvasLocked, setIsCanvasLocked] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
 
-  const canEdit = currentPermission === 'EDITOR';
+  const canEditAccess = hasOrgEditAccess(currentPermission);
+  const isDocLocked = isOrgChartLocked(currentOrgChart);
+  const canEdit = canModifyOrgChartContent(currentPermission, currentOrgChart);
   const canManageMembers = currentUser?.role === 'ADMIN' || isOwner;
   const isLightTheme = theme === 'light';
 
@@ -426,6 +434,18 @@ const OrgChartEditorInner: React.FC = () => {
             <span className="hidden sm:inline">Organigramas</span>
           </button>
 
+          {!canEdit && isDocLocked && canEditAccess && (
+            <button
+              type="button"
+              onClick={() => void createNewRevision()}
+              className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 text-xs font-bold cursor-pointer"
+              title="Documento aprobado/vigente: crear nueva revisión en borrador para editar"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nueva revisión</span>
+            </button>
+          )}
+
           {canEdit && (
             <>
               <button
@@ -593,7 +613,19 @@ const OrgChartEditorInner: React.FC = () => {
               >
                 <Maximize2 className="w-4 h-4" />
               </ControlButton>
-              {canEdit && (
+              {!canEdit && isDocLocked && canEditAccess && (
+            <button
+              type="button"
+              onClick={() => void createNewRevision()}
+              className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 text-xs font-bold cursor-pointer"
+              title="Documento aprobado/vigente: crear nueva revisión en borrador para editar"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nueva revisión</span>
+            </button>
+          )}
+
+          {canEdit && (
                 <ControlButton
                   onClick={() => setIsCanvasLocked((v) => !v)}
                   title={isCanvasLocked ? 'Desbloquear edición' : 'Bloquear edición'}

@@ -15,7 +15,13 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
 import { hasUserModuleAccess } from '../../types/auth';
-import type { OrgChartStatus, OrgChartSummary } from '../../types/orgChart';
+import {
+  formatOrgVersion,
+  hasOrgApproveAccess,
+  hasOrgEditAccess,
+  type OrgChartStatus,
+  type OrgChartSummary
+} from '../../types/orgChart';
 import { NewOrgChartModal } from './NewOrgChartModal';
 
 const STATUS_BADGE: Record<OrgChartStatus, { label: string; cls: string }> = {
@@ -228,7 +234,7 @@ export const OrgChartDashboard: React.FC = () => {
                           {badge.label}
                         </span>
                         <span className="px-2 py-0.5 rounded-md border border-theme-border bg-theme-surface-subtle text-[10px] font-mono text-theme-text-muted">
-                          v{item.version}
+                          {formatOrgVersion(item.version)}
                         </span>
                       </div>
                     </div>
@@ -247,12 +253,18 @@ export const OrgChartDashboard: React.FC = () => {
                       </span>
                       <span
                         className={`px-2 py-1 rounded-lg border ${
-                          item.myPermission === 'EDITOR'
+                          hasOrgEditAccess(item.myPermission)
                             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
                             : 'bg-sky-500/10 border-sky-500/30 text-sky-400'
                         }`}
                       >
-                        {item.isOwner ? 'Propietario' : item.myPermission === 'EDITOR' ? 'Editor' : 'Solo Lectura'}
+                        {item.isOwner
+                          ? 'Propietario'
+                          : hasOrgApproveAccess(item.myPermission)
+                          ? 'Revisor / Aprobador'
+                          : item.myPermission === 'EDITOR'
+                          ? 'Editor'
+                          : 'Solo Lectura'}
                       </span>
                     </div>
                   </div>
