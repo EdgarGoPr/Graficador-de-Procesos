@@ -1,10 +1,12 @@
 import React, { memo, useState, useRef, useCallback, useEffect } from 'react';
 import { BaseEdge, EdgeLabelRenderer, EdgeProps, useInternalNode, useNodes, useReactFlow, useViewport, type InternalNode } from '@xyflow/react';
 import { snapToNodeBorder, type NodeBox } from '../../../utils/edgeAnchors';
-import { getSmartEdgePath, getPointOnSvgPath, getClosestRatioOnSvgPath } from '../../../utils/smartRouting';
+import { getSmartEdgePath, getPointOnSvgPath, getClosestRatioOnSvgPath, computeOrthogonalEdgeLayoutHints } from '../../../utils/smartRouting';
 import {
   resolveEdgeControlPoints,
   resolveEdgeRoutingMode,
+  resolveProjectDefaultRoutingMode,
+  edgeStyleToRoutingMode,
   toRelativeControlPoints,
   insertOrPickControlPointAt,
   distributeControlPointsOnPath,
@@ -14,7 +16,7 @@ import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useProjectStore } from '../../../store/useProjectStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { GripVertical } from 'lucide-react';
-import { useIsExportRender } from '../../export/ExportRenderContext';
+import { useIsExportRender, useExportEdgeStyle } from '../../export/ExportRenderContext';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const SequenceFlowEdge = memo(({
@@ -35,6 +37,7 @@ export const SequenceFlowEdge = memo(({
   // En la exportación (PST-117) el conector se dibuja siempre como no seleccionado
   // y sus extremos se apoyan en el borde del nodo (los handles no se dibujan).
   const isExportRender = useIsExportRender();
+  const exportEdgeStyle = useExportEdgeStyle();
   const selected = isExportRender ? false : selectedProp;
   const sourceInternal = useInternalNode(source);
   const targetInternal = useInternalNode(target);
@@ -66,7 +69,10 @@ export const SequenceFlowEdge = memo(({
   const selectEdge = useCanvasStore((state) => state.selectEdge);
   const isCanvasLocked = useCanvasStore((state) => state.isCanvasLocked);
   const currentCanvasPermission = useAuthStore((state) => state.currentCanvasPermission);
-  const defaultRoutingMode = useProjectStore((state) => state.currentProject?.defaultRoutingMode);
+  const currentProject = useProjectStore((state) => state.currentProject);
+  const projectDefaultMode = isExportRender && exportEdgeStyle
+    ? edgeStyleToRoutingMode(exportEdgeStyle)
+    : resolveProjectDefaultRoutingMode(currentProject);
   const canEditEdge =
     !isExportRender &&
     !isCanvasLocked &&
@@ -107,14 +113,22 @@ export const SequenceFlowEdge = memo(({
     }, 60);
   }, []);
 
-  const resolvedPoints = resolveEdgeControlPoints(data, sourcePoint, targetPoint);
+  const sourceNode = nodes.find((n) => n.id === source);
+  const targetNode = nodes.find((n) => n.id === target);
+  const resolvedPoints = resolveEdgeControlPoints(data, sourcePoint, targetPoint, {
+    sourcePos: sourceNode?.position,
+    targetPos: targetNode?.position,
+  });
   const hasExplicitPoints = resolvedPoints.length > 0;
   const pointsCount = Math.max(
     1,
     Math.min(4, data?.controlPointsCount || (hasExplicitPoints ? resolvedPoints.length : 1))
   );
   const existingPoints = resolvedPoints.slice(0, pointsCount);
-  const routingMode = resolveEdgeRoutingMode(data, defaultRoutingMode);
+  const routingMode = resolveEdgeRoutingMode(data, projectDefaultMode);
+  const orthoHint = routingMode === 'ORTHOGONAL'
+    ? computeOrthogonalEdgeLayoutHints(getEdges() as any, nodes as any, projectDefaultMode).get(id)
+    : undefined;
 
   const [edgePath, labelX, labelY] = getSmartEdgePath({
     sourceX,
@@ -129,6 +143,9 @@ export const SequenceFlowEdge = memo(({
     padding: 24,
     controlPoints: existingPoints.length > 0 ? existingPoints : undefined,
     routingMode,
+    sourceOffsetPx: orthoHint?.sourceOffsetPx,
+    targetOffsetPx: orthoHint?.targetOffsetPx,
+    channelOffsetPx: orthoHint?.channelOffsetPx,
   });
 
   const conditionText = data?.conditionText;
@@ -175,6 +192,7 @@ export const SequenceFlowEdge = memo(({
     if (clean.length === 0) {
       updateEdgeData(id, {
         relativeControlPoints: undefined,
+        migratedAnchor: undefined,
         controlPoints: undefined,
         controlPoint: undefined,
         controlPointsCount: undefined,
@@ -184,6 +202,7 @@ export const SequenceFlowEdge = memo(({
     const rel = toRelativeControlPoints(clean, sourcePoint, targetPoint);
     updateEdgeData(id, {
       relativeControlPoints: rel,
+      migratedAnchor: undefined,
       controlPoints: clean,
       controlPoint: clean[0],
       controlPointsCount: clean.length,

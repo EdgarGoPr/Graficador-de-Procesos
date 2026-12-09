@@ -6,7 +6,15 @@ import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { StorageService } from '../../services/storageService';
 import { AuditLoggerService } from '../../services/auditLoggerService';
-import type { EdgeRoutingMode } from '../../types/process';
+import type { ProjectEdgeStyle } from '../../types/project';
+import {
+  applyEdgeStyleToProject,
+  edgeStyleToRoutingMode,
+  countEdgeStyleExceptions,
+  resolveProjectDefaultRoutingMode,
+  routingModeToEdgeStyle
+} from '../../utils/edgeControlPoints';
+import { ApplyEdgeStyleConfirmModal } from './ApplyEdgeStyleConfirmModal';
 import {
   X,
   Pencil,
@@ -52,7 +60,9 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   const [orgUnit, setOrgUnit] = useState('');
   const [objective, setObjective] = useState('');
   const [linkedOrgChartId, setLinkedOrgChartId] = useState('');
-  const [defaultRoutingMode, setDefaultRoutingMode] = useState<EdgeRoutingMode>('ORTHOGONAL');
+  const [edgeStyle, setEdgeStyle] = useState<ProjectEdgeStyle>('orthogonal');
+  const [isApplyAllConfirmOpen, setIsApplyAllConfirmOpen] = useState(false);
+  const [exceptionsCount, setExceptionsCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -64,7 +74,8 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       setOrgUnit(project.organizationUnit || '');
       setObjective(project.processObjective || '');
       setLinkedOrgChartId('');
-      setDefaultRoutingMode('ORTHOGONAL');
+      setEdgeStyle('curved');
+      setExceptionsCount(0);
 
       // Load full project to ensure full objective is populated
       setIsLoading(true);
@@ -78,7 +89,9 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             setObjective(fullProj.documentControl.processObjective || '');
           }
           setLinkedOrgChartId(fullProj?.linkedOrgChartId || '');
-          setDefaultRoutingMode(fullProj?.defaultRoutingMode === 'CURVED' ? 'CURVED' : 'ORTHOGONAL');
+          const resolvedMode = resolveProjectDefaultRoutingMode(fullProj);
+          setEdgeStyle(routingModeToEdgeStyle(resolvedMode));
+          setExceptionsCount(fullProj ? countEdgeStyleExceptions(fullProj) : 0);
         })
         .catch((err) => {
           console.warn('Error al cargar datos completos del proyecto para edición:', err);
@@ -133,7 +146,8 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       fullProject.documentControl.organizationUnit = orgUnit.trim() || fullProject.documentControl.organizationUnit;
       fullProject.documentControl.processObjective = objective.trim() || fullProject.documentControl.processObjective;
       fullProject.documentControl.updatedAt = now;
-      fullProject.defaultRoutingMode = defaultRoutingMode;
+      fullProject.edgeStyle = edgeStyle;
+      fullProject.defaultRoutingMode = edgeStyleToRoutingMode(edgeStyle);
       if (linkedOrgChartId) {
         fullProject.linkedOrgChartId = linkedOrgChartId;
       } else {
@@ -325,23 +339,33 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             </select>
           </div>
 
-          {/* Default Routing Mode */}
-          <div>
-            <label className="flex items-center text-[11px] font-bold text-theme-text mb-1">
-              Trazado predeterminado de conectores
-            </label>
+          {/* Default Edge Style */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="flex items-center text-[11px] font-bold text-theme-text">
+                Estilo predeterminado de conectores
+              </label>
+              <button
+                type="button"
+                disabled={isLoading || isSaving}
+                onClick={() => setIsApplyAllConfirmOpen(true)}
+                className="text-[11px] font-semibold text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
+              >
+                Aplicar estilo a todos los conectores
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               {([
-                { value: 'ORTHOGONAL' as const, label: 'Ortogonal (BPMN)' },
-                { value: 'CURVED' as const, label: 'Curvo' }
+                { value: 'curved' as const, label: 'Curvo' },
+                { value: 'orthogonal' as const, label: 'Ortogonal (BPMN)' }
               ]).map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   disabled={isLoading || isSaving}
-                  onClick={() => setDefaultRoutingMode(opt.value)}
+                  onClick={() => setEdgeStyle(opt.value)}
                   className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors ${
-                    defaultRoutingMode === opt.value
+                    edgeStyle === opt.value
                       ? 'bg-sky-500/15 border-sky-500 text-sky-400'
                       : 'bg-theme-surface-subtle border-theme-border text-theme-text-muted hover:text-theme-text'
                   }`}
@@ -350,6 +374,9 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
                 </button>
               ))}
             </div>
+            <p className="text-[10px] text-theme-text-muted">
+              Afecta a los conectores que heredan del proyecto. Los conectores con excepción propia la conservan salvo que apliques a todos.
+            </p>
           </div>
 
           {/* Process Objective */}
@@ -389,6 +416,36 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
           </div>
         </form>
       </div>
+
+      <ApplyEdgeStyleConfirmModal
+        isOpen={isApplyAllConfirmOpen}
+        targetStyle={edgeStyle}
+        exceptionsCount={exceptionsCount}
+        onCancel={() => setIsApplyAllConfirmOpen(false)}
+        onConfirm={async () => {
+          setIsApplyAllConfirmOpen(false);
+          if (currentProject && currentProject.fileName === project.fileName) {
+            useProjectStore.getState().applyEdgeStyleToAll(edgeStyle);
+            setExceptionsCount(0);
+            showNotification('✅ Estilo aplicado a todos los conectores (podés revertirlo con Deshacer).', 'success');
+            return;
+          }
+          setIsSaving(true);
+          try {
+            const loaded = await StorageService.loadProject(project.fileName);
+            if (loaded) {
+              const updated = applyEdgeStyleToProject(loaded, edgeStyle);
+              await StorageService.saveProject(updated);
+              setExceptionsCount(0);
+              showNotification('✅ Estilo aplicado y guardado en todos los conectores del proyecto.', 'success');
+            }
+          } catch (err: any) {
+            showNotification(err?.message || 'Error al aplicar estilo a los conectores.', 'error');
+          } finally {
+            setIsSaving(false);
+          }
+        }}
+      />
     </div>,
     document.body
   );

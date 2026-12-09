@@ -1,8 +1,22 @@
 import { ProcessProjectFile } from '../types/project';
 import { Position } from '@xyflow/react';
-import { getSmartEdgePath, getPointOnSvgPath } from '../utils/smartRouting';
+import { getSmartEdgePath, getPointOnSvgPath, computeOrthogonalEdgeLayoutHints } from '../utils/smartRouting';
 import { resolveNodeTextColors } from '../utils/nodeContrast';
-import { resolveEdgeControlPoints, resolveEdgeRoutingMode } from '../utils/edgeControlPoints';
+import {
+  resolveEdgeControlPoints,
+  resolveEdgeRoutingMode,
+  resolveProjectDefaultRoutingMode,
+  estimateEdgeEndpointsFromNodes
+} from '../utils/edgeControlPoints';
+
+function inferHandlePosition(handleId: string | null | undefined, fallback: Position): Position {
+  const lower = (handleId || '').toLowerCase();
+  if (lower.includes('top')) return Position.Top;
+  if (lower.includes('bottom')) return Position.Bottom;
+  if (lower.includes('left')) return Position.Left;
+  if (lower.includes('right')) return Position.Right;
+  return fallback;
+}
 
 function escapeXml(str: any): string {
   if (str === null || str === undefined) return '';
@@ -102,37 +116,44 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
     });
 
   // 2. Draw Connections (Edges)
+  const projectDefaultMode = resolveProjectDefaultRoutingMode(project);
+  const orthoHints = computeOrthogonalEdgeLayoutHints(edges as any, nodes as any, projectDefaultMode);
+
   edges.forEach((edge) => {
     const sNode = nodeMap.get(edge.source);
     const tNode = nodeMap.get(edge.target);
     if (!sNode || !tNode) return;
 
-    const sWidth = (sNode.measured?.width || sNode.width || 210) as number;
-    const sHeight = (sNode.measured?.height || sNode.height || 120) as number;
-    const tHeight = (tNode.measured?.height || tNode.height || 120) as number;
-
-    const x1 = sNode.position.x + sWidth;
-    const y1 = sNode.position.y + sHeight / 2;
-    const x2 = tNode.position.x;
-    const y2 = tNode.position.y + tHeight / 2;
+    const endpoints = estimateEdgeEndpointsFromNodes(edge as any, nodes as any);
+    const x1 = endpoints ? endpoints.source.x : sNode.position.x + ((sNode.measured?.width || sNode.width || 210) as number);
+    const y1 = endpoints ? endpoints.source.y : sNode.position.y + ((sNode.measured?.height || sNode.height || 120) as number) / 2;
+    const x2 = endpoints ? endpoints.target.x : tNode.position.x;
+    const y2 = endpoints ? endpoints.target.y : tNode.position.y + ((tNode.measured?.height || tNode.height || 120) as number) / 2;
 
     const edgeData = edge.data as Record<string, any> | undefined;
     const color = edgeData?.strokeColor || '#38BDF8';
-    const controlPoints = resolveEdgeControlPoints(edgeData, { x: x1, y: y1 }, { x: x2, y: y2 });
-    const routingMode = resolveEdgeRoutingMode(edgeData, project.defaultRoutingMode);
+    const controlPoints = resolveEdgeControlPoints(edgeData, { x: x1, y: y1 }, { x: x2, y: y2 }, {
+      sourcePos: sNode.position,
+      targetPos: tNode.position,
+    });
+    const routingMode = resolveEdgeRoutingMode(edgeData, projectDefaultMode);
+    const hint = routingMode === 'ORTHOGONAL' ? orthoHints.get(edge.id) : undefined;
 
     const [pathD, labelMidX, labelMidY] = getSmartEdgePath({
       sourceX: x1,
       sourceY: y1,
-      sourcePosition: Position.Right,
+      sourcePosition: inferHandlePosition(edge.sourceHandle, Position.Right),
       targetX: x2,
       targetY: y2,
-      targetPosition: Position.Left,
+      targetPosition: inferHandlePosition(edge.targetHandle, Position.Left),
       nodes,
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
       controlPoints: controlPoints.length > 0 ? controlPoints : undefined,
       routingMode,
+      sourceOffsetPx: hint?.sourceOffsetPx,
+      targetOffsetPx: hint?.targetOffsetPx,
+      channelOffsetPx: hint?.channelOffsetPx,
     });
 
     const isAssoc = !!edgeData?.isAssociation;

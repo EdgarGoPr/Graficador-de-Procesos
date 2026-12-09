@@ -5,26 +5,52 @@ import type {
   RelativeControlPoint,
   SequenceFlowData
 } from '../types/process';
-import type { ProcessProjectFile } from '../types/project';
+import type { ProcessProjectFile, ProjectEdgeStyle } from '../types/project';
 
 export interface CanvasPoint {
   x: number;
   y: number;
 }
 
-export const DEFAULT_BPMN_ROUTING_MODE: EdgeRoutingMode = 'ORTHOGONAL';
+/** Valor seguro para proyectos existentes sin configuración explícita: Curvo (PST-141). */
+export const LEGACY_PROJECT_EDGE_STYLE: ProjectEdgeStyle = 'curved';
+/** Valor por defecto para proyectos NUEVOS creados en el editor: Ortogonal (PST-141). */
+export const NEW_PROJECT_EDGE_STYLE: ProjectEdgeStyle = 'orthogonal';
+
+export function edgeStyleToRoutingMode(edgeStyle?: ProjectEdgeStyle): EdgeRoutingMode {
+  return edgeStyle === 'orthogonal' ? 'ORTHOGONAL' : 'CURVED';
+}
+
+export function routingModeToEdgeStyle(mode?: EdgeRoutingMode): ProjectEdgeStyle {
+  return mode === 'ORTHOGONAL' ? 'orthogonal' : 'curved';
+}
+
+/**
+ * Resuelve el estilo por defecto del proyecto respetando compatibilidad con proyectos existentes:
+ * - Si tiene `edgeStyle` ('curved' | 'orthogonal'), lo usa.
+ * - Si no tiene `edgeStyle` pero sí `defaultRoutingMode === 'ORTHOGONAL'`, devuelve 'ORTHOGONAL'.
+ * - Cualquier proyecto legado previo a v03.11 (sin ninguno de los dos) permanece en 'CURVED'.
+ */
+export function resolveProjectDefaultRoutingMode(
+  project?: Pick<ProcessProjectFile, 'edgeStyle' | 'defaultRoutingMode'> | null
+): EdgeRoutingMode {
+  if (project?.edgeStyle === 'curved') return 'CURVED';
+  if (project?.edgeStyle === 'orthogonal') return 'ORTHOGONAL';
+  if (project?.defaultRoutingMode === 'ORTHOGONAL') return 'ORTHOGONAL';
+  return 'CURVED';
+}
 
 export function resolveEdgeRoutingMode(
   edgeData?: Partial<SequenceFlowData>,
-  projectDefault?: EdgeRoutingMode
+  projectDefault?: EdgeRoutingMode | ProjectEdgeStyle
 ): EdgeRoutingMode {
   if (edgeData?.routingMode === 'CURVED' || edgeData?.routingMode === 'ORTHOGONAL') {
     return edgeData.routingMode;
   }
-  if (projectDefault === 'CURVED' || projectDefault === 'ORTHOGONAL') {
-    return projectDefault;
+  if (projectDefault === 'orthogonal' || projectDefault === 'ORTHOGONAL') {
+    return 'ORTHOGONAL';
   }
-  return DEFAULT_BPMN_ROUTING_MODE;
+  return 'CURVED';
 }
 
 /** Convierte un punto absoluto del lienzo en coordenadas relativas al eje origen -> destino. */
@@ -57,8 +83,8 @@ export function toRelativeControlPoint(
   const offset = rx * nx + ry * ny;
 
   return {
-    t: Math.round(t * 10000) / 10000,
-    offset: Math.round(offset * 100) / 100
+    t: Math.round(t * 100000) / 100000,
+    offset: Math.round(offset * 1000) / 1000
   };
 }
 
@@ -121,13 +147,45 @@ export function toRelativeControlPoints(
   return ordered.map((p) => toRelativeControlPoint(p, source, target));
 }
 
-/** Resuelve los puntos absolutos activos de un conector priorizando relativeControlPoints. */
+function samePointApprox(a?: { x: number; y: number }, b?: { x: number; y: number }): boolean {
+  if (!a || !b) return false;
+  return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
+}
+
+/**
+ * Resuelve los puntos absolutos activos de un conector:
+ * - Si fue migrado automáticamente desde puntos legados y los nodos origen/destino siguen en su
+ *   posición original (`migratedAnchor`), devuelve exactamente las coordenadas originales (`0 px` de desvío).
+ * - Si los nodos se movieron o los puntos fueron editados en relativo, proyecta `relativeControlPoints`.
+ */
 export function resolveEdgeControlPoints(
   data: Partial<SequenceFlowData> | undefined,
   source: CanvasPoint,
-  target: CanvasPoint
+  target: CanvasPoint,
+  currentNodePositions?: { sourcePos?: { x: number; y: number }; targetPos?: { x: number; y: number } }
 ): CanvasPoint[] {
   if (!data) return [];
+
+  const legacyAbs: CanvasPoint[] =
+    Array.isArray(data.controlPoints) && data.controlPoints.length > 0
+      ? data.controlPoints
+      : data.controlPoint
+      ? [data.controlPoint]
+      : [];
+
+  if (
+    data.migratedAnchor &&
+    legacyAbs.length > 0 &&
+    (!currentNodePositions ||
+      (samePointApprox(currentNodePositions.sourcePos, data.migratedAnchor.sourcePos) &&
+        samePointApprox(currentNodePositions.targetPos, data.migratedAnchor.targetPos)))
+  ) {
+    const maxCount =
+      typeof data.controlPointsCount === 'number' && data.controlPointsCount > 0
+        ? Math.min(4, data.controlPointsCount)
+        : Math.min(4, legacyAbs.length);
+    return sortControlPointsAlongEdge(legacyAbs.slice(0, maxCount), source, target);
+  }
 
   if (Array.isArray(data.relativeControlPoints) && data.relativeControlPoints.length > 0) {
     const maxCount =
@@ -140,16 +198,12 @@ export function resolveEdgeControlPoints(
     return sortControlPointsAlongEdge(resolved, source, target);
   }
 
-  if (Array.isArray(data.controlPoints) && data.controlPoints.length > 0) {
+  if (legacyAbs.length > 0) {
     const maxCount =
       typeof data.controlPointsCount === 'number' && data.controlPointsCount > 0
         ? Math.min(4, data.controlPointsCount)
-        : Math.min(4, data.controlPoints.length);
-    return sortControlPointsAlongEdge(data.controlPoints.slice(0, maxCount), source, target);
-  }
-
-  if (data.controlPoint) {
-    return [{ ...data.controlPoint }];
+        : Math.min(4, legacyAbs.length);
+    return sortControlPointsAlongEdge(legacyAbs.slice(0, maxCount), source, target);
   }
 
   return [];
@@ -211,7 +265,6 @@ export function distributeControlPointsOnPath(
     }
 
     if (!chosen) {
-      // Fallback extremo para conectores muy cortos: elige el candidato más alejado de los existentes
       let bestDist = -1;
       for (const ratio of candidateRatios) {
         const candidate = sampleAtRatio(ratio);
@@ -263,10 +316,7 @@ export function insertOrPickControlPointAt(
 
   const snappedClick = { x: Math.round(clickPos.x), y: Math.round(clickPos.y) };
   let nextList: CanvasPoint[];
-  if (ordered.length < maxPoints) {
-    nextList = [...ordered, snappedClick];
-  } else {
-    // Si ya hay 4 puntos, reemplaza el más cercano al clic para no perder coherencia
+  if (ordered.length >= maxPoints) {
     let replaceIdx = 0;
     let bestD = Infinity;
     ordered.forEach((p, idx) => {
@@ -276,7 +326,9 @@ export function insertOrPickControlPointAt(
         replaceIdx = idx;
       }
     });
-    nextList = ordered.map((p, i) => (i === replaceIdx ? snappedClick : p));
+    nextList = ordered.map((p, idx) => (idx === replaceIdx ? snappedClick : p));
+  } else {
+    nextList = [...ordered, snappedClick];
   }
 
   const sorted = sortControlPointsAlongEdge(nextList, source, target);
@@ -287,7 +339,53 @@ export function insertOrPickControlPointAt(
   };
 }
 
-/** Estima los puntos de anclaje origen y destino cuando no hay handles medidos por el DOM (migración / exportación). */
+function getFallbackNodeDims(n: Node<BpmnNodeData>): { w: number; h: number } {
+  const mw = n.measured?.width ?? n.width ?? (n.style?.width as number | undefined);
+  const mh = n.measured?.height ?? n.height ?? (n.style?.height as number | undefined);
+  if (typeof mw === 'number' && typeof mh === 'number' && mw > 0 && mh > 0) {
+    return { w: mw, h: mh };
+  }
+  const type = n.type || n.data?.nodeType || '';
+  if (type === 'StartEvent' || type === 'EndEvent' || type === 'TimerBoundaryEvent') {
+    return { w: 100, h: 110 };
+  }
+  if (type === 'ExclusiveGateway' || type === 'ParallelGateway') {
+    return { w: 150, h: 150 };
+  }
+  if (type === 'StickyNote') {
+    return { w: 170, h: 120 };
+  }
+  if (n.data?.displayMode === 'title_only') {
+    return type === 'SubProcess' ? { w: 180, h: 75 } : { w: 170, h: 70 };
+  }
+  if (n.data?.orientation === 'vertical') {
+    return { w: 160, h: 200 };
+  }
+  if (type === 'SubProcess') {
+    return { w: 240, h: 145 };
+  }
+  return { w: 220, h: 140 };
+}
+
+function resolveHandleAnchorPoint(
+  node: Node<BpmnNodeData>,
+  handleId: string | null | undefined,
+  defaultSide: 'left' | 'right'
+): CanvasPoint {
+  const { w, h } = getFallbackNodeDims(node);
+  const x = node.position?.x ?? 0;
+  const y = node.position?.y ?? 0;
+  const lower = (handleId || '').toLowerCase();
+
+  if (lower.includes('top')) return { x: x + w / 2, y };
+  if (lower.includes('bottom')) return { x: x + w / 2, y: y + h };
+  if (lower.includes('left')) return { x, y: y + h / 2 };
+  if (lower.includes('right')) return { x: x + w, y: y + h / 2 };
+
+  return defaultSide === 'right' ? { x: x + w, y: y + h / 2 } : { x, y: y + h / 2 };
+}
+
+/** Estima los puntos de anclaje origen y destino cuando no hay handles medidos por el DOM. */
 export function estimateEdgeEndpointsFromNodes(
   edge: Edge<SequenceFlowData>,
   nodes: Node<BpmnNodeData>[]
@@ -296,30 +394,16 @@ export function estimateEdgeEndpointsFromNodes(
   const tNode = nodes.find((n) => n.id === edge.target);
   if (!sNode || !tNode) return null;
 
-  const getDims = (n: Node<BpmnNodeData>) => {
-    const w = (n.measured?.width ?? n.width ?? (n.style?.width as number | undefined)) || 210;
-    const h = (n.measured?.height ?? n.height ?? (n.style?.height as number | undefined)) || 120;
-    return { w: Number(w), h: Number(h) };
-  };
-
-  const sD = getDims(sNode);
-  const tD = getDims(tNode);
-
   return {
-    source: {
-      x: (sNode.position?.x ?? 0) + sD.w,
-      y: (sNode.position?.y ?? 0) + sD.h / 2
-    },
-    target: {
-      x: tNode.position?.x ?? 0,
-      y: (tNode.position?.y ?? 0) + tD.h / 2
-    }
+    source: resolveHandleAnchorPoint(sNode, edge.sourceHandle, 'right'),
+    target: resolveHandleAnchorPoint(tNode, edge.targetHandle, 'left')
   };
 }
 
 /**
  * Migra de forma idempotente conectores con controlPoints/controlPoint absolutos heredados
- * hacia relativeControlPoints, manteniendo intactas las trayectorias guardadas (incluyendo subprocesos).
+ * hacia relativeControlPoints, conservando `migratedAnchor` para preservar 0 px de desvío
+ * mientras los nodos no se hayan desplazado.
  */
 export function migrateGraphEdgesControlPoints(
   nodes: Node<BpmnNodeData>[],
@@ -343,7 +427,9 @@ export function migrateGraphEdgesControlPoints(
     if (alreadyRelative || legacyAbs.length === 0) return edge;
 
     const endpoints = estimateEdgeEndpointsFromNodes(edge, nodes);
-    if (!endpoints) return edge;
+    const sNode = nodes.find((n) => n.id === edge.source);
+    const tNode = nodes.find((n) => n.id === edge.target);
+    if (!endpoints || !sNode || !tNode) return edge;
 
     const rels = toRelativeControlPoints(legacyAbs, endpoints.source, endpoints.target);
     changed = true;
@@ -352,7 +438,11 @@ export function migrateGraphEdgesControlPoints(
       data: {
         ...data,
         controlPointsCount: Math.max(1, Math.min(4, data.controlPointsCount || rels.length)),
-        relativeControlPoints: rels
+        relativeControlPoints: rels,
+        migratedAnchor: {
+          sourcePos: { x: sNode.position.x, y: sNode.position.y },
+          targetPos: { x: tNode.position.x, y: tNode.position.y }
+        }
       }
     };
   });
@@ -384,9 +474,20 @@ export function migrateGraphEdgesControlPoints(
 
 export function migrateProjectEdgeControlPoints(project: ProcessProjectFile): ProcessProjectFile {
   const migrated = migrateGraphEdgesControlPoints(project.nodes || [], project.edges || []);
-  if (!migrated.changed) return project;
+  // Proyectos previos sin `edgeStyle` ni `defaultRoutingMode` deben permanecer en 'curved' (PST-141)
+  const expectedStyle: ProjectEdgeStyle =
+    project.edgeStyle === 'orthogonal' ||
+    (!project.edgeStyle && project.defaultRoutingMode === 'ORTHOGONAL')
+      ? 'orthogonal'
+      : 'curved';
+  const expectedRouting = edgeStyleToRoutingMode(expectedStyle);
+  const styleChanged = project.edgeStyle !== expectedStyle || project.defaultRoutingMode !== expectedRouting;
+
+  if (!migrated.changed && !styleChanged) return project;
   return {
     ...project,
+    edgeStyle: expectedStyle,
+    defaultRoutingMode: expectedRouting,
     nodes: migrated.nodes,
     edges: migrated.edges
   };
@@ -407,6 +508,7 @@ export function clearCustomEdgeTrajectories(edges: Edge<SequenceFlowData>[]): Ed
         target: edge.data?.target || edge.target,
         ...edge.data,
         relativeControlPoints: undefined,
+        migratedAnchor: undefined,
         controlPoints: undefined,
         controlPoint: undefined,
         controlPointsCount: undefined
@@ -439,6 +541,72 @@ export function clearProjectCustomEdgeTrajectories(project: ProcessProjectFile):
 }
 
 /**
+ * Aplica un estilo de conector (`curved` | `orthogonal`) a todo el proyecto,
+ * limpiando excepciones individuales en el nivel raíz y todos los subprocesos.
+ */
+export function applyEdgeStyleToProject(
+  project: ProcessProjectFile,
+  style: ProjectEdgeStyle
+): ProcessProjectFile {
+  const routingMode = edgeStyleToRoutingMode(style);
+  const clearOverrides = (edges: Edge<SequenceFlowData>[]): Edge<SequenceFlowData>[] =>
+    edges.map((edge) => ({
+      ...edge,
+      data: {
+        id: edge.data?.id || edge.id,
+        source: edge.data?.source || edge.source,
+        target: edge.data?.target || edge.target,
+        ...edge.data,
+        routingMode: undefined
+      }
+    }));
+
+  const clearDeepNodes = (nodes: Node<BpmnNodeData>[]): Node<BpmnNodeData>[] =>
+    nodes.map((node) => {
+      if (!node.data?.subProcessCanvas) return node;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          subProcessCanvas: {
+            nodes: clearDeepNodes(node.data.subProcessCanvas.nodes || []),
+            edges: clearOverrides(node.data.subProcessCanvas.edges || [])
+          }
+        }
+      };
+    });
+
+  return {
+    ...project,
+    edgeStyle: style,
+    defaultRoutingMode: routingMode,
+    nodes: clearDeepNodes(project.nodes || []),
+    edges: clearOverrides(project.edges || [])
+  };
+}
+
+/** Cuenta cuántos conectores en el proyecto tienen una excepción individual `routingMode`. */
+export function countEdgeStyleExceptions(project: ProcessProjectFile): number {
+  let count = 0;
+  const countEdges = (edges: Edge<SequenceFlowData>[]) => {
+    for (const e of edges) {
+      if (e.data?.routingMode === 'CURVED' || e.data?.routingMode === 'ORTHOGONAL') count++;
+    }
+  };
+  const walkNodes = (nodes: Node<BpmnNodeData>[]) => {
+    for (const n of nodes) {
+      if (n.data?.subProcessCanvas) {
+        countEdges(n.data.subProcessCanvas.edges || []);
+        walkNodes(n.data.subProcessCanvas.nodes || []);
+      }
+    }
+  };
+  countEdges(project.edges || []);
+  walkNodes(project.nodes || []);
+  return count;
+}
+
+/**
  * Tras mover o reordenar nodos, recalcula las coordenadas absolutas de caché (controlPoints/controlPoint)
  * a partir de relativeControlPoints para que cualquier vista/exportador coincida exactamente.
  */
@@ -450,8 +618,17 @@ export function syncEdgesControlPointsAfterNodeMove(
     if (!hasCustomEdgeTrajectory(edge.data)) return edge;
     const endpoints = estimateEdgeEndpointsFromNodes(edge, nodes);
     if (!endpoints) return edge;
-    const resolved = resolveEdgeControlPoints(edge.data, endpoints.source, endpoints.target);
+    const sNode = nodes.find((n) => n.id === edge.source);
+    const tNode = nodes.find((n) => n.id === edge.target);
+    const resolved = resolveEdgeControlPoints(edge.data, endpoints.source, endpoints.target, {
+      sourcePos: sNode?.position,
+      targetPos: tNode?.position
+    });
     if (resolved.length === 0) return edge;
+    const moved =
+      edge.data?.migratedAnchor &&
+      (!samePointApprox(sNode?.position, edge.data.migratedAnchor.sourcePos) ||
+        !samePointApprox(tNode?.position, edge.data.migratedAnchor.targetPos));
     return {
       ...edge,
       data: {
@@ -459,6 +636,7 @@ export function syncEdgesControlPointsAfterNodeMove(
         source: edge.data?.source || edge.source,
         target: edge.data?.target || edge.target,
         ...edge.data,
+        ...(moved ? { migratedAnchor: undefined } : {}),
         controlPoints: resolved,
         controlPoint: resolved[0],
         controlPointsCount: edge.data?.controlPointsCount || resolved.length,

@@ -5,6 +5,7 @@ import { useCanvasStore, getGraphForPath } from '../../store/useCanvasStore';
 import { PRESET_THEMES } from '../../types/theme';
 import { downloadSvgFile } from '../../services/imageExportService';
 import { exportDiagramPng, type PngBackground } from '../../services/pngExportService';
+import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../../utils/edgeControlPoints';
 import { exportMultiPageDiagramPdf } from '../../services/pdfDiagramExportService';
 import { exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
 import { downloadBpmnXmlFile } from '../../services/bpmnXmlExporter';
@@ -84,6 +85,7 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
         background: pngBackground,
         canvasBg: activeColors.canvasBg,
         dotGridColor: activeColors.dotGridColor,
+        edgeStyle: routingModeToEdgeStyle(resolveProjectDefaultRoutingMode(currentProject)),
         fileBaseName: `${currentProject.documentControl.documentCode}_${sanitize(currentProject.documentControl.documentTitle)}${levelSuffix}_HD`
       });
       const fmt = (n: number) => n.toLocaleString('es-AR');

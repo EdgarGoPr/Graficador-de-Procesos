@@ -1,9 +1,17 @@
-import { Node, Position, getBezierPath, getSmoothStepPath } from '@xyflow/react';
-import type { EdgeRoutingMode } from '../types/process';
+import { Node, Edge, Position, getBezierPath, getSmoothStepPath } from '@xyflow/react';
+import type { EdgeRoutingMode, SequenceFlowData } from '../types/process';
+import type { ProjectEdgeStyle } from '../types/project';
+import { estimateEdgeEndpointsFromNodes, resolveEdgeRoutingMode } from './edgeControlPoints';
 
 export interface Point {
   x: number;
   y: number;
+}
+
+export interface OrthogonalEdgeLayoutHint {
+  sourceOffsetPx: number;
+  targetOffsetPx: number;
+  channelOffsetPx: number;
 }
 
 export interface Box {
@@ -30,6 +38,175 @@ export interface SmartRoutingOptions {
   controlPoint?: Point;
   controlPoints?: Point[];
   controlPointsCount?: number;
+  sourceOffsetPx?: number;
+  targetOffsetPx?: number;
+  channelOffsetPx?: number;
+}
+
+function getHandleSideFromId(handleId: string | null | undefined, fallback: 'left' | 'right' | 'top' | 'bottom') {
+  const lower = (handleId || '').toLowerCase();
+  if (lower.includes('top')) return 'top';
+  if (lower.includes('bottom')) return 'bottom';
+  if (lower.includes('left')) return 'left';
+  if (lower.includes('right')) return 'right';
+  return fallback;
+}
+
+/**
+ * Calcula separaciones determinísticas para conectores ortogonales:
+ * - Reparte múltiples salidas o entradas del mismo lado de un nodo en distintos puntos de ese borde.
+ * - Separa en pasos de 10 px (rango 8-12 px) los conectores cuyos tramos comparten corredor.
+ */
+export function computeOrthogonalEdgeLayoutHints(
+  edges: Edge<SequenceFlowData>[],
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  nodes: Node<any>[],
+  projectDefault?: EdgeRoutingMode | ProjectEdgeStyle
+): Map<string, OrthogonalEdgeLayoutHint> {
+  const hints = new Map<string, OrthogonalEdgeLayoutHint>();
+  const orthoEdges = edges.filter(
+    (e) => resolveEdgeRoutingMode(e.data, projectDefault) === 'ORTHOGONAL'
+  );
+  if (orthoEdges.length === 0) return hints;
+
+  for (const e of orthoEdges) {
+    hints.set(e.id, { sourceOffsetPx: 0, targetOffsetPx: 0, channelOffsetPx: 0 });
+  }
+
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const nodeCenter = (id: string) => {
+    const n = nodeMap.get(id);
+    if (!n) return { x: 0, y: 0, w: 220, h: 120 };
+    const box = getNodeBox(n, 0);
+    return {
+      x: (box.minX + box.maxX) / 2,
+      y: (box.minY + box.maxY) / 2,
+      w: box.maxX - box.minX,
+      h: box.maxY - box.minY
+    };
+  };
+
+  // 1. Reparto de puertos por lado de nodo (salidas y entradas)
+  const sourceGroups = new Map<string, Edge<SequenceFlowData>[]>();
+  const targetGroups = new Map<string, Edge<SequenceFlowData>[]>();
+
+  for (const e of orthoEdges) {
+    const sSide = getHandleSideFromId(e.sourceHandle, 'right');
+    const tSide = getHandleSideFromId(e.targetHandle, 'left');
+    const sKey = `${e.source}:${sSide}`;
+    const tKey = `${e.target}:${tSide}`;
+    if (!sourceGroups.has(sKey)) sourceGroups.set(sKey, []);
+    if (!targetGroups.has(tKey)) targetGroups.set(tKey, []);
+    sourceGroups.get(sKey)!.push(e);
+    targetGroups.get(tKey)!.push(e);
+  }
+
+  for (const [key, group] of sourceGroups.entries()) {
+    if (group.length <= 1) continue;
+    const [nodeId, side] = key.split(':');
+    const dims = nodeCenter(nodeId);
+    const isHorizSide = side === 'left' || side === 'right';
+    const sideLen = isHorizSide ? dims.h : dims.w;
+    const step = Math.min(16, Math.max(10, Math.floor((sideLen * 0.55) / (group.length - 1))));
+    const sorted = [...group].sort((a, b) => {
+      const ca = nodeCenter(a.target);
+      const cb = nodeCenter(b.target);
+      const diff = isHorizSide ? ca.y - cb.y : ca.x - cb.x;
+      return Math.abs(diff) > 1 ? diff : a.id.localeCompare(b.id);
+    });
+    sorted.forEach((edge, idx) => {
+      const prev = hints.get(edge.id)!;
+      prev.sourceOffsetPx = Math.round((idx - (sorted.length - 1) / 2) * step);
+    });
+  }
+
+  for (const [key, group] of targetGroups.entries()) {
+    if (group.length <= 1) continue;
+    const [nodeId, side] = key.split(':');
+    const dims = nodeCenter(nodeId);
+    const isHorizSide = side === 'left' || side === 'right';
+    const sideLen = isHorizSide ? dims.h : dims.w;
+    const step = Math.min(16, Math.max(10, Math.floor((sideLen * 0.55) / (group.length - 1))));
+    const sorted = [...group].sort((a, b) => {
+      const ca = nodeCenter(a.source);
+      const cb = nodeCenter(b.source);
+      const diff = isHorizSide ? ca.y - cb.y : ca.x - cb.x;
+      return Math.abs(diff) > 1 ? diff : a.id.localeCompare(b.id);
+    });
+    sorted.forEach((edge, idx) => {
+      const prev = hints.get(edge.id)!;
+      prev.targetOffsetPx = Math.round((idx - (sorted.length - 1) / 2) * step);
+    });
+  }
+
+  // 2. Separación de tramos ortogonales paralelos en el mismo corredor (10 px, rango 8-12 px)
+  const CHANNEL_STEP = 10;
+  const forwardCorridors = new Map<string, Array<{ edge: Edge<SequenceFlowData>; src: Point; tgt: Point }>>();
+  const backwardCorridors = new Map<string, Array<{ edge: Edge<SequenceFlowData>; src: Point; tgt: Point }>>();
+
+  for (const e of orthoEdges) {
+    if (Array.isArray(e.data?.relativeControlPoints) && e.data!.relativeControlPoints!.length > 0) continue;
+    if (Array.isArray(e.data?.controlPoints) && e.data!.controlPoints!.length > 0) continue;
+    if (e.data?.controlPoint) continue;
+    const ep = estimateEdgeEndpointsFromNodes(e, nodes);
+    if (!ep) continue;
+
+    if (ep.target.x <= ep.source.x) {
+      const band = Math.round(Math.min(ep.source.y, ep.target.y) / 140);
+      const bKey = `back:${band}`;
+      if (!backwardCorridors.has(bKey)) backwardCorridors.set(bKey, []);
+      backwardCorridors.get(bKey)!.push({ edge: e, src: ep.source, tgt: ep.target });
+    } else {
+      const midBucket = Math.round(((ep.source.x + ep.target.x) / 2) / 48);
+      const fKey = `fwd:${midBucket}`;
+      if (!forwardCorridors.has(fKey)) forwardCorridors.set(fKey, []);
+      forwardCorridors.get(fKey)!.push({ edge: e, src: ep.source, tgt: ep.target });
+    }
+  }
+
+  for (const list of forwardCorridors.values()) {
+    if (list.length <= 1) continue;
+    const sorted = [...list].sort((a, b) => {
+      const dy = (a.src.y + a.tgt.y) - (b.src.y + b.tgt.y);
+      if (Math.abs(dy) > 1) return dy;
+      return a.edge.id.localeCompare(b.edge.id);
+    });
+    sorted.forEach((item, idx) => {
+      const offset = Math.round((idx - (sorted.length - 1) / 2) * CHANNEL_STEP);
+      const hint = hints.get(item.edge.id)!;
+      hint.channelOffsetPx = offset;
+      // Si dos tramos horizontales colineales comparten exactamente el mismo Y y ningún puerto fue desplazado, separar en Y también
+      if (
+        Math.abs(item.src.y - item.tgt.y) < 4 &&
+        hint.sourceOffsetPx === 0 &&
+        hint.targetOffsetPx === 0 &&
+        sorted.some(
+          (other) =>
+            other.edge.id !== item.edge.id &&
+            Math.abs(other.src.y - item.src.y) < 6 &&
+            Math.max(item.src.x, other.src.x) < Math.min(item.tgt.x, other.tgt.x)
+        )
+      ) {
+        hint.sourceOffsetPx = offset;
+        hint.targetOffsetPx = offset;
+      }
+    });
+  }
+
+  for (const list of backwardCorridors.values()) {
+    if (list.length <= 1) continue;
+    const sorted = [...list].sort((a, b) => {
+      const dx = a.src.x - b.src.x;
+      if (Math.abs(dx) > 1) return dx;
+      return a.edge.id.localeCompare(b.edge.id);
+    });
+    sorted.forEach((item, idx) => {
+      const hint = hints.get(item.edge.id)!;
+      hint.channelOffsetPx = Math.round((idx - (sorted.length - 1) / 2) * CHANNEL_STEP);
+    });
+  }
+
+  return hints;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -516,7 +693,9 @@ export function calculateBackwardLoopBypass(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   nodes: Node<any>[] = [],
   sourceNodeId?: string,
-  targetNodeId?: string
+  targetNodeId?: string,
+  routingMode: EdgeRoutingMode = 'CURVED',
+  channelOffsetPx = 0
 ): [string, number, number] {
   const sourceNode = nodes.find((n) => n.id === sourceNodeId);
   const targetNode = nodes.find((n) => n.id === targetNodeId);
@@ -570,12 +749,10 @@ export function calculateBackwardLoopBypass(
     (srcPos === Position.Top || srcPos === Position.Bottom) &&
     (tgtPos === Position.Top || tgtPos === Position.Bottom);
 
-  const routingMode = (optionsOrMode => optionsOrMode)(arguments.length > 7 ? (arguments[7] as EdgeRoutingMode) : 'CURVED');
-
   if (isVertical) {
-    const detourX = allMaxX + 50;
-    const bottomStubY = Math.max(src.y + 40, allMaxY + 35);
-    const topStubY = Math.min(tgt.y - 40, allMinY - 35);
+    const detourX = allMaxX + 50 + channelOffsetPx;
+    const bottomStubY = Math.max(src.y + 40, allMaxY + 35) + channelOffsetPx;
+    const topStubY = Math.min(tgt.y - 40, allMinY - 35) - channelOffsetPx;
 
     if (routingMode === 'ORTHOGONAL') {
       const path = buildRoundedOrthogonalPath(
@@ -609,10 +786,10 @@ export function calculateBackwardLoopBypass(
     routeAbove = allMinY - 45 >= 30;
   }
 
-  const detourY = routeAbove ? allMinY - 45 : allMaxY + 45;
+  const detourY = (routeAbove ? allMinY - 45 : allMaxY + 45) + (routeAbove ? -channelOffsetPx : channelOffsetPx);
 
-  const rightStubX = Math.max(src.x + 45, allMaxX + 35);
-  const leftStubX = Math.min(tgt.x - 45, allMinX - 35);
+  const rightStubX = Math.max(src.x + 45, allMaxX + 35) + channelOffsetPx;
+  const leftStubX = Math.min(tgt.x - 45, allMinX - 35) - channelOffsetPx;
   const midX = (rightStubX + leftStubX) / 2;
 
   if (routingMode === 'ORTHOGONAL') {
@@ -644,20 +821,30 @@ export function calculateBackwardLoopBypass(
  */
 export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: string, labelX: number, labelY: number] {
   const {
-    sourceX,
-    sourceY,
+    sourceX: rawSourceX,
+    sourceY: rawSourceY,
     sourcePosition = Position.Right,
-    targetX,
-    targetY,
+    targetX: rawTargetX,
+    targetY: rawTargetY,
     targetPosition = Position.Left,
     nodes = [],
     sourceNodeId,
     targetNodeId,
     padding = 16,
-    routingMode = 'ORTHOGONAL',
+    routingMode = 'CURVED',
     controlPoint,
-    controlPoints
+    controlPoints,
+    sourceOffsetPx = 0,
+    targetOffsetPx = 0,
+    channelOffsetPx = 0
   } = options;
+
+  const isSourceHoriz = sourcePosition === Position.Left || sourcePosition === Position.Right;
+  const isTargetHoriz = targetPosition === Position.Left || targetPosition === Position.Right;
+  const sourceX = routingMode === 'ORTHOGONAL' && !isSourceHoriz ? rawSourceX + sourceOffsetPx : rawSourceX;
+  const sourceY = routingMode === 'ORTHOGONAL' && isSourceHoriz ? rawSourceY + sourceOffsetPx : rawSourceY;
+  const targetX = routingMode === 'ORTHOGONAL' && !isTargetHoriz ? rawTargetX + targetOffsetPx : rawTargetX;
+  const targetY = routingMode === 'ORTHOGONAL' && isTargetHoriz ? rawTargetY + targetOffsetPx : rawTargetY;
 
   // 0. Manual control points (1 to 4 points)
   const manualPoints = controlPoints && controlPoints.length > 0
@@ -681,7 +868,7 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
 
   // 1. If this is a backward connection (connecting to a card before it), automatically route around cards
   if (isBackwardConnection(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition)) {
-    return (calculateBackwardLoopBypass as any)(
+    return calculateBackwardLoopBypass(
       { x: sourceX, y: sourceY },
       sourcePosition,
       { x: targetX, y: targetY },
@@ -689,7 +876,8 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
       nodes,
       sourceNodeId,
       targetNodeId,
-      routingMode
+      routingMode,
+      routingMode === 'ORTHOGONAL' ? channelOffsetPx : 0
     );
   }
 
@@ -705,6 +893,8 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
 
   const getDefaultAutoPath = (): [string, number, number] => {
     if (routingMode === 'ORTHOGONAL') {
+      const centerX = isSourceHoriz && isTargetHoriz ? Math.round((sourceX + targetX) / 2 + channelOffsetPx) : undefined;
+      const centerY = !isSourceHoriz && !isTargetHoriz ? Math.round((sourceY + targetY) / 2 + channelOffsetPx) : undefined;
       const [path, lx, ly] = getSmoothStepPath({
         sourceX,
         sourceY,
@@ -712,7 +902,9 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
         targetX,
         targetY,
         targetPosition,
-        borderRadius: 10
+        borderRadius: 10,
+        ...(centerX !== undefined ? { centerX } : {}),
+        ...(centerY !== undefined ? { centerY } : {})
       });
       return [path, lx, ly];
     }
@@ -751,7 +943,8 @@ export function getSmartEdgePath(options: SmartRoutingOptions): [pathString: str
     p3,
     targetPosition,
     collidingObstacles,
-    routingMode
+    routingMode,
+    routingMode === 'ORTHOGONAL' ? channelOffsetPx : 0
   );
 }
 
@@ -874,7 +1067,8 @@ function calculateCleanBypass(
   tgt: Point,
   tgtPos: Position,
   collidingObs: Box[],
-  routingMode: EdgeRoutingMode = 'ORTHOGONAL'
+  routingMode: EdgeRoutingMode = 'CURVED',
+  channelOffsetPx = 0
 ): [string, number, number] {
   let minObsY = Infinity;
   let maxObsY = -Infinity;
@@ -889,7 +1083,7 @@ function calculateCleanBypass(
   const distToBottom = Math.abs(midY - (maxObsY + 30));
 
   const routeAbove = (srcPos === Position.Top || tgtPos === Position.Top || distToTop <= distToBottom) && (srcPos !== Position.Bottom && tgtPos !== Position.Bottom);
-  const detourY = routeAbove ? minObsY - 30 : maxObsY + 30;
+  const detourY = (routeAbove ? minObsY - 30 : maxObsY + 30) + (routeAbove ? -channelOffsetPx : channelOffsetPx);
 
   const midX = (src.x + tgt.x) / 2;
   const c1x = srcPos === Position.Right ? src.x + 35 : (srcPos === Position.Left ? src.x - 35 : src.x);
@@ -899,8 +1093,8 @@ function calculateCleanBypass(
   const c2y = tgtPos === Position.Top ? tgt.y - 35 : (tgtPos === Position.Bottom ? tgt.y + 35 : tgt.y);
 
   if (routingMode === 'ORTHOGONAL') {
-    const exitX = srcPos === Position.Right ? src.x + 28 : srcPos === Position.Left ? src.x - 28 : src.x;
-    const enterX = tgtPos === Position.Left ? tgt.x - 28 : tgtPos === Position.Right ? tgt.x + 28 : tgt.x;
+    const exitX = (srcPos === Position.Right ? src.x + 28 : srcPos === Position.Left ? src.x - 28 : src.x) + channelOffsetPx;
+    const enterX = (tgtPos === Position.Left ? tgt.x - 28 : tgtPos === Position.Right ? tgt.x + 28 : tgt.x) - channelOffsetPx;
     const path = buildRoundedOrthogonalPath(
       [
         src,

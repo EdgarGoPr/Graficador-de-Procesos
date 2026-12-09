@@ -46,11 +46,15 @@ import { getSmartEdgePath, getPointOnSvgPath } from '../../utils/smartRouting';
 import {
   resolveEdgeControlPoints,
   resolveEdgeRoutingMode,
+  resolveProjectDefaultRoutingMode,
+  routingModeToEdgeStyle,
   toRelativeControlPoints,
   distributeControlPointsOnPath,
   estimateEdgeEndpointsFromNodes,
-  hasCustomEdgeTrajectory
+  hasCustomEdgeTrajectory,
+  countEdgeStyleExceptions
 } from '../../utils/edgeControlPoints';
+import { ApplyEdgeStyleConfirmModal } from '../modals/ApplyEdgeStyleConfirmModal';
 
 const CARD_BG_SWATCHES = [
   { label: 'Original', color: '' },
@@ -155,7 +159,8 @@ export const PropertiesPanel: React.FC = () => {
     setNodeRelatedCard
   } = useCanvasStore();
 
-  const { currentProject, setProjectData } = useProjectStore();
+  const { currentProject, setProjectData, applyEdgeStyleToAll } = useProjectStore();
+  const [isApplyEdgeStyleOpen, setIsApplyEdgeStyleOpen] = useState(false);
   const { setActiveRightTab, openSubProcessDetail, showNotification, setManageLanesModalOpen } = useUiStore();
   const { currentCanvasPermission } = useAuthStore();
   const isReadOnly = currentCanvasPermission === 'READ_ONLY';
@@ -365,8 +370,14 @@ export const PropertiesPanel: React.FC = () => {
               target: { x: 200, y: 0 }
             };
             const { source: srcPt, target: tgtPt } = endpoints;
-            const activeRoutingMode = resolveEdgeRoutingMode(edge.data, currentProject?.defaultRoutingMode);
-            const currentPoints = resolveEdgeControlPoints(edge.data, srcPt, tgtPt);
+            const projectDefaultMode = resolveProjectDefaultRoutingMode(currentProject);
+            const projectStyleLabel = projectDefaultMode === 'ORTHOGONAL' ? 'Ortogonal' : 'Curvo';
+            const activeRoutingMode = resolveEdgeRoutingMode(edge.data, projectDefaultMode);
+            const isInherited = !edge.data?.routingMode;
+            const currentPoints = resolveEdgeControlPoints(edge.data, srcPt, tgtPt, {
+              sourcePos: sourceNode?.position,
+              targetPos: targetNode?.position,
+            });
             const hasCustom = hasCustomEdgeTrajectory(edge.data);
             const count = Math.max(
               1,
@@ -390,6 +401,7 @@ export const PropertiesPanel: React.FC = () => {
               if (nextPts.length === 0) {
                 updateEdgeData(edge.id, {
                   relativeControlPoints: undefined,
+                  migratedAnchor: undefined,
                   controlPoints: undefined,
                   controlPoint: undefined,
                   controlPointsCount: nextCount,
@@ -399,20 +411,24 @@ export const PropertiesPanel: React.FC = () => {
               const rel = toRelativeControlPoints(nextPts, srcPt, tgtPt);
               updateEdgeData(edge.id, {
                 relativeControlPoints: rel,
+                migratedAnchor: undefined,
                 controlPoints: nextPts,
                 controlPoint: nextPts[0],
                 controlPointsCount: nextCount ?? nextPts.length,
               });
             };
 
+            const targetBulkStyle = routingModeToEdgeStyle(activeRoutingMode);
+            const exceptionsCount = currentProject ? countEdgeStyleExceptions(currentProject) : 0;
+
             return (
               <div className="space-y-3 pt-3 border-t border-theme-border">
                 {/* Modo de Trazado */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] font-mono text-theme-text-muted">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-theme-text-muted">
                     <span className="font-bold uppercase tracking-wider text-theme-text">Tipo de Trazado</span>
-                    <span className="text-[9px]">
-                      {edge.data?.routingMode ? 'Individual' : 'Del proyecto'}
+                    <span className={`text-[9px] font-semibold ${isInherited ? 'text-sky-400' : 'text-amber-400'}`}>
+                      {isInherited ? `Hereda del proyecto (${projectStyleLabel})` : 'Excepción individual'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-theme-surface-subtle border border-theme-border">
@@ -437,7 +453,43 @@ export const PropertiesPanel: React.FC = () => {
                       );
                     })}
                   </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    {!isInherited ? (
+                      <button
+                        type="button"
+                        onClick={() => updateEdgeData(edge.id, { routingMode: undefined })}
+                        className="text-[10px] text-sky-400 hover:underline flex items-center space-x-1"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Volver al del proyecto ({projectStyleLabel})</span>
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-theme-text-muted">Sin excepción propia</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsApplyEdgeStyleOpen(true)}
+                      className="text-[10px] font-semibold text-theme-accent hover:underline"
+                    >
+                      Aplicar estilo a todos los conectores
+                    </button>
+                  </div>
                 </div>
+
+                <ApplyEdgeStyleConfirmModal
+                  isOpen={isApplyEdgeStyleOpen}
+                  targetStyle={targetBulkStyle}
+                  exceptionsCount={exceptionsCount}
+                  onCancel={() => setIsApplyEdgeStyleOpen(false)}
+                  onConfirm={() => {
+                    setIsApplyEdgeStyleOpen(false);
+                    applyEdgeStyleToAll(targetBulkStyle);
+                    showNotification(
+                      `Estilo ${targetBulkStyle === 'orthogonal' ? 'Ortogonal' : 'Curvo'} aplicado a todos los conectores (podés revertir con Ctrl+Z).`,
+                      'success'
+                    );
+                  }}
+                />
 
                 <div className="flex items-center justify-between">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono flex items-center space-x-1">

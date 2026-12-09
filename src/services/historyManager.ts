@@ -1,10 +1,13 @@
 import { Node, Edge } from '@xyflow/react';
-import { BpmnNodeData, SequenceFlowData, PoolDefinition } from '../types/process';
+import { BpmnNodeData, SequenceFlowData, PoolDefinition, EdgeRoutingMode } from '../types/process';
+import type { ProjectEdgeStyle } from '../types/project';
 
 export interface CanvasSnapshot {
   nodes: Node<BpmnNodeData>[];
   edges: Edge<SequenceFlowData>[];
   pools: PoolDefinition[];
+  edgeStyle?: ProjectEdgeStyle;
+  defaultRoutingMode?: EdgeRoutingMode;
   description?: string;
   timestamp: number;
 }
@@ -12,18 +15,21 @@ export interface CanvasSnapshot {
 const MAX_HISTORY_LENGTH = 50;
 
 /**
- * Deep clones nodes, edges, and pools to create an immutable snapshot
+ * Deep clones nodes, edges, pools, and project edge routing style to create an immutable snapshot
  */
 export function createSnapshot(
   nodes: Node<BpmnNodeData>[],
   edges: Edge<SequenceFlowData>[],
   pools: PoolDefinition[],
-  description?: string
+  description?: string,
+  styleMeta?: { edgeStyle?: ProjectEdgeStyle; defaultRoutingMode?: EdgeRoutingMode }
 ): CanvasSnapshot {
   return {
     nodes: JSON.parse(JSON.stringify(nodes)),
     edges: JSON.parse(JSON.stringify(edges)),
     pools: JSON.parse(JSON.stringify(pools)),
+    edgeStyle: styleMeta?.edgeStyle,
+    defaultRoutingMode: styleMeta?.defaultRoutingMode,
     description: description || 'Modificación del proceso',
     timestamp: Date.now()
   };

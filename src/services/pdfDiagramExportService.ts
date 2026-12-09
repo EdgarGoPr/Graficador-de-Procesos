@@ -1,7 +1,24 @@
 import jsPDF from 'jspdf';
+import { Position } from '@xyflow/react';
 import { ProcessProjectFile } from '../types/project';
 import { PrintFrame, PageFormat, PageOrientation, DEFAULT_PAGE_DIMENSIONS } from '../types/printFrame';
 import { resolveNodeTextColors } from '../utils/nodeContrast';
+import { getSmartEdgePath, getPointOnSvgPath, computeOrthogonalEdgeLayoutHints } from '../utils/smartRouting';
+import {
+  resolveEdgeControlPoints,
+  resolveEdgeRoutingMode,
+  resolveProjectDefaultRoutingMode,
+  estimateEdgeEndpointsFromNodes
+} from '../utils/edgeControlPoints';
+
+function inferPdfHandlePosition(handleId: string | null | undefined, fallback: Position): Position {
+  const lower = (handleId || '').toLowerCase();
+  if (lower.includes('top')) return Position.Top;
+  if (lower.includes('bottom')) return Position.Bottom;
+  if (lower.includes('left')) return Position.Left;
+  if (lower.includes('right')) return Position.Right;
+  return fallback;
+}
 
 /**
  * Calculates auto-layout print frames to encompass all elements in the process diagram
@@ -178,47 +195,62 @@ export function generateFrameSvg(
     });
 
   // 2. Draw Connections (Edges)
+  const projectDefaultMode = resolveProjectDefaultRoutingMode(project);
+  const orthoHints = computeOrthogonalEdgeLayoutHints(edges as any, nodes as any, projectDefaultMode);
+
   edges.forEach((edge) => {
     const sNode = nodeMap.get(edge.source);
     const tNode = nodeMap.get(edge.target);
     if (!sNode || !tNode) return;
 
-    const sWidth = (sNode.measured?.width || sNode.width || 210) as number;
-    const sHeight = (sNode.measured?.height || sNode.height || 120) as number;
-    const tHeight = (tNode.measured?.height || tNode.height || 120) as number;
+    const endpoints = estimateEdgeEndpointsFromNodes(edge as any, nodes as any);
+    const x1 = endpoints ? endpoints.source.x : sNode.position.x + ((sNode.measured?.width || sNode.width || 210) as number);
+    const y1 = endpoints ? endpoints.source.y : sNode.position.y + ((sNode.measured?.height || sNode.height || 120) as number) / 2;
+    const x2 = endpoints ? endpoints.target.x : tNode.position.x;
+    const y2 = endpoints ? endpoints.target.y : tNode.position.y + ((tNode.measured?.height || tNode.height || 120) as number) / 2;
 
-    const x1 = sNode.position.x + sWidth;
-    const y1 = sNode.position.y + sHeight / 2;
-    const x2 = tNode.position.x;
-    const y2 = tNode.position.y + tHeight / 2;
-
-    const dx = Math.max(Math.abs(x2 - x1) / 2, 40);
     const edgeData = edge.data as Record<string, any> | undefined;
     const strokeColor = edgeData?.strokeColor || '#0284C7';
     const strokeWidth = edgeData?.strokeWidth || 2.2;
+    const controlPoints = resolveEdgeControlPoints(edgeData, { x: x1, y: y1 }, { x: x2, y: y2 }, {
+      sourcePos: sNode.position,
+      targetPos: tNode.position,
+    });
+    const routingMode = resolveEdgeRoutingMode(edgeData, projectDefaultMode);
+    const hint = routingMode === 'ORTHOGONAL' ? orthoHints.get(edge.id) : undefined;
+
+    const [pathD, labelMidX, labelMidY] = getSmartEdgePath({
+      sourceX: x1,
+      sourceY: y1,
+      sourcePosition: inferPdfHandlePosition(edge.sourceHandle, Position.Right),
+      targetX: x2,
+      targetY: y2,
+      targetPosition: inferPdfHandlePosition(edge.targetHandle, Position.Left),
+      nodes,
+      sourceNodeId: edge.source,
+      targetNodeId: edge.target,
+      controlPoints: controlPoints.length > 0 ? controlPoints : undefined,
+      routingMode,
+      sourceOffsetPx: hint?.sourceOffsetPx,
+      targetOffsetPx: hint?.targetOffsetPx,
+      channelOffsetPx: hint?.channelOffsetPx,
+    });
 
     const isAssoc = !!edgeData?.isAssociation;
     const markerEndAttr = isAssoc ? '' : `marker-end="url(#arrow_frame_${frame.id})"`;
     const dashAttr = isAssoc ? 'stroke-dasharray="4,4"' : '';
-    svg += `  <path d="M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}" fill="none" stroke="${strokeColor}" stroke-width="${isAssoc ? 1.8 : strokeWidth}" ${dashAttr} ${markerEndAttr} />\n`;
+    svg += `  <path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="${isAssoc ? 1.8 : strokeWidth}" ${dashAttr} ${markerEndAttr} />\n`;
 
     if (edgeData?.conditionText) {
-      let midX = (x1 + x2) / 2;
-      let midY = (y1 + y2) / 2 - 10;
+      let midX = labelMidX;
+      let midY = labelMidY - 10;
 
       if (typeof edgeData.labelPosition === 'number') {
-        const t = Math.max(0.05, Math.min(0.95, edgeData.labelPosition));
-        const u = 1 - t;
-        const tt = t * t;
-        const uu = u * u;
-        const uuu = uu * u;
-        const ttt = tt * t;
-        const c1x = x1 + dx;
-        const c1y = y1;
-        const c2x = x2 - dx;
-        const c2y = y2;
-        midX = Math.round(uuu * x1 + 3 * uu * t * c1x + 3 * u * tt * c2x + ttt * x2);
-        midY = Math.round(uuu * y1 + 3 * uu * t * c1y + 3 * u * tt * c2y + ttt * y2) - 10;
+        const pt = getPointOnSvgPath(pathD, edgeData.labelPosition);
+        if (pt) {
+          midX = Math.round(pt.x);
+          midY = Math.round(pt.y) - 10;
+        }
       }
 
       const condText = String(edgeData.conditionText).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ProcessProjectFile, ProjectSummary } from '../types/project';
+import { ProcessProjectFile, ProjectEdgeStyle, ProjectSummary } from '../types/project';
 import { ProcessDocumentationItem } from '../types/ai';
 import { StorageService } from '../services/storageService';
 import { CanvasSnapshot, createSnapshot, pushToHistory } from '../services/historyManager';
@@ -9,9 +9,10 @@ import {
 } from '../services/processVersionManager';
 import { useAuthStore } from './useAuthStore';
 import { useUiStore } from './useUiStore';
+import { useCanvasStore } from './useCanvasStore';
 import { MasterCatalogsService } from '../services/masterCatalogsService';
 import { apiErrorMessage } from '../services/apiClient';
-import { migrateProjectEdgeControlPoints } from '../utils/edgeControlPoints';
+import { applyEdgeStyleToProject, migrateProjectEdgeControlPoints } from '../utils/edgeControlPoints';
 
 function notifyError(err: unknown, fallback: string): void {
   useUiStore.getState().showNotification(apiErrorMessage(err, fallback), 'error');
@@ -63,6 +64,7 @@ interface ProjectStoreState {
   importProjectFromFile: (file: File) => Promise<{ success: boolean; fileName?: string; error?: string }>;
   setProjectData: (project: ProcessProjectFile) => void;
   updateDocumentControl: (updates: Partial<ProcessProjectFile['documentControl']>) => void;
+  applyEdgeStyleToAll: (style: ProjectEdgeStyle) => void;
   markUnsavedChanges: () => void;
 
   // Process Documentation Vault Actions
@@ -111,6 +113,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const rawProject = await StorageService.loadProject(fileName);
     if (rawProject) {
       const project = migrateProjectEdgeControlPoints(rawProject);
+      useCanvasStore.getState().clearSelection();
       set({
         currentProject: project,
         lastSavedAt: project.documentControl.updatedAt,
@@ -135,6 +138,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     const newProject: ProcessProjectFile = {
       schemaVersion: '1.0.0',
+      edgeStyle: 'orthogonal',
       defaultRoutingMode: 'ORTHOGONAL',
       documentControl: {
         documentTitle: title,
@@ -177,6 +181,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     newProject.projectId = saved.projectId;
     if (saved.documentCode) newProject.documentControl.documentCode = saved.documentCode;
 
+    useCanvasStore.getState().clearSelection();
     set({
       currentProject: newProject,
       hasUnsavedChanges: false,
@@ -295,6 +300,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     const { currentProject } = get();
     if (currentProject?.fileName === fileName) {
+      useCanvasStore.getState().clearSelection();
       set({ currentProject: null });
     }
     await get().refreshProjectList();
@@ -355,6 +361,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     };
 
     get().setProjectData(updatedProject);
+  },
+
+  applyEdgeStyleToAll: (style: ProjectEdgeStyle) => {
+    const { currentProject } = get();
+    if (!currentProject) return;
+    get().pushSnapshot('Aplicar estilo a todos los conectores');
+    const updated = applyEdgeStyleToProject(currentProject, style);
+    get().setProjectData(updated);
   },
 
   markUnsavedChanges: () => {
@@ -465,7 +479,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       currentProject.nodes,
       currentProject.edges,
       currentProject.pools,
-      description
+      description,
+      {
+        edgeStyle: currentProject.edgeStyle,
+        defaultRoutingMode: currentProject.defaultRoutingMode
+      }
     );
     const nextPast = pushToHistory(past, snap);
 
@@ -485,7 +503,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       currentProject.nodes,
       currentProject.edges,
       currentProject.pools,
-      'Estado previo a deshacer'
+      'Estado previo a deshacer',
+      {
+        edgeStyle: currentProject.edgeStyle,
+        defaultRoutingMode: currentProject.defaultRoutingMode
+      }
     );
     const newFuture = [currentSnap, ...future];
 
@@ -494,6 +516,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     const updatedProject: ProcessProjectFile = {
       ...currentProject,
+      ...(targetSnapshot.edgeStyle !== undefined ? { edgeStyle: targetSnapshot.edgeStyle } : {}),
+      ...(targetSnapshot.defaultRoutingMode !== undefined
+        ? { defaultRoutingMode: targetSnapshot.defaultRoutingMode }
+        : {}),
       nodes: JSON.parse(JSON.stringify(targetSnapshot.nodes)),
       edges: JSON.parse(JSON.stringify(targetSnapshot.edges)),
       pools: JSON.parse(JSON.stringify(targetSnapshot.pools)),
@@ -532,7 +558,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       currentProject.nodes,
       currentProject.edges,
       currentProject.pools,
-      'Estado previo a rehacer'
+      'Estado previo a rehacer',
+      {
+        edgeStyle: currentProject.edgeStyle,
+        defaultRoutingMode: currentProject.defaultRoutingMode
+      }
     );
     const newPast = pushToHistory(past, currentSnap);
 
@@ -541,6 +571,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     const updatedProject: ProcessProjectFile = {
       ...currentProject,
+      ...(targetSnapshot.edgeStyle !== undefined ? { edgeStyle: targetSnapshot.edgeStyle } : {}),
+      ...(targetSnapshot.defaultRoutingMode !== undefined
+        ? { defaultRoutingMode: targetSnapshot.defaultRoutingMode }
+        : {}),
       nodes: JSON.parse(JSON.stringify(targetSnapshot.nodes)),
       edges: JSON.parse(JSON.stringify(targetSnapshot.edges)),
       pools: JSON.parse(JSON.stringify(targetSnapshot.pools)),
