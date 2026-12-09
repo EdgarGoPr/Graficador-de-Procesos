@@ -11,6 +11,7 @@ import { useAuthStore } from './useAuthStore';
 import { useUiStore } from './useUiStore';
 import { MasterCatalogsService } from '../services/masterCatalogsService';
 import { apiErrorMessage } from '../services/apiClient';
+import { migrateProjectEdgeControlPoints } from '../utils/edgeControlPoints';
 
 function notifyError(err: unknown, fallback: string): void {
   useUiStore.getState().showNotification(apiErrorMessage(err, fallback), 'error');
@@ -107,8 +108,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   openProject: async (fileName: string) => {
     set({ isLoading: true });
-    const project = await StorageService.loadProject(fileName);
-    if (project) {
+    const rawProject = await StorageService.loadProject(fileName);
+    if (rawProject) {
+      const project = migrateProjectEdgeControlPoints(rawProject);
       set({
         currentProject: project,
         lastSavedAt: project.documentControl.updatedAt,
@@ -133,6 +135,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     const newProject: ProcessProjectFile = {
       schemaVersion: '1.0.0',
+      defaultRoutingMode: 'ORTHOGONAL',
       documentControl: {
         documentTitle: title,
         documentCode: '', // lo asigna el servidor (correlativo y sin repetir)

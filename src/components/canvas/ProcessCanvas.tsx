@@ -41,6 +41,7 @@ const ProcessCanvasInternal: React.FC = () => {
     onNodesChange,
     onEdgesChange,
     onConnect,
+    onReconnect,
     selectNode,
     selectEdge,
     addNode,
@@ -136,6 +137,16 @@ const ProcessCanvasInternal: React.FC = () => {
       onConnect(connection);
     },
     [currentCanvasPermission, onConnect, showNotification]
+  );
+
+  const handleReconnect = useCallback(
+    (oldEdge: any, newConnection: any) => {
+      const result = onReconnect(oldEdge, newConnection);
+      if (!result.ok && result.error) {
+        showNotification(result.error, 'warning');
+      }
+    },
+    [onReconnect, showNotification]
   );
 
   const onNodeClick = useCallback(
@@ -549,13 +560,22 @@ const ProcessCanvasInternal: React.FC = () => {
         const isConnectSource = isConnectMode && node.id === connectSourceId;
         return {
           ...node,
+          selected: selectedNodeIds.includes(node.id),
           draggable: canDrag,
           // Resalta el origen elegido en el modo "Conectar" (PST-120)
           ...(isConnectSource ? { className: [node.className, 'ps-connect-source'].filter(Boolean).join(' ') } : {})
         };
       })
     );
-  }, [activeGraph?.nodes, isCanvasLocked, currentCanvasPermission, isConnectMode, connectSourceId]);
+  }, [activeGraph?.nodes, selectedNodeIds, isCanvasLocked, currentCanvasPermission, isConnectMode, connectSourceId]);
+
+  const flowEdges = React.useMemo(() => {
+    if (!activeGraph?.edges) return [];
+    return activeGraph.edges.map((edge) => ({
+      ...edge,
+      selected: edge.id === selectedEdgeId,
+    }));
+  }, [activeGraph?.edges, selectedEdgeId]);
 
   if (!currentProject) {
     return (
@@ -640,10 +660,13 @@ const ProcessCanvasInternal: React.FC = () => {
 
       <ReactFlow
         nodes={hierarchicalNodes}
-        edges={activeGraph.edges}
+        edges={flowEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={handleConnect}
+        onReconnect={handleReconnect}
+        edgesReconnectable={!isCanvasLocked && !isReadOnly && !isComments}
+        reconnectRadius={20}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={handleNodeDoubleClick}
         onEdgeClick={onEdgeClick}

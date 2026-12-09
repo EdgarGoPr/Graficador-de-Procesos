@@ -1,9 +1,18 @@
-import React, { memo, useState, useRef, useCallback } from 'react';
-import { BaseEdge, EdgeLabelRenderer, EdgeProps, useInternalNode, useNodes, useReactFlow, type InternalNode } from '@xyflow/react';
+import React, { memo, useState, useRef, useCallback, useEffect } from 'react';
+import { BaseEdge, EdgeLabelRenderer, EdgeProps, useInternalNode, useNodes, useReactFlow, useViewport, type InternalNode } from '@xyflow/react';
 import { snapToNodeBorder, type NodeBox } from '../../../utils/edgeAnchors';
 import { getSmartEdgePath, getPointOnSvgPath, getClosestRatioOnSvgPath } from '../../../utils/smartRouting';
+import {
+  resolveEdgeControlPoints,
+  resolveEdgeRoutingMode,
+  toRelativeControlPoints,
+  insertOrPickControlPointAt,
+  distributeControlPointsOnPath,
+  type CanvasPoint
+} from '../../../utils/edgeControlPoints';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useProjectStore } from '../../../store/useProjectStore';
+import { useAuthStore } from '../../../store/useAuthStore';
 import { GripVertical } from 'lucide-react';
 import { useIsExportRender } from '../../export/ExportRenderContext';
 
@@ -51,28 +60,61 @@ export const SequenceFlowEdge = memo(({
   const targetY = targetPoint.y;
   const nodes = useNodes();
   const { screenToFlowPosition, getEdges } = useReactFlow();
+  const { zoom } = useViewport();
+  const inverseZoom = 1 / Math.max(zoom || 1, 0.1);
   const updateEdgeData = useCanvasStore((state) => state.updateEdgeData);
   const selectEdge = useCanvasStore((state) => state.selectEdge);
+  const isCanvasLocked = useCanvasStore((state) => state.isCanvasLocked);
+  const currentCanvasPermission = useAuthStore((state) => state.currentCanvasPermission);
+  const defaultRoutingMode = useProjectStore((state) => state.currentProject?.defaultRoutingMode);
+  const canEditEdge =
+    !isExportRender &&
+    !isCanvasLocked &&
+    currentCanvasPermission !== 'READ_ONLY' &&
+    currentCanvasPermission !== 'COMMENTS';
 
-  const [, setIsHovered] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const hoverLeaveTimerRef = useRef<number | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const draggingIndexRef = useRef<number | null>(null);
+  const dragPointsRef = useRef<CanvasPoint[] | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (hoverLeaveTimerRef.current !== null) {
+        window.clearTimeout(hoverLeaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const enterHover = useCallback(() => {
+    if (hoverLeaveTimerRef.current !== null) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+    setIsHovered(true);
+  }, []);
+
+  const scheduleLeaveHover = useCallback(() => {
+    if (draggingIndexRef.current !== null || isDraggingLabelRef.current) return;
+    if (hoverLeaveTimerRef.current !== null) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+    }
+    hoverLeaveTimerRef.current = window.setTimeout(() => {
+      if (draggingIndexRef.current === null && !isDraggingLabelRef.current) {
+        setIsHovered(false);
+      }
+    }, 60);
+  }, []);
+
+  const resolvedPoints = resolveEdgeControlPoints(data, sourcePoint, targetPoint);
+  const hasExplicitPoints = resolvedPoints.length > 0;
   const pointsCount = Math.max(
     1,
-    Math.min(
-      4,
-      data?.controlPointsCount ||
-        (Array.isArray(data?.controlPoints) ? data.controlPoints.length : 1)
-    )
+    Math.min(4, data?.controlPointsCount || (hasExplicitPoints ? resolvedPoints.length : 1))
   );
-
-  let existingPoints: Array<{ x: number; y: number }> = [];
-  if (Array.isArray(data?.controlPoints) && data.controlPoints.length > 0) {
-    existingPoints = data.controlPoints.slice(0, pointsCount);
-  } else if (data?.controlPoint) {
-    existingPoints = [data.controlPoint];
-  }
+  const existingPoints = resolvedPoints.slice(0, pointsCount);
+  const routingMode = resolveEdgeRoutingMode(data, defaultRoutingMode);
 
   const [edgePath, labelX, labelY] = getSmartEdgePath({
     sourceX,
@@ -86,67 +128,71 @@ export const SequenceFlowEdge = memo(({
     targetNodeId: target,
     padding: 24,
     controlPoints: existingPoints.length > 0 ? existingPoints : undefined,
+    routingMode,
   });
 
   const conditionText = data?.conditionText;
   const customStroke = data?.strokeColor;
   const customWidth = data?.strokeWidth || (selected ? 2.5 : 1.5);
   const isAnimated = data?.isAnimated;
-
   const defaultStroke = selected ? 'var(--theme-accent)' : (customStroke || 'var(--theme-edge-color, var(--theme-border))');
 
   const getDefaultPointPos = useCallback((idx: number, total: number) => {
-    if (total === 1) return { x: labelX, y: labelY };
-    const t = (idx + 1) / (total + 1);
-    if (t <= 0.5) {
-      const u = t / 0.5;
-      return {
-        x: Math.round(sourceX + (labelX - sourceX) * u),
-        y: Math.round(sourceY + (labelY - sourceY) * u),
-      };
-    } else {
-      const u = (t - 0.5) / 0.5;
-      return {
-        x: Math.round(labelX + (targetX - labelX) * u),
-        y: Math.round(labelY + (targetY - labelY) * u),
-      };
+    const ratio = (idx + 1) / (total + 1);
+    const ptOnPath = getPointOnSvgPath(edgePath, ratio);
+    if (ptOnPath) {
+      return { x: Math.round(ptOnPath.x), y: Math.round(ptOnPath.y) };
     }
-  }, [labelX, labelY, sourceX, sourceY, targetX, targetY]);
+    if (total === 1) return { x: Math.round(labelX), y: Math.round(labelY) };
+    return {
+      x: Math.round(sourceX + (targetX - sourceX) * ratio),
+      y: Math.round(sourceY + (targetY - sourceY) * ratio),
+    };
+  }, [edgePath, labelX, labelY, sourceX, sourceY, targetX, targetY]);
 
-  const handles = [];
-  for (let i = 0; i < pointsCount; i++) {
-    const hasCustom = !!existingPoints[i];
-    const pos = hasCustom ? existingPoints[i] : getDefaultPointPos(i, pointsCount);
-    handles.push({
-      index: i,
-      x: pos.x,
-      y: pos.y,
-      isCustom: hasCustom,
-    });
-  }
+  const displayedPoints: CanvasPoint[] =
+    existingPoints.length >= pointsCount
+      ? existingPoints
+      : existingPoints.length > 0
+      ? distributeControlPointsOnPath(
+          existingPoints,
+          pointsCount,
+          (ratio) => getPointOnSvgPath(edgePath, ratio) || { x: sourceX + (targetX - sourceX) * ratio, y: sourceY + (targetY - sourceY) * ratio },
+          sourcePoint,
+          targetPoint
+        )
+      : Array.from({ length: pointsCount }, (_, idx) => getDefaultPointPos(idx, pointsCount));
 
-  const handlePointerDown = useCallback((index: number) => (e: React.PointerEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    try {
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {}
-    setDraggingIndex(index);
-    draggingIndexRef.current = index;
-    useProjectStore.getState().pushSnapshot('Ajustar punto de conexión');
-    selectEdge(id);
-  }, [id, selectEdge]);
+  const handles = displayedPoints.map((pos, i) => ({
+    index: i,
+    x: pos.x,
+    y: pos.y,
+    isCustom: Boolean(existingPoints[i]),
+  }));
 
-  const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    const idx = draggingIndexRef.current;
-    if (idx === null) return;
-    e.stopPropagation();
+  const persistControlPoints = useCallback((points: CanvasPoint[], pushHistory: boolean) => {
+    const clean = points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+    if (clean.length === 0) {
+      updateEdgeData(id, {
+        relativeControlPoints: undefined,
+        controlPoints: undefined,
+        controlPoint: undefined,
+        controlPointsCount: undefined,
+      }, pushHistory);
+      return;
+    }
+    const rel = toRelativeControlPoints(clean, sourcePoint, targetPoint);
+    updateEdgeData(id, {
+      relativeControlPoints: rel,
+      controlPoints: clean,
+      controlPoint: clean[0],
+      controlPointsCount: clean.length,
+    }, pushHistory);
+  }, [id, sourcePoint, targetPoint, updateEdgeData]);
 
-    const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    let newX = Math.round(flowPos.x);
-    let newY = Math.round(flowPos.y);
-
-    // Magnetic Snapping in X:
+  const applySnapping = useCallback((rawX: number, rawY: number) => {
+    let newX = Math.round(rawX);
+    const newY = Math.round(rawY);
     const allEdges = getEdges();
     const SNAP_DIST = 10;
     for (const otherEdge of allEdges) {
@@ -167,39 +213,84 @@ export const SequenceFlowEdge = memo(({
         }
       }
     }
+    return { x: newX, y: newY };
+  }, [getEdges, id]);
 
-    const updatedPoints: Array<{ x: number; y: number }> = [];
-    for (let i = 0; i < pointsCount; i++) {
-      if (i === idx) {
-        updatedPoints.push({ x: newX, y: newY });
-      } else if (existingPoints[i]) {
-        updatedPoints.push({ ...existingPoints[i] });
-      } else {
-        updatedPoints.push(getDefaultPointPos(i, pointsCount));
-      }
-    }
+  const handlePointerDown = useCallback((index: number) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    selectEdge(id);
+    if (!canEditEdge) return;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {}
+    const basePoints = displayedPoints.map((p) => ({ x: p.x, y: p.y }));
+    dragPointsRef.current = basePoints;
+    setDraggingIndex(index);
+    draggingIndexRef.current = index;
+    useProjectStore.getState().pushSnapshot('Ajustar punto de conexión');
+  }, [id, selectEdge, canEditEdge, displayedPoints]);
 
-    updateEdgeData(id, {
-      controlPoints: updatedPoints,
-      controlPoint: updatedPoints[0],
-      controlPointsCount: pointsCount,
-    }, false);
-  }, [id, screenToFlowPosition, getEdges, updateEdgeData, pointsCount, existingPoints, getDefaultPointPos]);
+  const handlePathPointerDown = useCallback((e: React.PointerEvent<SVGPathElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    selectEdge(id);
+    if (!canEditEdge) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+
+    const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    const snapped = applySnapping(flowPos.x, flowPos.y);
+    const pickRadius = Math.min(36, 18 / Math.max(zoom || 1, 0.25));
+    const { points: nextPoints, activeIndex } = insertOrPickControlPointAt(
+      existingPoints,
+      snapped,
+      sourcePoint,
+      targetPoint,
+      4,
+      pickRadius
+    );
+    const positioned = nextPoints.map((pt, i) => (i === activeIndex ? snapped : pt));
+    dragPointsRef.current = positioned;
+    setDraggingIndex(activeIndex);
+    draggingIndexRef.current = activeIndex;
+    useProjectStore.getState().pushSnapshot('Ajustar trayectoria de conexión');
+    persistControlPoints(positioned, false);
+  }, [id, selectEdge, canEditEdge, screenToFlowPosition, applySnapping, zoom, existingPoints, sourcePoint, targetPoint, persistControlPoints]);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent) => {
+    const idx = draggingIndexRef.current;
+    if (idx === null) return;
+    e.stopPropagation();
+
+    const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    const snapped = applySnapping(flowPos.x, flowPos.y);
+    const basePoints = dragPointsRef.current || displayedPoints;
+    const updatedPoints = basePoints.map((pt, i) => (i === idx ? snapped : { x: pt.x, y: pt.y }));
+    dragPointsRef.current = updatedPoints;
+    persistControlPoints(updatedPoints, false);
+  }, [screenToFlowPosition, applySnapping, displayedPoints, persistControlPoints]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
     if (draggingIndexRef.current !== null) {
       setDraggingIndex(null);
       draggingIndexRef.current = null;
+      dragPointsRef.current = null;
       try {
-        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {}
     }
   }, []);
 
-  const handleDoubleClick = useCallback((e: React.MouseEvent) => {
+  const handleDoubleClick = useCallback((index: number) => (e: React.MouseEvent) => {
     e.stopPropagation();
-    updateEdgeData(id, { controlPoints: undefined, controlPoint: undefined }, true);
-  }, [id, updateEdgeData]);
+    if (!canEditEdge) return;
+    const nextPoints = existingPoints.filter((_, idx) => idx !== index);
+    persistControlPoints(nextPoints, true);
+  }, [canEditEdge, existingPoints, persistControlPoints]);
 
   // Label drag & drop along the edge path
   const [isDraggingLabel, setIsDraggingLabel] = useState(false);
@@ -220,14 +311,15 @@ export const SequenceFlowEdge = memo(({
   const handleLabelPointerDown = useCallback((e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    selectEdge(id);
+    if (!canEditEdge) return;
     try {
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {}
     setIsDraggingLabel(true);
     isDraggingLabelRef.current = true;
     useProjectStore.getState().pushSnapshot('Mover etiqueta de conexión');
-    selectEdge(id);
-  }, [id, selectEdge]);
+  }, [id, selectEdge, canEditEdge]);
 
   const handleLabelPointerMove = useCallback((e: React.PointerEvent) => {
     if (!isDraggingLabelRef.current) return;
@@ -242,37 +334,36 @@ export const SequenceFlowEdge = memo(({
       setIsDraggingLabel(false);
       isDraggingLabelRef.current = false;
       try {
-        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {}
     }
   }, []);
 
   const handleLabelDoubleClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!canEditEdge) return;
     updateEdgeData(id, { labelPosition: undefined }, true);
-  }, [id, updateEdgeData]);
+  }, [id, canEditEdge, updateEdgeData]);
 
   const selectedEdgeId = useCanvasStore((state) => state.selectedEdgeId);
   const isEdgeSelected = !isExportRender && Boolean(selected || selectedEdgeId === id);
-  const showHandles = !isExportRender && (isEdgeSelected || draggingIndex !== null);
+  const showHandles = !isExportRender && (isEdgeSelected || isHovered || draggingIndex !== null);
 
   return (
     <>
-      {/* Invisible wider hit-area for effortless hover and selection */}
+      {/* Invisible wider hit-area (24px) for hover, selection and 1-gesture drag from path */}
       <path
         d={edgePath}
         fill="none"
         stroke="transparent"
         strokeWidth={24}
-        className="cursor-pointer"
-        onPointerEnter={() => setIsHovered(true)}
-        onPointerLeave={() => {
-          if (draggingIndexRef.current === null && !isDraggingLabelRef.current) setIsHovered(false);
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          selectEdge(id);
-        }}
+        className={`nodrag nopan ${canEditEdge ? 'cursor-grab' : 'cursor-pointer'}`}
+        onPointerEnter={enterHover}
+        onPointerLeave={scheduleLeaveHover}
+        onPointerDown={handlePathPointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
       />
 
       {/* Visible Edge */}
@@ -290,7 +381,7 @@ export const SequenceFlowEdge = memo(({
         }}
       />
 
-      {/* Interactive Control Point Handles (1 to 4 points) */}
+      {/* Interactive Control Point Handles (zoom-compensated: >=24px hit area, 14px visible dot) */}
       {showHandles && (
         <EdgeLabelRenderer>
           {handles.map((h) => {
@@ -300,34 +391,40 @@ export const SequenceFlowEdge = memo(({
                 key={h.index}
                 style={{
                   position: 'absolute',
-                  transform: `translate(-50%, -50%) translate(${h.x}px,${h.y}px)`,
+                  transform: `translate(-50%, -50%) translate(${h.x}px,${h.y}px) scale(${inverseZoom})`,
                   pointerEvents: 'all',
-                  zIndex: isThisDragging ? 60 : (selected ? 50 : 35),
+                  zIndex: isThisDragging ? 60 : (isEdgeSelected ? 50 : 35),
                 }}
                 className="nodrag nopan"
-                onPointerEnter={() => setIsHovered(true)}
-                onPointerLeave={() => {
-                  if (draggingIndexRef.current === null && !isDraggingLabelRef.current) setIsHovered(false);
-                }}
+                onPointerEnter={enterHover}
+                onPointerLeave={scheduleLeaveHover}
               >
                 <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Punto de ajuste ${h.index + 1} de ${pointsCount}`}
                   onPointerDown={handlePointerDown(h.index)}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
-                  onDoubleClick={handleDoubleClick}
-                  title={`Punto ${h.index + 1} (${pointsCount} punto${pointsCount > 1 ? 's' : ''}): arrastra para moldear la conexión. Doble clic para restablecer.`}
-                  style={{ cursor: isThisDragging ? 'grabbing' : 'grab' }}
-                  className={`w-4 h-4 rounded-full border-2 transition-transform duration-100 flex items-center justify-center font-mono text-[9px] font-bold select-none ${
-                    isThisDragging
-                      ? 'bg-amber-400 border-slate-900 text-slate-950 shadow-[0_0_10px_rgba(245,158,11,0.9)] scale-150'
-                      : selected
-                      ? 'bg-theme-accent border-slate-900 text-slate-950 shadow-[0_0_8px_rgba(56,189,248,0.7)] scale-125 hover:scale-150'
-                      : h.isCustom
-                      ? 'bg-amber-500/90 border-slate-900 text-slate-950 shadow-sm hover:scale-125'
-                      : 'bg-theme-surface border-theme-accent/80 text-theme-accent opacity-75 hover:opacity-100 hover:scale-125 shadow-sm'
-                  }`}
+                  onPointerCancel={handlePointerUp}
+                  onDoubleClick={handleDoubleClick(h.index)}
+                  title={`Punto ${h.index + 1} (${pointsCount} punto${pointsCount > 1 ? 's' : ''}): arrastrá para moldear la conexión. Doble clic para quitar este punto.`}
+                  style={{ cursor: isThisDragging ? 'grabbing' : canEditEdge ? 'grab' : 'pointer' }}
+                  className="nodrag nopan w-6 h-6 flex items-center justify-center rounded-full"
                 >
-                  {pointsCount > 1 ? (h.index + 1) : <div className="w-1.5 h-1.5 rounded-full bg-slate-900/60" />}
+                  <div
+                    className={`w-3.5 h-3.5 rounded-full border-2 transition-transform duration-100 flex items-center justify-center font-mono text-[9px] font-bold select-none ${
+                      isThisDragging
+                        ? 'bg-amber-400 border-slate-900 text-slate-950 shadow-[0_0_10px_rgba(245,158,11,0.9)] scale-125'
+                        : isEdgeSelected
+                        ? 'bg-theme-accent border-slate-900 text-slate-950 shadow-[0_0_8px_rgba(56,189,248,0.7)] hover:scale-125'
+                        : h.isCustom
+                        ? 'bg-amber-500/90 border-slate-900 text-slate-950 shadow-sm hover:scale-125'
+                        : 'bg-theme-surface border-theme-accent/80 text-theme-accent opacity-85 hover:opacity-100 hover:scale-125 shadow-sm'
+                    }`}
+                  >
+                    {pointsCount > 1 ? (h.index + 1) : <div className="w-1.5 h-1.5 rounded-full bg-slate-900/60" />}
+                  </div>
                 </div>
               </div>
             );
@@ -344,19 +441,16 @@ export const SequenceFlowEdge = memo(({
               transform: `translate(-50%, -50%) translate(${finalLabelX}px,${finalLabelY}px)`,
               pointerEvents: 'all',
               zIndex: isDraggingLabel ? 70 : (isEdgeSelected ? 48 : 32),
-              cursor: isDraggingLabel ? 'grabbing' : 'grab',
+              cursor: isDraggingLabel ? 'grabbing' : canEditEdge ? 'grab' : 'default',
             }}
             onPointerDown={handleLabelPointerDown}
             onPointerMove={handleLabelPointerMove}
             onPointerUp={handleLabelPointerUp}
+            onPointerCancel={handleLabelPointerUp}
             onDoubleClick={handleLabelDoubleClick}
-            onPointerEnter={() => setIsHovered(true)}
-            onPointerLeave={() => {
-              if (!isDraggingLabelRef.current && draggingIndexRef.current === null) {
-                setIsHovered(false);
-              }
-            }}
-            title="Arrastra para mover la etiqueta a lo largo de la línea. Doble clic para centrar."
+            onPointerEnter={enterHover}
+            onPointerLeave={scheduleLeaveHover}
+            title="Arrastrá para mover la etiqueta a lo largo de la línea. Doble clic para centrar."
             className={`nodrag nopan px-2 py-0.5 rounded border text-[9px] font-mono shadow-sm backdrop-blur-sm select-none transition-all duration-75 flex items-center space-x-1 ${
               isDraggingLabel
                 ? 'bg-amber-400 border-slate-900 text-slate-950 ring-2 ring-amber-400/60 shadow-lg scale-110'
@@ -375,4 +469,3 @@ export const SequenceFlowEdge = memo(({
 });
 
 SequenceFlowEdge.displayName = 'SequenceFlowEdge';
-

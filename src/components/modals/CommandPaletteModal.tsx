@@ -6,6 +6,7 @@ import { OrgChartService } from '../../services/orgChartService';
 import { formatOrgVersion, type OrgChartSearchIndexItem } from '../../types/orgChart';
 import { useIsMobile } from '../../hooks/useBreakpoint';
 import { autoLayoutProcessCanvas } from '../../services/autoLayoutAndGeneratorService';
+import { hasCustomEdgeTrajectory } from '../../utils/edgeControlPoints';
 import { exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
 import {
   Search,
@@ -35,6 +36,7 @@ export const CommandPaletteModal: React.FC = () => {
     setTutorialModalOpen,
     setInteractiveTourActive,
     setExportCenterModalOpen,
+    setAutoLayoutPromptOpen,
     showNotification
   } = useUiStore();
 
@@ -108,6 +110,11 @@ export const CommandPaletteModal: React.FC = () => {
         run: () => {
           if (!currentProject) {
             showNotification('Abre primero un proyecto en el lienzo', 'warning');
+            return;
+          }
+          const hasCustom = (currentProject.edges || []).some((e) => hasCustomEdgeTrajectory(e.data));
+          if (hasCustom) {
+            setAutoLayoutPromptOpen(true);
             return;
           }
           pushSnapshot('Antes de Auto-Ordenar Lienzo');

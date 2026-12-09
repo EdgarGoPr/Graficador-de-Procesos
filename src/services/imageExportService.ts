@@ -2,6 +2,7 @@ import { ProcessProjectFile } from '../types/project';
 import { Position } from '@xyflow/react';
 import { getSmartEdgePath, getPointOnSvgPath } from '../utils/smartRouting';
 import { resolveNodeTextColors } from '../utils/nodeContrast';
+import { resolveEdgeControlPoints, resolveEdgeRoutingMode } from '../utils/edgeControlPoints';
 
 function escapeXml(str: any): string {
   if (str === null || str === undefined) return '';
@@ -117,8 +118,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
 
     const edgeData = edge.data as Record<string, any> | undefined;
     const color = edgeData?.strokeColor || '#38BDF8';
-    const controlPoint = edgeData?.controlPoint as { x: number; y: number } | undefined;
-    const controlPoints = edgeData?.controlPoints as Array<{ x: number; y: number }> | undefined;
+    const controlPoints = resolveEdgeControlPoints(edgeData, { x: x1, y: y1 }, { x: x2, y: y2 });
+    const routingMode = resolveEdgeRoutingMode(edgeData, project.defaultRoutingMode);
 
     const [pathD, labelMidX, labelMidY] = getSmartEdgePath({
       sourceX: x1,
@@ -130,8 +131,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
       nodes,
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
-      controlPoint,
-      controlPoints,
+      controlPoints: controlPoints.length > 0 ? controlPoints : undefined,
+      routingMode,
     });
 
     const isAssoc = !!edgeData?.isAssociation;

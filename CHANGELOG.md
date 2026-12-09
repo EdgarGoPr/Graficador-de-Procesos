@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.11.0 – Regresión QA (P0): Conectores Interactivos, Modo Ortogonal y Trayectorias Relativas (2026-12-09) · `PST-138`
+
+Rama: `fix/regresion-qa-3-10`. **Sin migraciones de base.** Incremento **MINOR** por nuevas capacidades de enrutamiento ortogonal/curvo, puntos relativos con migración retrocompatible, reconexión BPMN y modal de Auto-Ordenar (`feat`).
+
+**Qué cambió**
+- **Agarre y gesto unificado en conectores (`SequenceFlowEdge.tsx`, `edgeControlPoints.ts`):** puntos de ajuste con hit-area de `24 px` y punto visible de `14 px` compensados por zoom (`1/zoom`), visibles al pasar el cursor incluso sin seleccionar; `pointerdown` directo sobre cualquier tramo de la línea crea o agarra el punto y lo arrastra en el mismo gesto (`setPointerCapture`, `nodrag nopan`, 1 paso en historial); doble clic sobre un punto lo elimina individualmente.
+- **Puntos múltiples sin encimar y tipo de trazado (`smartRouting.ts`, `PropertiesPanel.tsx`, `EditProjectModal.tsx`):** distribución automática a `1/(n+1)…` sin superposición al elegir 2, 3 o 4 puntos ordenados origen → destino; modos `ORTHOGONAL` (ángulo recto con esquinas redondeadas, predeterminado en BPMN) y `CURVED` (Catmull-Rom centrípeto sin rulos) configurables por conector y en ficha del proyecto, con respaldo en exportación SVG/PDF (`imageExportService.ts`).
+- **Coordenadas relativas y migración idempotente (`useProjectStore.ts`, `edgeControlPoints.ts`):** almacenamiento en `relativeControlPoints` para acompañar nodos arrastrados, cambios de carril y Auto-Ordenar; migración transparente al abrir proyectos con `controlPoints`/`controlPoint` absolutos heredados.
+- **Modal en Auto-Ordenar y reconexión BPMN (`AutoLayoutPromptModal.tsx`, `Header.tsx`, `CommandPaletteModal.tsx`, `useCanvasStore.ts`, `ProcessCanvas.tsx`):** al auto-ordenar con trayectorias personalizadas ofrece *Conservar trayectorias personalizadas (ajustadas a la nueva posición)* o *Restablecer todas a automático*; soporte de reconexión de extremos (`edgesReconnectable` + `onReconnect`) validando reglas BPMN.
+- **Estado de guardado limpio (`useCanvasStore.ts`):** seleccionar un nodo o conector (y cambios `select` / `dimensions`) actualiza solo el estado visual sin ensuciar `hasUnsavedChanges`.
+
 ## 3.10.0 – Organigramas QA (P3): Búsqueda Global, Móvil, Accesibilidad y Validador de Calidad (2026-12-09) · `PST-137`
 
 Rama: `fix/organigramas-qa`. **Sin nuevas migraciones** (acumula la migración `008_org_chart_governance.sql` de la fase P2). Incremento **MINOR** por nuevas capacidades de búsqueda, accesibilidad, interacción móvil y auditoría de datos (`feat`).

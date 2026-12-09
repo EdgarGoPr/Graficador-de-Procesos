@@ -170,6 +170,18 @@ export interface BpmnNodeData {
   [key: string]: unknown;
 }
 
+export type EdgeRoutingMode = 'ORTHOGONAL' | 'CURVED';
+
+export interface RelativeControlPoint {
+  /** Progreso normalizado sobre el eje origen -> destino (0 = origen, 1 = destino). */
+  t: number;
+  /** Desplazamiento perpendicular en px respecto del segmento origen -> destino. */
+  offset: number;
+  /** Respaldo cuando origen y destino coinciden (dist < 1px). */
+  fallbackDx?: number;
+  fallbackDy?: number;
+}
+
 export interface SequenceFlowData {
   id: string;
   source: string;
@@ -181,8 +193,10 @@ export interface SequenceFlowData {
   isDefault?: boolean;
   isProbationOrAppeal?: boolean;
   isAssociation?: boolean; // Línea de asociación punteada (sin flecha)
-  controlPointsCount?: number; // Cantidad de puntos de ajuste (1 a 4, por defecto 1)
-  controlPoints?: Array<{ x: number; y: number }>; // Coordenadas de hasta 4 puntos de control manuales
+  routingMode?: EdgeRoutingMode; // Estilo de trazado: 'ORTHOGONAL' (por defecto en BPMN) o 'CURVED'
+  controlPointsCount?: number; // Cantidad de puntos de ajuste (1 a 4)
+  relativeControlPoints?: RelativeControlPoint[]; // Puntos relativos al conector que acompañan nodos
+  controlPoints?: Array<{ x: number; y: number }>; // Respaldo legado de coordenadas absolutas
   controlPoint?: { x: number; y: number }; // Punto de control para contracurva (retrocompatibilidad)
   labelPosition?: number; // Posición relativa de la etiqueta a lo largo de la línea (0.05 a 0.95)
   [key: string]: unknown;

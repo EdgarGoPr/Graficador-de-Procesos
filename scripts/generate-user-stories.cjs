@@ -1230,6 +1230,15 @@ function generateExcel() {
       criteriosAceptacion: '1. GET /api/org-charts/search-index + indexación en CommandPaletteModal y OrgChartDashboard con salto y centrado al nodo.\n2. Delete/Escape/Flechas, drag-to-reparent con confirmación, handles ocultos no conectables y fix de carrera tras Subordinado.\n3. Breadcrumbs de sub-organigramas con botón Volver al origen y sin autoselección de raíz.\n4. Menú ⋯ y BottomSheet por debajo de lg con botones >= 44 px sin scroll horizontal.\n5. aria-label completo, htmlFor/id, y validador orgChartQuality.ts + OrgChartQualityModal.tsx con tests.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-138',
+      modulo: 'Lienzo BPMN · Conectores y Enrutamiento (QA Regresión P0)',
+      titulo: 'Conectores con agarre compensado por zoom, drag directo, 2–4 puntos relativos, trazado Ortogonal/Curvo, reconexión BPMN y Auto-Ordenar seguro',
+      historiaUsuario: 'Como analista BPMN, quiero moldear conectores directamente con el mouse a cualquier zoom, elegir trazado ortogonal o curvo con puntos relativos y reconectar extremos sin ensuciar el estado al seleccionar, para modelar diagramas precisos y limpios.',
+      criteriosAceptacion: '1. Puntos >= 14 px visibles y 24 px de hit-area compensados por 1/zoom, visibles en hover.\n2. pointerdown sobre la línea crea y arrastra en 1 gesto con setPointerCapture y 1 snapshot Undo; doble clic quita un punto.\n3. 2/3/4 puntos distribuidos a 1/(n+1) sin encimar y ordenados origen -> destino.\n4. Trazado ORTHOGONAL (defecto BPMN) y CURVED (Catmull-Rom centrípeto) por conector y proyecto.\n5. Almacenamiento en relativeControlPoints con migración de legados, modal de Auto-Ordenar, onReconnect BPMN y selección sin dirty state.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

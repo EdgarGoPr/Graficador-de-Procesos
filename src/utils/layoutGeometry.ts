@@ -1,6 +1,10 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { BpmnNodeData, SequenceFlowData } from '../types/process';
 import type { ProcessProjectFile } from '../types/project';
+import {
+  migrateGraphEdgesControlPoints,
+  syncEdgesControlPointsAfterNodeMove
+} from './edgeControlPoints';
 
 /**
  * Geometría del lienzo: tamaños de nodos, superposición y búsqueda de espacio libre.
@@ -251,7 +255,7 @@ export function autoLayoutProcessCanvas(project: ProcessProjectFile): ProcessPro
 
   const workNodes = project.nodes.filter((n) => n.type !== 'PoolLane' && n.type !== 'StickyNote');
   const stickyNodes = project.nodes.filter((n) => n.type === 'StickyNote');
-  const edges = project.edges || [];
+  const edges = migrateGraphEdgesControlPoints(project.nodes || [], project.edges || []).edges;
 
   if (workNodes.length === 0) return project;
 
@@ -369,8 +373,12 @@ export function autoLayoutProcessCanvas(project: ProcessProjectFile): ProcessPro
     };
   });
 
+  const finalNodes = [...updatedLaneNodes, ...updatedWorkNodes, ...placedSticky];
+  const syncedEdges = syncEdgesControlPointsAfterNodeMove(finalNodes, edges);
+
   return {
     ...project,
-    nodes: [...updatedLaneNodes, ...updatedWorkNodes, ...placedSticky]
+    nodes: finalNodes,
+    edges: syncedEdges
   };
 }

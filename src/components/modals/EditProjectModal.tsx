@@ -6,6 +6,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { StorageService } from '../../services/storageService';
 import { AuditLoggerService } from '../../services/auditLoggerService';
+import type { EdgeRoutingMode } from '../../types/process';
 import {
   X,
   Pencil,
@@ -51,6 +52,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   const [orgUnit, setOrgUnit] = useState('');
   const [objective, setObjective] = useState('');
   const [linkedOrgChartId, setLinkedOrgChartId] = useState('');
+  const [defaultRoutingMode, setDefaultRoutingMode] = useState<EdgeRoutingMode>('ORTHOGONAL');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -62,6 +64,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       setOrgUnit(project.organizationUnit || '');
       setObjective(project.processObjective || '');
       setLinkedOrgChartId('');
+      setDefaultRoutingMode('ORTHOGONAL');
 
       // Load full project to ensure full objective is populated
       setIsLoading(true);
@@ -75,6 +78,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             setObjective(fullProj.documentControl.processObjective || '');
           }
           setLinkedOrgChartId(fullProj?.linkedOrgChartId || '');
+          setDefaultRoutingMode(fullProj?.defaultRoutingMode === 'CURVED' ? 'CURVED' : 'ORTHOGONAL');
         })
         .catch((err) => {
           console.warn('Error al cargar datos completos del proyecto para edición:', err);
@@ -129,6 +133,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       fullProject.documentControl.organizationUnit = orgUnit.trim() || fullProject.documentControl.organizationUnit;
       fullProject.documentControl.processObjective = objective.trim() || fullProject.documentControl.processObjective;
       fullProject.documentControl.updatedAt = now;
+      fullProject.defaultRoutingMode = defaultRoutingMode;
       if (linkedOrgChartId) {
         fullProject.linkedOrgChartId = linkedOrgChartId;
       } else {
@@ -318,6 +323,33 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Default Routing Mode */}
+          <div>
+            <label className="flex items-center text-[11px] font-bold text-theme-text mb-1">
+              Trazado predeterminado de conectores
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { value: 'ORTHOGONAL' as const, label: 'Ortogonal (BPMN)' },
+                { value: 'CURVED' as const, label: 'Curvo' }
+              ]).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isLoading || isSaving}
+                  onClick={() => setDefaultRoutingMode(opt.value)}
+                  className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                    defaultRoutingMode === opt.value
+                      ? 'bg-sky-500/15 border-sky-500 text-sky-400'
+                      : 'bg-theme-surface-subtle border-theme-border text-theme-text-muted hover:text-theme-text'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Process Objective */}

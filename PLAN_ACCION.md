@@ -3509,3 +3509,100 @@ El usuario solicita invertir el foco para priorizar a la persona y su cargo dent
 - `P1` (`PST-135`): **`3.8.0`** (`MINOR`: nuevo layout lateral de Staff, posiciones por orientación y soporte dark mode).
 - `P2` (`PST-136`): **`3.9.0`** (`MINOR`: flujo documental ISO 9001/45001, historial de revisiones, rol Aprobador y migración `008`).
 - `P3` (`PST-137`): **`3.10.0`** (`MINOR`: búsqueda global, drag-to-reparent, breadcrumbs, móvil 44 px, teclado y validador de calidad).
+
+---
+
+## 42. Hoja de Ruta Técnica: Remediación QA de Regresión · Conectores, Organigramas y Lienzo BPMN (`P0` a `P2`, `PST-138` a `PST-140`)
+
+> **Estado:** 📝 Propuesta – pendiente de revisión y aprobación explícita del usuario. No se modifica código ni base hasta recibir confirmación.
+> **Rama sugerida:** `fix/regresion-qa-3-10` (1 commit por fase en orden **`P0 → P1 → P2`**; en `P1` se incorpora la migración idempotente `db/migrations/009_org_chart_fixes.sql`).
+> **Compatibilidad:** todos los proyectos BPMN (`schemaVersion: '1.0.0'`) y organigramas existentes seguirán abriendo sin pérdida de datos; se incluye migración automática en memoria para convertir `controlPoints` absolutos heredados a coordenadas relativas al abrir un proyecto.
+
+### 42.1. Diagnóstico del Estado Actual en Código
+
+- **Conectores (`SequenceFlowEdge.tsx`, `smartRouting.ts`, `useCanvasStore.ts`, `ProcessCanvas.tsx`, `PropertiesPanel.tsx`):**
+  - `SequenceFlowEdge.tsx` descarta `isHovered` (`const [, setIsHovered] = useState(false)`), renderiza handles de `16×16 px` dentro de `<EdgeLabelRenderer>` que **escalan con el zoom** (`3.2 px` con zoom `0.2`) y no soporta crear/arrastrar un punto directamente con `pointerdown` sobre el trazado.
+  - `data.controlPoints` / `controlPoint` se guardan en **coordenadas absolutas** del lienzo: al mover nodos, usar `Auto-Ordenar Lienzo` o cambiar de carril, quedan desfasados formando rulos gigantes. No existe `routingMode` (`CURVED` Catmull-Rom centrípeta vs `ORTHOGONAL` por defecto para BPMN) ni `reconnectable` / `onReconnect` en `<ReactFlow>`.
+  - `useCanvasStore.onNodesChange` y `onEdgesChange` invocan `setActiveGraph(...)` → `setProjectData(...)` incluso cuando solo llega `{ type: 'select' }` o mediciones de dimensiones, marcando erróneamente `hasUnsavedChanges: true`.
+- **Organigramas y Responsive (`OrgChartEditor.tsx`, `OrgChartPropertiesPanel.tsx`, `Header.tsx`, `orgCharts.ts`, `orgChartQuality.ts`):**
+  - `OrgChartPropertiesPanel.tsx` filtra `validParents` con `canBeParentUnit(n)` y excluye un superior heredado no permitido (ej. `POSITION` en `UO-07`), provocando que el `<select>` caiga visualmente en `"(Nivel raíz / sin superior)"`.
+  - `PUT /api/org-charts/:id` incrementa versión menor y crea registros en `org_chart_revisions` en cada guardado automático; `POST /revisions` autocompleta un motivo genérico en lugar de limpiar `changeReason`; falta modal/confirmación de aprobación ISO 9001 7.5.2 (motivo obligatorio, aviso/bloqueo con alertas abiertas, opción anti-autoaprobación del autor, `"Revisado por"` sin autocompletar y horas 24 h).
+  - En `APPROVED`/`EFFECTIVE` siguen habilitados `Auto-Ordenar`, `Horizontal/Vertical` y `Nueva Raíz`; en `OrgChartEditor.tsx`, `flowNodes` omite `width`/`height` explícitos en los objetos `Node`, lo que impide que `<MiniMap />` pinte los rectángulos hasta ciertas mediciones; `Header.tsx` tiene `min-w-[10rem]` y puede chocar con los controles centrales; falta Levenshtein en `orgChartQuality.ts`.
+  - A `360 / 390 / 768 px` (`< lg`), verificar sincronía del colapso de paneles en ambos editores (Organigrama y Lienzo BPMN).
+- **Lienzo BPMN, Auditor, SIPOC/RACI y Flujograma (`ProcessCanvas.tsx`, `FlowchartView.tsx`, `SidebarPalette.tsx`, `qualityLinter.ts`, `sipocEngine.ts`, `SipocMatrixView.tsx`, `RaciMatrixView.tsx`):**
+  - `fitView` en `ProcessCanvas.tsx` y `FlowchartView.tsx` usa padding `0.15` (y `ProcessCanvas` incluye carriles enormes que deforman el encuadre).
+  - `SidebarPalette.tsx` delega en `getCanvasCenter()`, pero conviene calcular el centro real visible del viewport actual con selección inmediata y `standardId` jerárquico; `PropertiesPanel.tsx` muestra `'Inicio'` como fallback del nodo origen cuando el título está vacío (`'Sin título'`).
+  - `qualityLinter.ts` cuenta `functionalNodes` sin explicar la exclusión de `PoolLane` / `StickyNote`, no marca tareas sin flujo de entrada y no detecta trayectorias con auto-intersección/rulos.
+  - `sipocEngine.ts` incluye compuertas en la tabla SIPOC principal y las tablas `SipocMatrixView` / `RaciMatrixView` permiten quiebre de línea en la columna de código. Al eliminar un nodo en `ProcessCanvas`, no aparece toast `"Nodo eliminado · Deshacer"`.
+
+---
+
+### 42.2. Fase P0 · Conectores del Lienzo BPMN (`PST-138` · `V 3.11.0`)
+
+1. **Agarre independiente del zoom + visibilidad en hover (`SequenceFlowEdge.tsx`):**
+   - Leer `zoom` con `useViewport()` y compensar la escala de cada handle (`scale(${1 / zoom})`) dentro de `<EdgeLabelRenderer>`, con área de agarre invisible mínima de **`24×24 px`** y punto visible de **`12–14 px`** constantes en pantalla a cualquier zoom (`0.2` a `2.5`).
+   - Reactivar estado `isHovered` para mostrar los puntos al pasar el mouse por un conector incluso sin seleccionarlo.
+2. **Arrastrar directamente la línea y eliminar por punto (`SequenceFlowEdge.tsx`, `PropertiesPanel.tsx`):**
+   - `pointerdown` sobre el trazado invisible (`strokeWidth={24}`, clases `nodrag nopan`) con `setPointerCapture(e.pointerId)`: crea el punto en la posición del cursor (o toma el cercano si corresponde), selecciona el conector y continúa arrastrando en el mismo gesto hasta `pointerup`, registrando **un único paso** en `historyManager`.
+   - Doble clic sobre un punto específico lo elimina de la lista (reacomodando la trayectoria); el botón **Restablecer** vuelve al trazado automático.
+3. **Reparto ordenado de varios puntos (`src/utils/edgeControlPoints.ts` nuevo, `PropertiesPanel.tsx`, `SequenceFlowEdge.tsx`):**
+   - Al elegir `2, 3 o 4` puntos, muestrear los nuevos a distancias `1/(n+1), 2/(n+1)…` sobre la curva/polilínea actual (`getPointOnSvgPath`), evitando colisión (< 18 px) con puntos ya existentes y manteniendo el orden estricto del recorrido origen → destino (`t` creciente).
+4. **Tipo de trazado `Ortogonal` / `Curvo` (`src/types/process.ts`, `src/types/project.ts`, `src/utils/smartRouting.ts`, `PropertiesPanel.tsx`, `EditProjectModal.tsx`):**
+   - Agregar `routingMode?: 'ORTHOGONAL' | 'CURVED'` en `SequenceFlowData` y `defaultRoutingMode?: 'ORTHOGONAL' | 'CURVED'` en `ProcessProjectFile` (por defecto **`'ORTHOGONAL'`** en diagramas BPMN).
+   - Implementar **Curvo** mediante **Catmull-Rom centrípeta** ($\alpha = 0.5$) para eliminar rulos, y **Ortogonal** con segmentos en ángulo recto (vertical/horizontal) que pasan por todos los puntos de control con esquinas redondeadas.
+5. **Puntos relativos al conector + migración retrocompatible (`src/utils/edgeControlPoints.ts`, `src/store/useProjectStore.ts`, `src/store/useCanvasStore.ts`):**
+   - Guardar puntos relativos al segmento origen → destino (`RelativeControlPoint`: progreso `t` a lo largo del eje y desplazamiento perpendicular `offset`, más respaldo proporcional si origen y destino coinciden), de modo que acompañen automáticamente al mover nodos, cambiar de carril o reordenar.
+   - Ejecutar migración idempotente (`migrateProjectEdgeControlPoints`) al cargar proyectos con `controlPoints` / `controlPoint` absolutos heredados hacia coordenadas relativas, conservando intactas las trayectorias previas.
+6. **Auto-Ordenar Lienzo interactivo (`src/components/modals/AutoLayoutPromptModal.tsx` nuevo, `Header.tsx`, `autoLayoutAndGeneratorService.ts`):**
+   - Antes de ejecutar `autoLayoutProcessCanvas`, si el nivel actual tiene conectores con puntos personalizados, abrir un modal preguntando si se desea **"Conservar trayectorias personalizadas (ajustadas a la nueva posición)"** o **"Restablecer todas a automático"**.
+7. **Reconectar extremos (`ProcessCanvas.tsx`, `useCanvasStore.ts`):**
+   - Activar `edgesReconnectable={!isReadOnly && !isComments && !isCanvasLocked}` e implementar `onReconnect` validando reglas BPMN (impedir `EndEvent` como origen, `StartEvent` como destino, carriles `PoolLane` y auto-bucle inválido; actualizar `relatedNodeId` si involucra `StickyNote`), dentro de un snapshot de historial.
+8. **Estado de guardado limpio (`useCanvasStore.ts`):**
+   - Evitar invocar `setActiveGraph` / `setProjectData` cuando `onNodesChange` / `onEdgesChange` solo notifican selecciones (`type === 'select'`) o mediciones sin cambios geométricos/estructurales reales; seleccionar nodos o conectores no marcará nunca `hasUnsavedChanges`.
+
+**Archivos P0:** `src/types/process.ts`, `src/types/project.ts`, `src/utils/edgeControlPoints.ts` (nuevo), `src/utils/smartRouting.ts`, `src/components/canvas/custom-edges/SequenceFlowEdge.tsx`, `src/components/canvas/ProcessCanvas.tsx`, `src/components/layout/PropertiesPanel.tsx`, `src/components/modals/EditProjectModal.tsx`, `src/components/modals/AutoLayoutPromptModal.tsx` (nuevo), `src/components/layout/Header.tsx`, `src/store/useCanvasStore.ts`, `src/store/useProjectStore.ts`, `src/services/autoLayoutAndGeneratorService.ts`, `tests-client/edgeControlPoints.test.ts` (nuevo).
+
+---
+
+### 42.3. Fase P1 · Organigramas + Responsivo Móvil/Tablet `< lg` (`PST-139` · `V 3.12.0`)
+
+1. **"Depende jerárquicamente de" con superior heredado no recomendado (`OrgChartPropertiesPanel.tsx`):**
+   - Incluir al `parentId` actual en el `<select>` aunque sea `STAFF` o `POSITION` (caso `UO-07`), etiquetado **`"(no recomendado)"`**, evitando que aparezca erróneamente como `"(Nivel raíz / sin superior)"`.
+2. **Versiones e ISO 9001 7.5.2 (`server/routes/orgCharts.ts`, `db/migrations/009_org_chart_fixes.sql`, `tests/helpers.ts`, `useOrgChartStore.ts`, `OrgChartPropertiesPanel.tsx`, `OrgChartApproveModal.tsx` nuevo, `OrgChartRevisionModal.tsx`):**
+   - Separar guardado automático (`saveMode: 'auto'`) de versiones formales: el autoguardado persiste el borrador en BD **sin** incrementar versión ni crear fila en `org_chart_revisions`. Solo sube versión / registra revisión al cambiar de estado o al presionar **"Guardar versión"** con un motivo explícito.
+   - Limpiar `"Motivo del cambio"` al ejecutar **Crear nueva revisión**; formatear todas las horas en **24 h** (`hour12: false`).
+   - Migración `009_org_chart_fixes.sql`: normalizar organigramas en `APPROVED`/`EFFECTIVE` sin `approvedBy` manteniéndolos en `APPROVED` sin fabricante de aprobador (o migración segura sin pérdida) e inicializar flags de configuración (`preventSelfApproval`, `blockApprovalWithWarnings`).
+   - Aprobación ISO 9001 7.5.2: desvincular `"Revisado por"` de la autoasignación por el autor/aprobador; al aprobar abrir `OrgChartApproveModal` con **confirmación** + **motivo obligatorio**, alerta (o bloqueo configurable vía `blockApprovalWithWarnings`) ante avisos de estructura abiertos, y opción `preventSelfApproval` (*Impedir que el autor apruebe su propio documento*) validada también en backend.
+3. **Solo lectura estricto en Aprobado/Vigente (`OrgChartEditor.tsx`, `useOrgChartStore.ts`):**
+   - En `APPROVED` o `EFFECTIVE`, deshabilitar visual y lógicamente **Auto-Ordenar**, **Horizontal / Vertical** y **Nueva Raíz** (también en menú `⋯`), dejando operativos **Validar**, **PNG**, **JSON** y **Nueva revisión**.
+4. **MiniMap con nodos visibles (`OrgChartEditor.tsx`):**
+   - Declarar `width: ORG_NODE_WIDTH`, `height: ORG_NODE_HEIGHT` (e `initialWidth`/`initialHeight`) explícitos en `flowNodes`, junto con `nodeColor` y `nodeStrokeColor` visibles sobre fondo oscuro/claro para asegurar el renderizado de todos los rectángulos.
+5. **Validador con diccionarios + Levenshtein (`src/services/orgChartQuality.ts`):**
+   - Ampliar detección ortográfica a cargos **y nombres de unidad**, combinando diccionario en español y **distancia de Levenshtein (`<= 2`)** contra el resto de cargos/unidades del organigrama (ej. `"Empelado"` vs `"Empleado"`).
+6. **Interfaz, foco y accesibilidad (`Header.tsx`, `OrgChartPropertiesPanel.tsx`, `OrgChartEditor.tsx`, modales):**
+   - Evitar superposición entre título + badge de solo lectura y los botones centrales del `Header` (`min-w-0 flex-1` + truncado con tooltip); reservar espacio mínimo (`min-h-[16px]`) para mensajes de error de campos sin desplazar el formulario.
+   - Asegurar `setCenter` + zoom legible (`>= 1`) desde búsqueda global y botón *Validar* sin colisión con `fitView` inicial; agregar `aria-label` explícito en todo botón `×` de cierre de modales/hojas.
+7. **Experiencia celular/tablet `< lg` (`360 / 390 / 768 px`) en Organigrama y Lienzo (`OrgChartEditor.tsx`, `EditorLayout.tsx`, `MobileCanvasToolbar.tsx`, `RightPanelSheet.tsx`, `MobileDrawer.tsx`):**
+   - Garantizar uso consistente de `useLayoutMode()` (`< 1024 px`) para que por debajo de `lg` nunca quede el `<aside>` fijo lateral, abriendo el panel como hoja deslizable desde abajo (`BottomSheet`), con barra secundaria colapsada en menú **`⋯`**, paleta/propiedades deslizables en el Lienzo BPMN y cero scroll horizontal a `360`, `390` y `768 px`.
+
+**Archivos P1:** `db/migrations/009_org_chart_fixes.sql` (nuevo), `tests/helpers.ts`, `src/types/orgChart.ts`, `server/routes/orgCharts.ts`, `src/services/orgChartService.ts`, `src/store/useOrgChartStore.ts`, `src/services/orgChartQuality.ts`, `src/components/orgchart/OrgChartApproveModal.tsx` (nuevo), `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/orgchart/OrgChartRevisionModal.tsx`, `src/components/orgchart/OrgChartEditor.tsx`, `src/components/layout/Header.tsx`, `src/components/layout/EditorLayout.tsx`, `src/components/canvas/MobileCanvasToolbar.tsx`, `src/components/common/BottomSheet.tsx`, `tests/org-charts.test.ts`, `tests-client/orgChartQuality.test.ts`, `tests-client/orgChartHistory.test.ts`.
+
+---
+
+### 42.4. Fase P2 · Lienzo BPMN, Auditor, Flujograma y SIPOC/RACI (`PST-140` · `V 3.13.0`)
+
+1. **Ajuste de vista `fitView` (`ProcessCanvas.tsx`, `FlowchartView.tsx`):**
+   - Encuadrar todos los nodos visibles del nivel actual (priorizando nodos funcionales y límites reales sin márgenes fantasma de carriles vacíos), aplicando `padding: 0.1` tanto al abrir/cambiar de nivel como al pulsar el botón de ajuste en `<Controls>` y **Ajustar** en `FlowchartView.tsx`.
+2. **Nodo desde paleta y panel de conector (`SidebarPalette.tsx`, `useCanvasStore.ts`, `ProcessCanvas.tsx`, `PropertiesPanel.tsx`):**
+   - Registrar el lector de centro visible actual de React Flow para que al agregar un nodo desde la paleta se ubique en un lugar libre cerca del **centro real visible** (usando `placeNodeWithoutOverlap`), quede **seleccionado** (`selected: true`, `selectedNodeId`), y reciba su código jerárquico del proyecto (`P01-N00-TSK-xx`, etc.).
+   - En `PropertiesPanel.tsx`, mostrar el título real del nodo origen/destino del conector o **`"Sin título"`** si está vacío (nunca `"Inicio"` ni `"Destino"` por defecto).
+3. **Auditor de Calidad (`src/services/qualityLinter.ts`, `src/components/quality/QualityAuditModal.tsx`):**
+   - Mostrar claramente el total de nodos del nivel frente a nodos funcionales evaluados (explicando que `PoolLane` y `StickyNote` se excluyen del análisis topológico, o incluir su conteo desglosado en la cabecera de métricas).
+   - Reportar tareas sin flujo de entrada (`ERR-TOP-006`) además de sin salida, y reportar conectores cuya trayectoria forma rulos o auto-intersecciones geométricas (`WARN-GEO-001`).
+4. **SIPOC y RACI (`src/services/sipocEngine.ts`, `src/components/sipoc/SipocMatrixView.tsx`, `src/components/raci/RaciMatrixView.tsx`):**
+   - Aplicar `whitespace-nowrap min-w-[116px]` en la columna de código en SIPOC y RACI para impedir cortes de línea.
+   - Excluir compuertas de decisión (`ExclusiveGateway`, `ParallelGateway`) de las etapas principales en `generateSipocMatrix` (con indicación informativa opcional de compuertas omitidas).
+5. **Aviso al eliminar nodo en el Lienzo (`src/store/useUiStore.ts`, `src/App.tsx`, `src/store/useCanvasStore.ts`, `src/components/canvas/ProcessCanvas.tsx`):**
+   - Ampliar las notificaciones (`showNotification`) con acción opcional (`{ label: 'Deshacer', onClick }`) y al eliminar nodos en el Lienzo mostrar `"Nodo eliminado"` con el botón **`Deshacer`** en el mismo aviso, en sintonía con Organigrama.
+
+**Archivos P2:** `src/components/canvas/ProcessCanvas.tsx`, `src/components/flowchart/FlowchartView.tsx`, `src/components/layout/SidebarPalette.tsx`, `src/components/layout/PropertiesPanel.tsx`, `src/store/useCanvasStore.ts`, `src/store/useUiStore.ts`, `src/App.tsx`, `src/services/qualityLinter.ts`, `src/components/quality/QualityAuditModal.tsx`, `src/services/sipocEngine.ts`, `src/components/sipoc/SipocMatrixView.tsx`, `src/components/raci/RaciMatrixView.tsx`, `tests-client/raciSipocAuditor.test.ts`, `tests-client/layoutGeometry.test.ts`.
