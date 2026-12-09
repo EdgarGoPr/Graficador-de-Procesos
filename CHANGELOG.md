@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.6.1 – Ajuste visual en tarjetas de Organigrama (2026-12-09) · `PST-133`
+
+Rama: `main`. **Sin migraciones de base.** Incremento **PATCH** por ajuste visual (`fix`).
+
+**Qué cambió**
+- **Tarjetas de unidad en el editor de Organigramas (`OrgUnitNode.tsx`):**
+  - El encabezado superior junto al código (`UO-01`) ahora muestra el **nombre de la oficina / unidad** en lugar de la etiqueta genérica `"Dirección"` / `"Asesoría / Staff"`.
+  - El texto principal en negrita negra muestra el **nombre del titular** (`holderName`, o `"Sin titular"`).
+  - La línea inferior muestra el **cargo** (`roleTitle`, con respaldo al tipo de unidad si estuviera vacío) junto a la dotación.
+
 ## 3.6.0 – Módulo Independiente de Organigramas Organizacionales (2026-12-09) · `PST-128` a `PST-132`
 
 Rama: `feat/organigramas`. Incremento **MINOR** por nueva funcionalidad mayor retrocompatible (`feat`).

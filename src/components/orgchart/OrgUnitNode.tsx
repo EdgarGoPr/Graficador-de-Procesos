@@ -1,6 +1,6 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { Building2, ExternalLink, GitFork, Plus, ShieldCheck, User, Users } from 'lucide-react';
+import { Briefcase, Building2, ExternalLink, GitFork, Plus, ShieldCheck, Users } from 'lucide-react';
 import type { OrgChartLayoutDirection, OrgChartNode, OrgUnitKind } from '../../types/orgChart';
 
 export interface OrgUnitFlowNodeData extends Record<string, unknown> {
@@ -80,9 +80,12 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
             >
               {node.code || 'UO'}
             </span>
-            <span className="text-[10px] font-mono text-theme-text-muted truncate flex items-center gap-1">
+            <span
+              title={node.name || ''}
+              className="text-[10px] font-mono text-theme-text-muted truncate flex items-center gap-1"
+            >
               {isStaff ? <ShieldCheck className="w-3 h-3 text-purple-400 shrink-0" /> : <Building2 className="w-3 h-3 shrink-0" />}
-              {KIND_LABELS[node.unitKind] || 'Unidad'}
+              <span className="truncate">{node.name || 'Sin oficina'}</span>
             </span>
           </div>
 
@@ -97,16 +100,16 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
           )}
         </div>
 
-        {/* Name */}
+        {/* Nombre del titular en negro */}
         <div className="text-xs font-extrabold text-theme-text leading-snug line-clamp-2">
-          {node.name || 'Sin nombre'}
+          {node.holderName?.trim() || 'Sin titular'}
         </div>
 
-        {/* Role / Holder / Headcount */}
+        {/* Cargo y dotación */}
         <div className="flex items-center justify-between gap-2 text-[11px] text-theme-text-muted pt-0.5">
           <span className="truncate flex items-center gap-1 min-w-0">
-            <User className="w-3 h-3 shrink-0 opacity-75" />
-            <span className="truncate">{node.holderName || node.roleTitle || 'Sin titular'}</span>
+            <Briefcase className="w-3 h-3 shrink-0 opacity-75" />
+            <span className="truncate">{node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || 'Sin cargo'}</span>
           </span>
           {typeof node.headcount === 'number' && node.headcount > 0 && (
             <span className="text-[10px] font-mono shrink-0 flex items-center gap-0.5">

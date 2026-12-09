@@ -1185,6 +1185,15 @@ function generateExcel() {
       criteriosAceptacion: '1. npm run build (tsc cliente/servidor, vite build, check-bundle y Excel de historias) en verde.\n2. npm test completo (servidor y cliente) sin fallos.\n3. CHANGELOG.md, package.json, package-lock.json y version.ts sincronizados en 3.6.0.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-133',
+      modulo: 'Organigramas Organizacionales (Editor Visual)',
+      titulo: 'Jerarquía visual en tarjetas: oficina en encabezado, titular en negro y cargo debajo',
+      historiaUsuario: 'Como usuario de Organigramas, quiero que cada tarjeta muestre la oficina o unidad en el encabezado junto al código, el nombre de la persona en negrita negra y el cargo debajo, para identificar rápidamente quién ocupa cada puesto.',
+      criteriosAceptacion: '1. OrgUnitNode.tsx muestra node.name en la cabecera junto al código de unidad.\n2. El texto principal en negrita negra renderiza node.holderName (con fallback "Sin titular").\n3. La línea inferior muestra node.roleTitle (con fallback al tipo de unidad) y la dotación.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

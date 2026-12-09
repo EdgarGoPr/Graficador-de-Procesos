@@ -3316,3 +3316,39 @@ Respetando el límite de 1 función serverless del plan Vercel Hobby, las rutas 
    *Recomendado:* sí.
 4. **Versión SemVer al completar el módulo:** siendo una nueva capacidad mayor totalmente retrocompatible con proyectos existentes, ¿lo planificamos como **`3.6.0`** (`MINOR`) o preferís **`4.0.0`** (`MAJOR`)?
    *Recomendado:* `3.6.0` (según la regla SemVer de `AGENTS.md`: `MINOR` para nuevas funcionalidades/módulos retrocompatibles).
+
+---
+
+## 40. Hoja de Ruta Técnica: Ajuste de Jerarquía Visual en Tarjetas de Organigrama (`PST-133`)
+
+> **Estado:** ✅ Implementado / Producción (`V 03.06.01` – 2026-12-09).
+> **Tipo de cambio SemVer:** `PATCH` (`3.6.0` → **`3.6.1`** / `V 03.06.01`). **Sin migraciones de base.**
+
+### 40.1. Diagnóstico
+
+Actualmente, en `src/components/orgchart/OrgUnitNode.tsx` (líneas 75–117), la tarjeta del organigrama muestra la información en el siguiente orden:
+1. **Encabezado superior:** código (`UO-01`) + etiqueta genérica de tipo (`KIND_LABELS[node.unitKind]`, p. ej. `"Dirección"` o `"Asesoría / Staff"`).
+2. **Texto principal destacado (en negro / negrita):** `node.name` (nombre de la oficina / unidad, p. ej. `"Sistemas, Tecnología e Innovación"`).
+3. **Línea inferior (gris):** `node.holderName || node.roleTitle || 'Sin titular'` (p. ej. `"Santiago Celis"`).
+
+El usuario solicita invertir el foco para priorizar a la persona y su cargo dentro de cada tarjeta, ubicando el nombre de la oficina en el encabezado:
+1. **Encabezado superior (junto al código `UO-01`):** mostrar el **Nombre de la oficina / unidad** (`node.name`, con ícono de unidad/staff) en lugar de `"Dirección"` o `"Asesoría / Staff"`.
+2. **Texto principal destacado (en negro / negrita):** mostrar el **nombre de la persona / titular** (`node.holderName || 'Sin titular'`).
+3. **Debajo del nombre:** mostrar el **cargo** (`node.roleTitle || KIND_LABELS[node.unitKind]`), manteniendo a la derecha la dotación (`headcount`) si corresponde.
+
+### 40.2. Cambios Propuestos
+
+1. **`src/components/orgchart/OrgUnitNode.tsx`:**
+   - **Fila superior:** junto al badge de `node.code`, reemplazar `{KIND_LABELS[node.unitKind]}` por `{node.name || 'Sin oficina'}` (con `title={node.name}` para ver el nombre completo si se trunca).
+   - **Cuerpo principal (negrita negra `font-extrabold text-theme-text`):** renderizar `{node.holderName?.trim() || 'Sin titular'}`.
+   - **Fila inferior (texto secundario):** renderizar `{node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || 'Sin cargo'}` (con ícono `User` / `Briefcase` o etiqueta limpia) y conservar el contador de dotación (`headcount`) a la derecha cuando sea `> 0`.
+2. **Versionado y Documentación (`AGENTS.md`):**
+   - Registrar historia `PST-133` en `scripts/generate-user-stories.cjs` y regenerar `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`.
+   - Actualizar a versión `3.6.1` (`V 03.06.01`) en `src/constants/version.ts`, `package.json`, `package-lock.json` y `CHANGELOG.md`.
+   - Correr `npm run build` y `npm test`, commitear y pushear a `main`.
+
+### 40.3. Verificación
+
+1. `npm run build` (`tsc`, `tsc -p tsconfig.server.json`, `vite build`, `check-bundle.cjs` y Excel de historias) sin errores.
+2. `npm test` completo en verde.
+3. Validación visual en el editor de organigramas: la tarjeta muestra `[UO-01] [🏢 Nombre de la oficina / unidad]`, debajo el **nombre del titular en negro/negrita** y debajo su **cargo**.
