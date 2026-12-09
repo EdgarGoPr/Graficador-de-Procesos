@@ -182,6 +182,11 @@ export interface RelativeControlPoint {
   fallbackDy?: number;
 }
 
+export interface MigratedEdgeAnchor {
+  sourcePos: { x: number; y: number };
+  targetPos: { x: number; y: number };
+}
+
 export interface SequenceFlowData {
   id: string;
   source: string;
@@ -193,9 +198,10 @@ export interface SequenceFlowData {
   isDefault?: boolean;
   isProbationOrAppeal?: boolean;
   isAssociation?: boolean; // Línea de asociación punteada (sin flecha)
-  routingMode?: EdgeRoutingMode; // Estilo de trazado: 'ORTHOGONAL' (por defecto en BPMN) o 'CURVED'
+  routingMode?: EdgeRoutingMode; // Excepción por conector: 'ORTHOGONAL' o 'CURVED' (si falta, hereda edgeStyle del proyecto)
   controlPointsCount?: number; // Cantidad de puntos de ajuste (1 a 4)
   relativeControlPoints?: RelativeControlPoint[]; // Puntos relativos al conector que acompañan nodos
+  migratedAnchor?: MigratedEdgeAnchor; // Posiciones de origen/destino al migrar puntos legados para conservar 0px de desvío
   controlPoints?: Array<{ x: number; y: number }>; // Respaldo legado de coordenadas absolutas
   controlPoint?: { x: number; y: number }; // Punto de control para contracurva (retrocompatibilidad)
   labelPosition?: number; // Posición relativa de la etiqueta a lo largo de la línea (0.05 a 0.95)

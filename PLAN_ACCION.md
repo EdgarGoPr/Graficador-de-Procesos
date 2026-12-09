@@ -3612,4 +3612,58 @@ El usuario solicita invertir el foco para priorizar a la persona y su cargo dent
 ### 42.5. Estado de Ejecución (2026-12-09)
 - **Fase P0 (`V 3.11.0` · `PST-138`):** Implementado, verificado y commiteado en `fix/regresion-qa-3-10` (`ebcbf67`).
 - **Fase P1 (`V 3.12.0` · `PST-139`):** Implementado, verificado y commiteado en `fix/regresion-qa-3-10` (`62db61b`). Requiere aplicar `db/migrations/009_org_chart_fixes.sql` en Neon antes de pasar a `main`.
-- **Fase P2 (`V 3.13.0` · `PST-140`):** Implementado y verificado en `fix/regresion-qa-3-10`.
+- **Fase P2 (`V 3.13.0` · `PST-140`):** Implementado y verificado en `fix/regresion-qa-3-10` y mergeado a `main` (`ba238a3`).
+
+---
+
+## 43. Remediación Urgente de Regresión en Conectores del Lienzo BPMN (`PST-141` · `V 3.14.0`) · Rama `fix/conectores-edge-style`
+
+### 43.1. Diagnóstico raíz del problema
+1. En `V 3.11.0` (`PST-138`) se introdujo `DEFAULT_BPMN_ROUTING_MODE = 'ORTHOGONAL'` en `edgeControlPoints.ts` como fallback global cuando un proyecto no tenía definido el estilo de conector. Como ningún proyecto guardado antes de `v03.11` tenía ese campo persistido (como **PRC-002-2026 · Proceso de Gestión de Actas**), todos pasaron automáticamente de **Curvo** a **Ortogonal**.
+2. La conversión automática de puntos absolutos a relativos (`estimateEdgeEndpointsFromNodes`) no contemplaba dimensiones diferenciadas por tipo de nodo (`StartEvent`, `EndEvent`, `ExclusiveGateway`, `ParallelGateway`), orientaciones `vertical`/`title_only` ni anclajes de `sourceHandle`/`targetHandle`, pudiendo desplazar unos píxeles los puntos heredados respecto de su posición exacta en pantalla antes de la migración.
+3. En modo ortogonal automático (`getSmoothStepPath` y desvíos), múltiples flechas que comparten tramo o salen por el mismo lado de un nodo pueden superponerse en el mismo carril/puerto.
+4. `useProjectStore.openProject` / `createNewProject` no resetean el estado de selección (`selectedNodeId`, `selectedNodeIds`, `selectedEdgeId`) en `useCanvasStore`, haciendo que la selección de un proyecto se arrastre al abrir otro.
+5. En exportación PDF (*Láminas del Manual PDF*, `pdfDiagramExportService.ts`), las conexiones seguían dibujándose con una curva Bezier fija sin consultar `edgeStyle`, excepciones por conector ni `controlPoints`/`relativeControlPoints`, y en PNG (`ExportStage.tsx` / `pngExportService.ts`) el estilo dependía del store del proyecto abierto en vez del proyecto exportado.
+
+---
+
+### 43.2. Hoja de Ruta Técnica (`PST-141` · `V 3.14.0` — incremento MINOR retrocompatible)
+
+1. **Campo `edgeStyle` del proyecto y migración conservadora (`src/types/project.ts`, `src/types/process.ts`, `src/utils/edgeControlPoints.ts`, `src/store/useProjectStore.ts`, `src/components/modals/EditProjectModal.tsx`):**
+   - Agregar `edgeStyle?: 'curved' | 'orthogonal'` en `ProcessProjectFile` (sincronizado internamente con `defaultRoutingMode` para mantener compatibilidad).
+   - **Migración automática idempotente al abrir o importar (`migrateProjectEdgeControlPoints`):**
+     - Todo proyecto existente creado **antes** de este cambio sin `edgeStyle` explícito (incluyendo los previos a `v03.13` con `defaultRoutingMode === undefined` o `'CURVED'`) queda fijado en `edgeStyle: 'curved'` (`defaultRoutingMode: 'CURVED'`).
+     - Si un proyecto guardado entre `v03.11` y `v03.13` ya tenía `defaultRoutingMode: 'ORTHOGONAL'` explícito, se mapea a `edgeStyle: 'orthogonal'`.
+     - Solo los proyectos **nuevos** (`createNewProject`) nacen con `edgeStyle: 'orthogonal'` (`defaultRoutingMode: 'ORTHOGONAL'`).
+   - En **Editar Ficha del Proceso (`EditProjectModal.tsx`)**, mostrar selector visible **Estilo de conectores (`Curvo` / `Ortogonal`)** y ofrecer botón **"Aplicar estilo a todos los conectores"** con confirmación y paso en historial (`Undo`).
+
+2. **Selector individual como excepción y herencia del proyecto (`src/components/layout/PropertiesPanel.tsx`, `src/components/canvas/custom-edges/SequenceFlowEdge.tsx`, `src/store/useCanvasStore.ts`):**
+   - En el panel de propiedades del conector, cuando no tiene excepción propia (`edge.data.routingMode` indefinido), mostrar explícitamente **`Hereda del proyecto (Curvo)`** o **`Hereda del proyecto (Ortogonal)`** según el proyecto.
+   - Al elegir manualmente `Ortogonal` o `Curvo`, guardarlo como excepción de ese conector y mostrar el botón **`Volver al del proyecto`** para limpiar la excepción (`routingMode: undefined`).
+   - Agregar en el panel (y en la ficha del proyecto) la acción **`Aplicar estilo a todos los conectores`** mediante modal accesible de confirmación (`role="dialog"`, cierre con `Escape`), aplicando el estilo elegido a todo el grafo (limpiando excepciones individuales de conectores y subprocesos si el usuario confirma) con `pushSnapshot` previo para poder deshacer con `Ctrl+Z`.
+
+3. **Conversión exacta a coordenadas relativas sin desplazamiento en pantalla (`src/utils/edgeControlPoints.ts`, `src/components/canvas/custom-edges/SequenceFlowEdge.tsx`):**
+   - Mejorar `estimateEdgeEndpointsFromNodes` usando `estimateNodeSize` y el lado real de `sourceHandle`/`targetHandle` (`left`/`right`/`top`/`bottom`).
+   - Guardar en `edge.data.migratedAnchor` las posiciones `{ sourcePos, targetPos }` de origen y destino al migrar puntos absolutos heredados hacia `relativeControlPoints`. Mientras ninguno de los dos nodos se haya movido en pantalla, conservar exactamente las coordenadas originales (`0 px` de desvío en pantalla); en cuanto un nodo se mueva o se arrastre un punto, recalcular desde `relativeControlPoints`.
+   - Mantener trazado curvo Centripetal Catmull-Rom sin rulos para conectores con puntos de control en modo `curved`.
+
+4. **Separación de tramos y puertos múltiples en trazado ortogonal (`src/utils/smartRouting.ts`, `src/components/canvas/custom-edges/SequenceFlowEdge.tsx`, `src/services/imageExportService.ts`, `src/services/pdfDiagramExportService.ts`, `src/components/export/ExportStage.tsx`):**
+   - Calcular canales y distribución por lado a nivel de grafo (`computeOrthogonalEdgeLayoutHints(edges, nodes)`):
+     - Repartir varias salidas (o entradas) que comparten el mismo lado de un nodo (`Right`, `Left`, `Top`, `Bottom`) en distintos puntos a lo largo de ese borde (pasos proporcionales separados para evitar superposición de arranque/llegada).
+     - Separar con un desplazamiento de **`10 px`** (dentro del rango `8–12 px`) las líneas ortogonales cuyos tramos intermedios o desvíos horizontales/verticales compartan corredor o eje (`centerX` en `getSmoothStepPath` y `detourY`/`stubX` en `calculateBackwardLoopBypass` / `calculateCleanBypass`), tanto para conectores automáticos como en cruces paralelos.
+
+5. **Limpieza de selección al cambiar de proyecto (`src/store/useCanvasStore.ts`, `src/store/useProjectStore.ts`):**
+   - Agregar `clearSelection()` en `useCanvasStore` e invocarlo al abrir un proyecto (`openProject`), crear uno nuevo (`createNewProject`) o cerrar el proyecto actual, garantizando `selectedNodeId = null`, `selectedNodeIds = []`, `selectedEdgeId = null` y `subProcessPath = []`.
+
+6. **Exportación PDF (Láminas del Manual) y PNG fiel al estilo (`src/services/pdfDiagramExportService.ts`, `src/components/export/ExportRenderContext.tsx`, `src/components/export/ExportStage.tsx`, `src/services/pngExportService.ts`, `src/services/pdfFullManualExportService.ts`, `src/components/export/ExportCenterModal.tsx`):**
+   - Propagar `edgeStyle` / `defaultRoutingMode` del proyecto exportado a `ExportRenderContext` y `ExportStage` (por si se exporta desde el Dashboard sin tener el proyecto abierto en `useProjectStore`), y pasar el conjunto completo de nodos/aristas para aplicar los mismos hints ortogonales y `getSmartEdgePath`.
+   - Actualizar `pdfDiagramExportService.ts` (*Láminas del Manual PDF*) y `imageExportService.ts` para usar `resolveEdgeRoutingMode`, `resolveEdgeControlPoints` y `computeOrthogonalEdgeLayoutHints` + `getSmartEdgePath` idénticos al lienzo.
+
+---
+
+### 43.3. Archivos a crear o modificar y verificaciones
+- **Archivos:** `src/types/project.ts`, `src/types/process.ts`, `src/utils/edgeControlPoints.ts`, `src/utils/smartRouting.ts`, `src/components/canvas/custom-edges/SequenceFlowEdge.tsx`, `src/components/layout/PropertiesPanel.tsx`, `src/components/modals/EditProjectModal.tsx`, `src/components/modals/ApplyEdgeStyleConfirmModal.tsx` (nuevo), `src/store/useProjectStore.ts`, `src/store/useCanvasStore.ts`, `src/components/export/ExportRenderContext.tsx`, `src/components/export/ExportStage.tsx`, `src/services/pngExportService.ts`, `src/services/imageExportService.ts`, `src/services/pdfDiagramExportService.ts`, `src/components/export/ExportCenterModal.tsx`, `tests-client/edgeControlPoints.test.ts`, `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md`, `scripts/generate-user-stories.cjs`.
+- **Tests:** Verificar migración conservadora (`curved` en proyectos pre-v3.13 y `orthogonal` en nuevos), exactitud pixel-a-pixel de puntos convertidos con fixture de proyecto existente, herencia + excepción + botón *Volver al del proyecto*, aplicar a todos con Undo, separación de tramos ortogonales (`8–12 px`) y múltiples puertos en mismo lado, selección vacía tras `openProject`, y SVG de Láminas PDF + PNG respetando `edgeStyle`.
+
+### 43.4. Estado de Ejecución (2026-12-09)
+> **Estado:** ✅ Aprobado ("vamos") e implementado en `fix/conectores-edge-style` (`PST-141` · `V 3.14.0`). Sin migraciones SQL requeridas.

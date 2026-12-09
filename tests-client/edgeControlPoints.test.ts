@@ -14,20 +14,26 @@ vi.mock('../src/store/useUiStore', () => ({
 }));
 
 import {
+  applyEdgeStyleToProject,
   clearCustomEdgeTrajectories,
   clearProjectCustomEdgeTrajectories,
+  countEdgeStyleExceptions,
   distributeControlPointsOnPath,
   insertOrPickControlPointAt,
   migrateProjectEdgeControlPoints,
   resolveEdgeControlPoints,
   resolveEdgeRoutingMode,
+  resolveProjectDefaultRoutingMode,
   toRelativeControlPoints
 } from '../src/utils/edgeControlPoints';
-import { getPointOnSvgPath, getSmartEdgePath } from '../src/utils/smartRouting';
+import { computeOrthogonalEdgeLayoutHints, getPointOnSvgPath, getSmartEdgePath } from '../src/utils/smartRouting';
+import { generateProcessSvg } from '../src/services/imageExportService';
+import { calculateAutoFrames, generateFrameSvg } from '../src/services/pdfDiagramExportService';
 import { autoLayoutProcessCanvas } from '../src/utils/layoutGeometry';
 import { useCanvasStore, validateBpmnConnection } from '../src/store/useCanvasStore';
 import { useProjectStore } from '../src/store/useProjectStore';
 import { useAuthStore } from '../src/store/useAuthStore';
+import { StorageService } from '../src/services/storageService';
 import type { BpmnNodeData, SequenceFlowData } from '../src/types/process';
 import type { ProcessProjectFile } from '../src/types/project';
 
@@ -185,6 +191,52 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
     expect(second).toBe(migrated);
   });
 
+  it('mantiene en curvo los proyectos heredados (ej. PRC-002-2026) con 0 px de desvío hasta mover nodos', () => {
+    const legacyProject = makeProject();
+    delete legacyProject.defaultRoutingMode;
+    delete legacyProject.edgeStyle;
+    legacyProject.documentControl.documentCode = 'PRC-002-2026';
+    legacyProject.documentControl.documentTitle = 'Proceso de Gestión de Actas';
+    legacyProject.edges[0].data = {
+      id: 'e12',
+      source: 'n1',
+      target: 'n2',
+      controlPoints: [
+        { x: 270, y: 32 },
+        { x: 350, y: 145 }
+      ],
+      controlPoint: { x: 270, y: 32 },
+      controlPointsCount: 2
+    };
+
+    // Antes de migrar vs después de migrar: el proyecto hereda 'curved' y los puntos están exactamente en el mismo píxel
+    const prePts = resolveEdgeControlPoints(legacyProject.edges[0].data, { x: 216, y: 88 }, { x: 420, y: 100 });
+    const migrated = migrateProjectEdgeControlPoints(legacyProject);
+
+    expect(migrated.edgeStyle).toBe('curved');
+    expect(migrated.defaultRoutingMode).toBe('CURVED');
+    expect(resolveProjectDefaultRoutingMode(migrated)).toBe('CURVED');
+    expect(resolveEdgeRoutingMode(migrated.edges[0].data, resolveProjectDefaultRoutingMode(migrated))).toBe('CURVED');
+
+    const postPtsUnmoved = resolveEdgeControlPoints(
+      migrated.edges[0].data,
+      { x: 216, y: 88 },
+      { x: 420, y: 100 },
+      { sourcePos: legacyProject.nodes[0].position, targetPos: legacyProject.nodes[1].position }
+    );
+    expect(postPtsUnmoved).toEqual(prePts);
+
+    // Una vez que se mueve el nodo, acompaña en forma relativa al nuevo desplazamiento
+    const postPtsMoved = resolveEdgeControlPoints(
+      migrated.edges[0].data,
+      { x: 316, y: 138 },
+      { x: 520, y: 150 },
+      { sourcePos: { x: 220, y: 90 }, targetPos: { x: 520, y: 90 } }
+    );
+    expect(postPtsMoved[0].x).toBeGreaterThan(prePts[0].x);
+    expect(postPtsMoved[0].y).toBeGreaterThan(prePts[0].y);
+  });
+
   it('inserta punto en pointerdown ordenado de origen a destino y reparte 2, 3 y 4 puntos sin encimar', () => {
     const src = { x: 0, y: 100 };
     const tgt = { x: 600, y: 100 };
@@ -225,8 +277,9 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
     }
   });
 
-  it('genera trazado Ortogonal (BPMN por defecto) y Curvo Catmull-Rom sin rulos', () => {
-    expect(resolveEdgeRoutingMode(undefined, undefined)).toBe('ORTHOGONAL');
+  it('genera trazado Ortogonal (BPMN nuevo) y Curvo Catmull-Rom sin rulos (heredado por defecto)', () => {
+    expect(resolveEdgeRoutingMode(undefined, undefined)).toBe('CURVED');
+    expect(resolveEdgeRoutingMode(undefined, 'ORTHOGONAL')).toBe('ORTHOGONAL');
     expect(resolveEdgeRoutingMode({ routingMode: 'CURVED' }, 'ORTHOGONAL')).toBe('CURVED');
 
     const [orthoPath] = getSmartEdgePath({
@@ -370,5 +423,130 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
     const action = showNotificationMock.mock.calls[0]?.[2];
     action.onClick();
     expect(useProjectStore.getState().currentProject?.nodes.some((n) => n.id === 'n2')).toBe(true);
+  });
+
+  it('proyectos nuevos arrancan en Ortogonal, permiten aplicar estilo global con Undo y limpian la selección al abrir/crear', async () => {
+    const saveSpy = vi.spyOn(StorageService, 'saveProjectDetailed').mockResolvedValue({
+      ok: true,
+      fileName: 'nuevo-proceso-ortogonal.json',
+      projectId: 'proj-new',
+      documentCode: 'PRC-NEW-2026'
+    } as any);
+    const listSpy = vi.spyOn(StorageService, 'listProjectSummaries').mockResolvedValue([]);
+
+    useCanvasStore.setState({
+      selectedNodeId: 'n2',
+      selectedNodeIds: ['n2'],
+      selectedEdgeId: 'e12'
+    });
+
+    await useProjectStore.getState().createNewProject('Nuevo Proceso Ortogonal', 'Analista', 'Calidad');
+
+    const created = useProjectStore.getState().currentProject!;
+    expect(created.edgeStyle).toBe('orthogonal');
+    expect(created.defaultRoutingMode).toBe('ORTHOGONAL');
+    expect(useCanvasStore.getState().selectedNodeId).toBeNull();
+    expect(useCanvasStore.getState().selectedNodeIds).toEqual([]);
+    expect(useCanvasStore.getState().selectedEdgeId).toBeNull();
+
+    const legacyOpen = makeProject();
+    delete legacyOpen.edgeStyle;
+    delete legacyOpen.defaultRoutingMode;
+    const loadSpy = vi.spyOn(StorageService, 'loadProject').mockResolvedValue(legacyOpen);
+    useCanvasStore.setState({ selectedNodeId: 'n1', selectedEdgeId: 'e23' });
+    await useProjectStore.getState().openProject('legacy.json');
+    expect(useProjectStore.getState().currentProject?.edgeStyle).toBe('curved');
+    expect(useCanvasStore.getState().selectedNodeId).toBeNull();
+    expect(useCanvasStore.getState().selectedEdgeId).toBeNull();
+
+    saveSpy.mockRestore();
+    loadSpy.mockRestore();
+    listSpy.mockRestore();
+
+    // Excepción individual + Aplicar a todos + Deshacer
+    const withException = makeProject();
+    withException.edgeStyle = 'orthogonal';
+    withException.defaultRoutingMode = 'ORTHOGONAL';
+    withException.edges[0].data = { ...withException.edges[0].data!, routingMode: 'CURVED' };
+    expect(countEdgeStyleExceptions(withException)).toBe(1);
+
+    const applied = applyEdgeStyleToProject(withException, 'curved');
+    expect(applied.edgeStyle).toBe('curved');
+    expect(countEdgeStyleExceptions(applied)).toBe(0);
+
+    useProjectStore.setState({ currentProject: withException, past: [], future: [], canUndo: false, canRedo: false });
+    useProjectStore.getState().applyEdgeStyleToAll('curved');
+    expect(useProjectStore.getState().currentProject?.edgeStyle).toBe('curved');
+    expect(countEdgeStyleExceptions(useProjectStore.getState().currentProject!)).toBe(0);
+    useProjectStore.getState().undo();
+    expect(useProjectStore.getState().currentProject?.edgeStyle).toBe('orthogonal');
+    expect(countEdgeStyleExceptions(useProjectStore.getState().currentProject!)).toBe(1);
+  });
+
+  it('separa múltiples salidas del mismo lado y corredores ortogonales paralelos entre 8 y 12 px', () => {
+    const src = makeNode('n1', 'ExclusiveGateway', 100, 120);
+    const tA = makeNode('n2', 'UserTask', 480, 60);
+    const tB = makeNode('n3', 'UserTask', 480, 240);
+    const eA: Edge<SequenceFlowData> = {
+      id: 'eA',
+      source: 'n1',
+      target: 'n2',
+      data: { id: 'eA', source: 'n1', target: 'n2' }
+    };
+    const eB: Edge<SequenceFlowData> = {
+      id: 'eB',
+      source: 'n1',
+      target: 'n3',
+      data: { id: 'eB', source: 'n1', target: 'n3' }
+    };
+
+    const hints = computeOrthogonalEdgeLayoutHints([eA, eB], [src, tA, tB], 'ORTHOGONAL');
+    const hA = hints.get('eA');
+    const hB = hints.get('eB');
+    expect(hA).toBeDefined();
+    expect(hB).toBeDefined();
+    expect(hA!.sourceOffsetPx).not.toBe(hB!.sourceOffsetPx);
+    expect(Math.abs(hA!.channelOffsetPx - hB!.channelOffsetPx)).toBeGreaterThanOrEqual(8);
+    expect(Math.abs(hA!.channelOffsetPx - hB!.channelOffsetPx)).toBeLessThanOrEqual(12);
+  });
+
+  it('las exportaciones SVG y Láminas PDF respetan el estilo del proyecto (curvo vs ortogonal) y excepciones', () => {
+    const extractEdgePaths = (svg: string) =>
+      svg.match(/<path d="[^"]+" fill="none" stroke="[^"]+"[^>]*marker-end="url\(#arrow[^"]*\)"/g) || [];
+
+    const curvedProj = makeProject();
+    delete curvedProj.edgeStyle;
+    delete curvedProj.defaultRoutingMode;
+
+    const svgCurvedEdges = extractEdgePaths(generateProcessSvg(curvedProj, 'light'));
+    expect(svgCurvedEdges).toHaveLength(2);
+    expect(svgCurvedEdges.every((p) => /d="M[^"]*C/.test(p) && !/d="M[^"]*L/.test(p))).toBe(true);
+
+    const framesCurved = calculateAutoFrames(curvedProj);
+    const pdfCurvedEdges = extractEdgePaths(generateFrameSvg(curvedProj, framesCurved[0], 'light'));
+    expect(pdfCurvedEdges).toHaveLength(2);
+    expect(pdfCurvedEdges.every((p) => /d="M[^"]*C/.test(p) && !/d="M[^"]*L/.test(p))).toBe(true);
+
+    const orthoProj = applyEdgeStyleToProject(makeProject(), 'orthogonal');
+    // Mover n2 ligeramente en Y para obligar un quiebre ortogonal visible con L y Q
+    orthoProj.nodes[1] = { ...orthoProj.nodes[1], position: { x: 420, y: 180 } };
+    // e23 conserva excepción individual CURVED
+    orthoProj.edges[1] = {
+      ...orthoProj.edges[1],
+      data: { ...orthoProj.edges[1].data!, routingMode: 'CURVED' }
+    };
+
+    const svgMixedEdges = extractEdgePaths(generateProcessSvg(orthoProj, 'light'));
+    expect(svgMixedEdges).toHaveLength(2);
+    expect(svgMixedEdges[0]).toMatch(/d="M[^"]*L/);
+    expect(svgMixedEdges[1]).toMatch(/d="M[^"]*C/);
+    expect(svgMixedEdges[1]).not.toMatch(/d="M[^"]*L/);
+
+    const framesOrtho = calculateAutoFrames(orthoProj);
+    const pdfMixedEdges = extractEdgePaths(generateFrameSvg(orthoProj, framesOrtho[0], 'light'));
+    expect(pdfMixedEdges).toHaveLength(2);
+    expect(pdfMixedEdges[0]).toMatch(/d="M[^"]*L/);
+    expect(pdfMixedEdges[1]).toMatch(/d="M[^"]*C/);
+    expect(pdfMixedEdges[1]).not.toMatch(/d="M[^"]*L/);
   });
 });

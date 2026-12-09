@@ -15,6 +15,7 @@ import { ExportStage } from '../components/export/ExportStage';
 import { prepareGraphForExport } from '../utils/exportGraph';
 import { computeSafeScale, expandToIntegerRect, unionRects, type Rect } from '../utils/exportBounds';
 import { setPngDpi } from '../utils/pngMetadata';
+import type { ProjectEdgeStyle } from '../types/project';
 
 export type PngBackground = 'canvas' | 'grid' | 'transparent';
 
@@ -28,6 +29,8 @@ export interface PngExportOptions {
   dotGridColor: string;
   /** Nombre del archivo sin extensión. */
   fileBaseName: string;
+  /** Estilo de trazado por defecto del proyecto exportado (curved | orthogonal). */
+  edgeStyle?: ProjectEdgeStyle;
   dpi?: number;
 }
 
@@ -133,7 +136,13 @@ function triggerDownload(blob: Blob, fileName: string): void {
 }
 
 /** Monta el escenario, espera a que esté listo, ejecuta `work` y desmonta siempre. */
-async function withExportStage<T>(nodes: Node[], edges: Edge[], canvasBg: string, work: (viewport: HTMLElement) => Promise<T>): Promise<T> {
+async function withExportStage<T>(
+  nodes: Node[],
+  edges: Edge[],
+  canvasBg: string,
+  edgeStyle: ProjectEdgeStyle | undefined,
+  work: (viewport: HTMLElement) => Promise<T>
+): Promise<T> {
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   // Fuera de pantalla pero renderizado (no display:none ni visibility:hidden,
@@ -158,6 +167,7 @@ async function withExportStage<T>(nodes: Node[], edges: Edge[], canvasBg: string
           nodes,
           edges,
           canvasBg,
+          edgeStyle,
           onReady: (vp: HTMLElement) => {
             clearTimeout(timer);
             resolve(vp);
@@ -188,7 +198,7 @@ export async function exportDiagramPng(
   if (nodes.length === 0) throw new Error('El diagrama está vacío: no hay elementos para exportar.');
   const dpi = options.dpi ?? 300;
 
-  return withExportStage(nodes, edges, options.canvasBg, async (viewport) => {
+  return withExportStage(nodes, edges, options.canvasBg, options.edgeStyle, async (viewport) => {
     const measured = measureDiagramBounds(viewport);
     if (!measured) throw new Error('No se pudo medir el diagrama.');
     const bounds = expandToIntegerRect(measured);

@@ -1257,6 +1257,15 @@ function generateExcel() {
       criteriosAceptacion: '1. fitView padding 0.1 y minZoom 0.1 en ProcessCanvas y FlowchartView.\n2. Paleta ubica cerca del centro libre, selecciona el nodo y respeta esquema de código del proyecto; panel conector muestra "Sin título".\n3. Auditor explica carriles/notas excluidos y emite ERR-TOP-006 y WARN-FLOW-001/002.\n4. SIPOC excluye compuertas de decisión y SIPOC/RACI aplican whitespace-nowrap en columna ID.\n5. Eliminar nodos en el Lienzo muestra toast "Nodo eliminado · Deshacer".',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-141',
+      modulo: 'Lienzo BPMN, Conectores Ortogonales/Curvos y Exportación PDF/PNG',
+      titulo: 'Estilo de conectores por proyecto (curvo heredado / ortogonal nuevo), excepciones, separación de tramos y exportación fiel',
+      historiaUsuario: 'Como diseñador de procesos, quiero que mis diagramas existentes conserven su trazado curvo y puntos de ajuste intactos al abrirlos, que los proyectos nuevos usen Ortogonal por defecto con líneas separadas, poder definir excepciones por conector o aplicar un estilo global con confirmación y deshacer, y que tanto el PNG como las Láminas del Manual PDF reflejen el trazado exacto.',
+      criteriosAceptacion: '1. Proyectos previos a v03.13 sin edgeStyle migran a edgeStyle="curved" conservando sus puntos de control con 0 px de desvío en pantalla; proyectos nuevos arrancan en "orthogonal".\n2. Editar Ficha y Panel de Propiedades permiten alternar el estilo, mostrar "Hereda del proyecto (Curvo/Ortogonal)", usar "Volver al del proyecto" y ejecutar "Aplicar estilo a todos los conectores" con confirmación y Undo.\n3. En modo Ortogonal se reparten múltiples salidas/entradas por lado del nodo y se separan corredores compartidos entre 8 y 12 px.\n4. Abrir o crear un proyecto vacía la selección previa.\n5. PNG, Manual PDF completo y Láminas del Manual PDF respetan el estilo del proyecto y las excepciones por conector.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

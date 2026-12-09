@@ -18,7 +18,8 @@ import { useProjectStore } from './useProjectStore';
 import { useAuthStore } from './useAuthStore';
 import { useUiStore } from './useUiStore';
 import {
-  validateSubProcessCompression,  compressNodesInGraph,
+  validateSubProcessCompression,
+  compressNodesInGraph,
   decompressSubProcessInGraph,
   createClipboardPayload,
   pasteClipboardPayload,
@@ -230,11 +231,12 @@ interface CanvasStoreState {
   onEdgesChange: OnEdgesChange<Edge<SequenceFlowData>>;
   onConnect: OnConnect;
   onReconnect: (oldEdge: Edge<SequenceFlowData>, newConnection: Connection) => BpmnConnectionValidation;
-  
+
   // Custom Selection
   selectNode: (nodeId: string | null) => void;
   setSelectedNodeIds: (ids: string[]) => void;
   selectEdge: (edgeId: string | null) => void;
+  clearSelection: () => void;
   setCompressModalOpen: (open: boolean) => void;
 
   // Print Frames Management
@@ -269,7 +271,7 @@ interface CanvasStoreState {
   bulkUpdateEdgeColors: (colors: { strokeColor?: string; strokeWidth?: number; isAnimated?: boolean }) => void;
   deleteSelected: () => void;
   setNodeRelatedCard: (noteId: string, targetNodeId: string | null) => void;
-  
+
   // Lane & Pool management
   addLane: (poolId?: string, name?: string, role?: string, system?: string, colorHex?: string) => string | undefined;
   updateLane: (
@@ -561,7 +563,8 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       return true;
     });
 
-    // Apply Real Magnetic Snapping during drag    const LANE_SNAP = 25;
+    // Apply Real Magnetic Snapping during drag
+    const LANE_SNAP = 25;
     const modifiedChanges = validChanges.map((change) => {
       if (change.type === 'position' && change.position && change.dragging) {
         const draggingNode = activeGraph.nodes.find((n) => n.id === change.id);
@@ -871,6 +874,15 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       selectedEdgeId: edgeId,
       selectedNodeId: null,
       selectedNodeIds: []
+    });
+  },
+
+  clearSelection: () => {
+    set({
+      selectedNodeId: null,
+      selectedNodeIds: [],
+      selectedEdgeId: null,
+      subProcessPath: []
     });
   },
 

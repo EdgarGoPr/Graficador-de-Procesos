@@ -1,5 +1,17 @@
 # CHANGELOG – ProcesStudio
 
+## 3.14.0 – Remediación Conectores del Lienzo: Estilo por Proyecto, Herencia/Excepciones, Tramos Ortogonales y Exportación Fiel (2026-12-09) · `PST-141`
+
+Rama: `fix/conectores-edge-style`. **Sin migraciones SQL** (migración automática transparente en cliente). Incremento **MINOR** retrocompatible por incorporación del campo `edgeStyle` por proyecto, acción global reversible y separación ortogonal de puertos/corredores (`fix` / `feat`).
+
+**Qué cambió**
+- **Compatibilidad retroactiva de proyectos previos (`edgeControlPoints.ts`, `project.ts`, `useProjectStore.ts`):** se agrega `edgeStyle: 'curved' | 'orthogonal'` en la ficha del proyecto (*Herramientas → Editar Ficha del Proceso*). Los proyectos existentes creados antes de esta versión (como *PRC-002-2026*) conservan `edgeStyle: 'curved'` automáticamente, mientras que únicamente los proyectos **nuevos** nacen en `'orthogonal'`.
+- **Puntos relativos sin desvío visual (`edgeControlPoints.ts`, `process.ts`, `SequenceFlowEdge.tsx`):** `migrateProjectEdgeControlPoints` estima anclajes según tipo/tamaño real de nodo y `sourceHandle`/`targetHandle` guardando `migratedAnchor`; mientras los nodos de origen y destino no se desplacen, se conservan exactamente las coordenadas originales (`0 px` de desvío en pantalla).
+- **Herencia, excepción individual y aplicar a todos (`PropertiesPanel.tsx`, `EditProjectModal.tsx`, `ApplyEdgeStyleConfirmModal.tsx`, `historyManager.ts`):** cada conector sin estilo propio muestra *"Hereda del proyecto (Curvo / Ortogonal)"*; al elegir uno propio actúa como excepción con botón **"Volver al del proyecto"**. Nueva acción **"Aplicar estilo a todos los conectores"** con modal accesible de confirmación (`role="dialog"`, `Escape`) y deshacer completo (`Ctrl+Z` restaura `edgeStyle`, `defaultRoutingMode` y excepciones individuales).
+- **Separación de líneas y puertos múltiples ortogonales (`smartRouting.ts`, `SequenceFlowEdge.tsx`):** `computeOrthogonalEdgeLayoutHints` reparte múltiples salidas/entradas sobre un mismo lado de nodo y separa tramos ortogonales que comparten corredor con un desplazamiento de `10 px` (rango `8–12 px`).
+- **Selección limpia al cambiar de proyecto (`useCanvasStore.ts`, `useProjectStore.ts`):** `clearSelection()` vacía `selectedNodeId`, `selectedNodeIds`, `selectedEdgeId` y `subProcessPath` al abrir o crear proyectos.
+- **Láminas del Manual PDF y PNG (`pdfDiagramExportService.ts`, `imageExportService.ts`, `ExportStage.tsx`, `pngExportService.ts`, `ExportCenterModal.tsx`):** propagación de `edgeStyle` en `ExportRenderContext` y unificación de `generateFrameSvg` / `generateProcessSvg` con `getSmartEdgePath` y hints ortogonales idénticos al lienzo.
+
 ## 3.13.0 – Regresión QA (P2): Ajustar Vista, Paleta, Auditor de Calidad, Matrices y Aviso Deshacer (2026-12-09) · `PST-140`
 
 Rama: `fix/regresion-qa-3-10`. **Acumula la migración `db/migrations/009_org_chart_fixes.sql` de la fase P1** (ejecutar en Neon antes de desplegar `main`). Incremento **MINOR** por reglas nuevas de auditoría topológica/geométrica, cambio de criterio en SIPOC, acción directa en notificaciones y ajustes de vista (`feat`).
