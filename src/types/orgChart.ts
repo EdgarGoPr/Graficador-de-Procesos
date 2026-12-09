@@ -49,6 +49,8 @@ export interface OrgChartFile {
   updatedAt: string;
   /** Último correlativo usado por prefijo (UO, STF, CRG) para no reutilizar códigos borrados. */
   codeCounters?: Record<string, number>;
+  /** Posiciones guardadas por orientación (Vertical/Horizontal) para cambio reversible. */
+  positionsByDirection?: Partial<Record<OrgChartLayoutDirection, Record<string, { x: number; y: number }>>>;
   nodes: OrgChartNode[];
 }
 

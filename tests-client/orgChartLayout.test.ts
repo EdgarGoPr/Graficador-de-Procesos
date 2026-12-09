@@ -50,16 +50,19 @@ describe('Motor de Layout de Organigramas (PST-129)', () => {
 
     const tb = layoutOrgChartNodes(nodes, 'TB');
     expect(findOrgNodeOverlaps(tb)).toEqual([]);
-    // Staff debajo de root pero arriba de sus hijos regulares
+    // En TB: Staff a la derecha del superior y a mitad de camino vertical hacia el siguiente nivel
     const tbMap = new Map(tb.map((n) => [n.id, n.position]));
-    expect(tbMap.get('staff_1')!.y).toBeGreaterThan(tbMap.get('root')!.y);
-    expect(tbMap.get('d1')!.y).toBeGreaterThan(tbMap.get('staff_1')!.y);
+    expect(tbMap.get('staff_1')!.x).toBeGreaterThanOrEqual(tbMap.get('root')!.x + 240);
+    expect(tbMap.get('staff_1')!.y).toBeGreaterThan(tbMap.get('root')!.y + 124);
+    expect(tbMap.get('d1')!.y).toBeGreaterThan(tbMap.get('staff_1')!.y + 124);
 
     const lr = layoutOrgChartNodes(nodes, 'LR');
     expect(findOrgNodeOverlaps(lr)).toEqual([]);
+    // En LR: Staff debajo del superior y entre superior y siguiente nivel sin cruzar la línea principal
     const lrMap = new Map(lr.map((n) => [n.id, n.position]));
-    expect(lrMap.get('staff_1')!.x).toBeGreaterThan(lrMap.get('root')!.x);
-    expect(lrMap.get('d1')!.x).toBeGreaterThan(lrMap.get('staff_1')!.x);
+    expect(lrMap.get('staff_1')!.y).toBeGreaterThanOrEqual(lrMap.get('root')!.y + 124);
+    expect(lrMap.get('staff_1')!.x).toBeGreaterThanOrEqual(lrMap.get('root')!.x + 240);
+    expect(lrMap.get('d1')!.x).toBeGreaterThanOrEqual(lrMap.get('staff_1')!.x + 240);
   });
 
   it('soporta múltiples raíces sin superposición', () => {

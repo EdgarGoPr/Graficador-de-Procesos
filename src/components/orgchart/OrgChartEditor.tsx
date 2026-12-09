@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
+  BaseEdge,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeChange
 } from '@xyflow/react';
@@ -16,12 +20,17 @@ import {
   ArrowLeftRight,
   Download,
   FileJson,
+  Lock,
+  Maximize2,
   Plus,
   Redo2,
   SlidersHorizontal,
   Sparkles,
   Undo2,
-  Users
+  Unlock,
+  Users,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
 import { useIsMobile } from '../../hooks/useBreakpoint';
 import {
@@ -43,6 +52,91 @@ import { OrgUnitNode, type OrgUnitFlowNodeData } from './OrgUnitNode';
 
 const ORG_NODE_TYPES = { orgUnit: OrgUnitNode };
 
+function buildRoundedOrthoPath(points: Array<{ x: number; y: number }>, radius = 8): string {
+  if (points.length < 2) return '';
+  let d = `M ${points[0].x},${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i - 1];
+    const curr = points[i];
+    const next = points[i + 1];
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len1 = Math.hypot(dx1, dy1);
+    const len2 = Math.hypot(dx2, dy2);
+    if (len1 < 1 || len2 < 1) {
+      d += ` L ${curr.x},${curr.y}`;
+      continue;
+    }
+    const r = Math.min(radius, len1 / 2, len2 / 2);
+    const inX = curr.x - (dx1 / len1) * r;
+    const inY = curr.y - (dy1 / len1) * r;
+    const outX = curr.x + (dx2 / len2) * r;
+    const outY = curr.y + (dy2 / len2) * r;
+    d += ` L ${inX},${inY} Q ${curr.x},${curr.y} ${outX},${outY}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${last.x},${last.y}`;
+  return d;
+}
+
+interface OrgConnectorEdgeData extends Record<string, unknown> {
+  isStaff: boolean;
+  isLR: boolean;
+  busCoord?: number;
+}
+
+const OrgConnectorEdge: React.FC<EdgeProps> = ({ sourceX, sourceY, targetX, targetY, style, data }) => {
+  const edgeData = (data || {}) as OrgConnectorEdgeData;
+  const isStaff = Boolean(edgeData.isStaff);
+  const isLR = Boolean(edgeData.isLR);
+
+  let points: Array<{ x: number; y: number }>;
+  if (isStaff) {
+    if (!isLR) {
+      // TB: baja por el tronco del superior hasta la altura del Staff y sale horizontal hacia su borde izquierdo
+      points = [
+        { x: sourceX, y: sourceY },
+        { x: sourceX, y: targetY },
+        { x: targetX, y: targetY }
+      ];
+    } else {
+      // LR: sale 18px a la derecha del superior, baja al nivel del Staff y entra horizontal por izquierda
+      const railX = targetX > sourceX + 20 ? sourceX + 18 : (sourceX + targetX) / 2;
+      points = [
+        { x: sourceX, y: sourceY },
+        { x: railX, y: sourceY },
+        { x: railX, y: targetY },
+        { x: targetX, y: targetY }
+      ];
+    }
+  } else if (!isLR) {
+    const fallbackY = (sourceY + targetY) / 2;
+    const busY = typeof edgeData.busCoord === 'number' && edgeData.busCoord > sourceY + 8 ? edgeData.busCoord : fallbackY;
+    points = [
+      { x: sourceX, y: sourceY },
+      { x: sourceX, y: busY },
+      { x: targetX, y: busY },
+      { x: targetX, y: targetY }
+    ];
+  } else {
+    const fallbackX = (sourceX + targetX) / 2;
+    const busX = typeof edgeData.busCoord === 'number' && edgeData.busCoord > sourceX + 8 ? edgeData.busCoord : fallbackX;
+    points = [
+      { x: sourceX, y: sourceY },
+      { x: busX, y: sourceY },
+      { x: busX, y: targetY },
+      { x: targetX, y: targetY }
+    ];
+  }
+
+  const edgePath = buildRoundedOrthoPath(points, 8);
+  return <BaseEdge path={edgePath} style={style} />;
+};
+
+const ORG_EDGE_TYPES = { orgConnector: OrgConnectorEdge };
+
 const OrgChartEditorInner: React.FC = () => {
   const { currentUser } = useAuthStore();
   const {
@@ -54,7 +148,10 @@ const OrgChartEditorInner: React.FC = () => {
     linkedProjects,
     canUndo,
     canRedo,
+    fitViewNonce,
+    lastCreatedNodeId,
     selectNode,
+    clearLastCreatedNodeId,
     addUnitNode,
     moveUnitPosition,
     pushHistorySnapshot,
@@ -65,17 +162,20 @@ const OrgChartEditorInner: React.FC = () => {
     applyAutoLayout,
     openOrgChart
   } = useOrgChartStore();
-  const { setActiveView, showNotification } = useUiStore();
+  const { setActiveView, showNotification, theme } = useUiStore();
+  const rf = useReactFlow();
   const isMobile = useIsMobile();
 
   const [isMembersOpen, setIsMembersOpen] = useState(false);
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const [mobileSheetSnap, setMobileSheetSnap] = useState<SheetSnap>('peek');
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [isCanvasLocked, setIsCanvasLocked] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
 
   const canEdit = currentPermission === 'EDITOR';
   const canManageMembers = currentUser?.role === 'ADMIN' || isOwner;
+  const isLightTheme = theme === 'light';
 
   const pendingDeleteUnit = useMemo(
     () =>
@@ -110,6 +210,39 @@ const OrgChartEditorInner: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentOrgChart?.id, canEdit, pendingDeleteNodeId, isMembersOpen, undo, redo]);
 
+  // Ajustar vista (fitView animado) tras Auto-Ordenar, cambio de orientación o Nueva Raíz
+  useEffect(() => {
+    if (!currentOrgChart || fitViewNonce === 0) return;
+    const raf = requestAnimationFrame(() => {
+      void rf.fitView({ padding: 0.15, duration: 350 });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [fitViewNonce, currentOrgChart?.id, rf]);
+
+  // Centrar vista en un nodo recién creado si quedó fuera de la pantalla visible
+  useEffect(() => {
+    if (!currentOrgChart || !lastCreatedNodeId) return;
+    const created = currentOrgChart.nodes.find((n) => n.id === lastCreatedNodeId);
+    clearLastCreatedNodeId();
+    if (!created || !stageRef.current) return;
+
+    const rect = stageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const vp = rf.getViewport();
+    const left = created.position.x * vp.zoom + vp.x;
+    const top = created.position.y * vp.zoom + vp.y;
+    const right = left + ORG_NODE_WIDTH * vp.zoom;
+    const bottom = top + ORG_NODE_HEIGHT * vp.zoom;
+    const pad = 24;
+    const outOfView = left < pad || top < pad || right > rect.width - pad || bottom > rect.height - pad;
+    if (outOfView) {
+      void rf.setCenter(created.position.x + ORG_NODE_WIDTH / 2, created.position.y + ORG_NODE_HEIGHT / 2, {
+        zoom: vp.zoom,
+        duration: 350
+      });
+    }
+  }, [lastCreatedNodeId, currentOrgChart, rf, clearLastCreatedNodeId]);
+
   const linkedCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const proj of linkedProjects) {
@@ -128,7 +261,7 @@ const OrgChartEditorInner: React.FC = () => {
       type: 'orgUnit',
       position: orgNode.position,
       selected: orgNode.id === selectedNodeId,
-      draggable: canEdit,
+      draggable: canEdit && !isCanvasLocked,
       data: {
         orgNode,
         direction: currentOrgChart.layoutDirection,
@@ -140,24 +273,40 @@ const OrgChartEditorInner: React.FC = () => {
         onOpenLinkedSubOrg: (subId: string) => openOrgChart(subId)
       }
     }));
-  }, [currentOrgChart, selectedNodeId, canEdit, linkedCounts, addUnitNode, openOrgChart]);
+  }, [currentOrgChart, selectedNodeId, canEdit, isCanvasLocked, linkedCounts, addUnitNode, openOrgChart]);
 
   const flowEdges: Edge[] = useMemo(() => {
     if (!currentOrgChart) return [];
     const ids = new Set(currentOrgChart.nodes.map((n) => n.id));
     const isLR = currentOrgChart.layoutDirection === 'LR';
 
+    // Para cada padre con hijos regulares, ubicar la barra horizontal/vertical por debajo/derecha de su Staff
+    const minRegularByParent = new Map<string, number>();
+    for (const n of currentOrgChart.nodes) {
+      if (!n.parentId || !ids.has(n.parentId) || isStaffNode(n)) continue;
+      const coord = isLR ? n.position.x : n.position.y;
+      const prev = minRegularByParent.get(n.parentId);
+      if (prev === undefined || coord < prev) minRegularByParent.set(n.parentId, coord);
+    }
+
     return currentOrgChart.nodes
       .filter((n) => n.parentId && ids.has(n.parentId))
       .map((n) => {
         const staff = isStaffNode(n);
+        const minChildCoord = !staff ? minRegularByParent.get(n.parentId!) : undefined;
+        const busCoord = minChildCoord !== undefined ? minChildCoord - 22 : undefined;
         return {
           id: `org_edge_${n.parentId}_${n.id}`,
           source: n.parentId!,
           target: n.id,
-          sourceHandle: isLR ? 'right' : 'bottom',
-          targetHandle: staff ? (isLR ? 'top' : 'left') : 'top',
-          type: 'smoothstep',
+          sourceHandle: 'bottom',
+          targetHandle: staff ? 'left' : 'top',
+          type: 'orgConnector',
+          data: {
+            isStaff: staff,
+            isLR,
+            busCoord
+          } satisfies OrgConnectorEdgeData,
           style: {
             stroke: staff ? '#8B5CF6' : '#64748B',
             strokeWidth: 2,
@@ -401,9 +550,11 @@ const OrgChartEditorInner: React.FC = () => {
             nodes={flowNodes}
             edges={flowEdges}
             nodeTypes={ORG_NODE_TYPES}
+            edgeTypes={ORG_EDGE_TYPES}
+            colorMode={isLightTheme ? 'light' : 'dark'}
             onNodesChange={handleNodesChange}
             onNodeDragStart={(_, node) => {
-              if (canEdit) pushHistorySnapshot(`Mover unidad ${node.id}`);
+              if (canEdit && !isCanvasLocked) pushHistorySnapshot(`Mover unidad ${node.id}`);
             }}
             onNodeClick={(_, n) => {
               selectNode(n.id);
@@ -414,13 +565,56 @@ const OrgChartEditorInner: React.FC = () => {
             }}
             onPaneClick={() => selectNode(null)}
             fitView
+            fitViewOptions={{ padding: 0.15 }}
             minZoom={0.15}
             maxZoom={2}
             nodesConnectable={false}
           >
             <Background gap={24} size={1} color="rgba(148, 163, 184, 0.15)" />
-            <Controls />
-            {!isMobile && <MiniMap pannable zoomable />}
+            <Controls showZoom={false} showFitView={false} showInteractive={false}>
+              <ControlButton
+                onClick={() => void rf.zoomIn({ duration: 200 })}
+                title="Acercar"
+                aria-label="Acercar"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </ControlButton>
+              <ControlButton
+                onClick={() => void rf.zoomOut({ duration: 200 })}
+                title="Alejar"
+                aria-label="Alejar"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </ControlButton>
+              <ControlButton
+                onClick={() => void rf.fitView({ padding: 0.15, duration: 350 })}
+                title="Ajustar vista"
+                aria-label="Ajustar vista"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </ControlButton>
+              {canEdit && (
+                <ControlButton
+                  onClick={() => setIsCanvasLocked((v) => !v)}
+                  title={isCanvasLocked ? 'Desbloquear edición' : 'Bloquear edición'}
+                  aria-label={isCanvasLocked ? 'Desbloquear edición' : 'Bloquear edición'}
+                >
+                  {isCanvasLocked ? <Lock className="w-4 h-4 text-amber-400" /> : <Unlock className="w-4 h-4" />}
+                </ControlButton>
+              )}
+            </Controls>
+            {!isMobile && (
+              <MiniMap
+                pannable
+                zoomable
+                bgColor={isLightTheme ? '#F8FAFC' : '#0F172A'}
+                maskColor={isLightTheme ? 'rgba(15, 23, 42, 0.16)' : 'rgba(2, 6, 23, 0.62)'}
+                nodeColor={(node) => {
+                  const data = node.data as OrgUnitFlowNodeData | undefined;
+                  return data?.orgNode?.colorHex || '#0284C7';
+                }}
+              />
+            )}
           </ReactFlow>
         </div>
 

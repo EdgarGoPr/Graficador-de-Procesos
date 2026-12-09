@@ -205,10 +205,10 @@ export const App: React.FC = () => {
 
         {/* Notification Toast */}
         {activeNotification && (
-          // Móvil: arriba, debajo del header (abajo tapaba la hoja inferior y los controles) (PST-121)
+          // Móvil: arriba debajo del header; escritorio: md:bottom-12 para no tapar el indicador de versión (PST-135)
           <div
             role="status"
-            className="fixed max-md:top-[4.25rem] md:bottom-5 left-3 right-3 md:left-auto md:right-5 z-50 flex items-center space-x-3 px-4 py-3 rounded-xl bg-theme-surface border border-theme-border shadow-2xl animate-slideUp text-sm md:text-xs"
+            className="fixed max-md:top-[4.25rem] md:bottom-12 left-3 right-3 md:left-auto md:right-5 z-50 flex items-center space-x-3 px-4 py-3 rounded-xl bg-theme-surface border border-theme-border shadow-2xl animate-slideUp text-sm md:text-xs"
           >
             {activeNotification.type === 'success' && (
               <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />

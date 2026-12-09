@@ -31,7 +31,26 @@ let orgAutoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastBurstKey = '';
 let lastBurstAt = 0;
 
-export function trimOrgChartFields(chart: OrgChartFile): OrgChartFile {
+export function positionsMapFromNodes(nodes: OrgChartNode[]): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = {};
+  for (const n of nodes) {
+    out[n.id] = { x: n.position.x, y: n.position.y };
+  }
+  return out;
+}
+
+function mergeDirectionPositions(
+  existing: OrgChartFile['positionsByDirection'],
+  dir: OrgChartLayoutDirection,
+  nodes: OrgChartNode[]
+): NonNullable<OrgChartFile['positionsByDirection']> {
+  return {
+    ...(existing || {}),
+    [dir]: positionsMapFromNodes(nodes)
+  };
+}
+
+function trimOrgChartFields(chart: OrgChartFile): OrgChartFile {
   return {
     ...chart,
     code: (chart.code || '').trim(),
@@ -71,6 +90,10 @@ interface OrgChartStoreState {
   canUndo: boolean;
   canRedo: boolean;
 
+  // Señales de viewport / cámara
+  fitViewNonce: number;
+  lastCreatedNodeId: string | null;
+
   loadOrgChartList: () => Promise<void>;
   openOrgChart: (id: string) => Promise<boolean>;
   createOrgChart: (payload: Partial<OrgChartFile>) => Promise<OrgChartFile | null>;
@@ -81,6 +104,7 @@ interface OrgChartStoreState {
   setCurrentOrgChart: (chart: OrgChartFile, skipSave?: boolean, snapshotDesc?: string, burstKey?: string) => void;
   clearCurrentOrgChart: () => void;
   selectNode: (nodeId: string | null) => void;
+  clearLastCreatedNodeId: () => void;
   requestDeleteNode: (nodeId: string | null) => void;
 
   // Historial
@@ -126,6 +150,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   future: [],
   canUndo: false,
   canRedo: false,
+  fitViewNonce: 0,
+  lastCreatedNodeId: null,
 
   loadOrgChartList: async () => {
     try {
@@ -143,7 +169,10 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       const rawChart = res.orgChart;
       const chart: OrgChartFile = {
         ...rawChart,
-        codeCounters: seedCodeCounters(rawChart.nodes, rawChart.codeCounters)
+        codeCounters: seedCodeCounters(rawChart.nodes, rawChart.codeCounters),
+        positionsByDirection: rawChart.positionsByDirection || {
+          [rawChart.layoutDirection]: positionsMapFromNodes(rawChart.nodes)
+        }
       };
       set((s) => ({
         currentOrgChart: chart,
@@ -157,7 +186,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
         past: [],
         future: [],
         canUndo: false,
-        canRedo: false
+        canRedo: false,
+        lastCreatedNodeId: null
       }));
       get().refreshLinkedProjects(id);
       return true;
@@ -411,6 +441,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   selectNode: (nodeId: string | null) => set({ selectedNodeId: nodeId }),
 
+  clearLastCreatedNodeId: () => set({ lastCreatedNodeId: null }),
+
   requestDeleteNode: (nodeId: string | null) => set({ pendingDeleteNodeId: nodeId }),
 
   addUnitNode: (parentId: string | null, unitKind: OrgUnitKind = 'DEPARTMENT', isStaff = false) => {
@@ -466,6 +498,11 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     const nextChart: OrgChartFile = {
       ...currentOrgChart,
       codeCounters: nextCounters,
+      positionsByDirection: mergeDirectionPositions(
+        currentOrgChart.positionsByDirection,
+        currentOrgChart.layoutDirection,
+        laidOut
+      ),
       nodes: laidOut
     };
 
@@ -474,6 +511,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       currentOrgChart: nextChart,
       nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
       selectedNodeId: id,
+      lastCreatedNodeId: id,
+      fitViewNonce: !parentId ? s.fitViewNonce + 1 : s.fitViewNonce,
       hasUnsavedChanges: true
     }));
     scheduleAutoSave(get().saveCurrentOrgChart);
@@ -518,7 +557,15 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       get().pushHistorySnapshot('Mover unidad');
     }
     const nextNodes = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, position } : n));
-    const nextChart: OrgChartFile = { ...currentOrgChart, nodes: nextNodes };
+    const nextChart: OrgChartFile = {
+      ...currentOrgChart,
+      positionsByDirection: mergeDirectionPositions(
+        currentOrgChart.positionsByDirection,
+        currentOrgChart.layoutDirection,
+        nextNodes
+      ),
+      nodes: nextNodes
+    };
     set((s) => ({
       currentOrgChart: nextChart,
       nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
@@ -604,22 +651,49 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   applyAutoLayout: (direction?: OrgChartLayoutDirection) => {
     const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart) return;
-    const nextDir = direction || currentOrgChart.layoutDirection;
+    const prevDir = currentOrgChart.layoutDirection;
+    const nextDir = direction || prevDir;
+    const isDirectionSwitch = Boolean(direction && direction !== prevDir);
+
     if (currentPermission === 'EDITOR') {
       get().pushHistorySnapshot(direction ? `Cambiar orientación a ${nextDir}` : 'Auto-ordenar organigrama');
     }
-    const laidOut = layoutOrgChartNodes(currentOrgChart.nodes, nextDir);
-    const nextChart: OrgChartFile = { ...currentOrgChart, layoutDirection: nextDir, nodes: laidOut };
+
+    // Preservar posiciones manuales actuales antes de cambiar de orientación
+    const savedMap: NonNullable<OrgChartFile['positionsByDirection']> = {
+      ...(currentOrgChart.positionsByDirection || {}),
+      [prevDir]: positionsMapFromNodes(currentOrgChart.nodes)
+    };
+
+    const deterministic = layoutOrgChartNodes(currentOrgChart.nodes, nextDir);
+    const storedForNext = savedMap[nextDir];
+    const nextNodes =
+      isDirectionSwitch && storedForNext
+        ? deterministic.map((n) => ({
+            ...n,
+            position: storedForNext[n.id] ? { ...storedForNext[n.id] } : n.position
+          }))
+        : deterministic;
+
+    savedMap[nextDir] = positionsMapFromNodes(nextNodes);
+
+    const nextChart: OrgChartFile = {
+      ...currentOrgChart,
+      layoutDirection: nextDir,
+      positionsByDirection: savedMap,
+      nodes: nextNodes
+    };
     lastBurstKey = '';
     if (currentPermission === 'EDITOR') {
       set((s) => ({
         currentOrgChart: nextChart,
         nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
+        fitViewNonce: s.fitViewNonce + 1,
         hasUnsavedChanges: true
       }));
       scheduleAutoSave(get().saveCurrentOrgChart);
     } else {
-      set({ currentOrgChart: nextChart });
+      set((s) => ({ currentOrgChart: nextChart, fitViewNonce: s.fitViewNonce + 1 }));
     }
   }
 }));

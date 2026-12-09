@@ -34,7 +34,7 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
     <div
       style={{
         width: 240,
-        minHeight: 116,
+        minHeight: 124,
         borderColor: selected ? accent : undefined
       }}
       className={`relative rounded-xl bg-theme-surface border-2 transition-all shadow-lg select-none overflow-visible ${
@@ -72,29 +72,35 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
 
       <div className="p-3 space-y-1.5">
         {/* Header badges */}
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-start justify-between gap-1.5">
+          <div className="flex items-start gap-1.5 min-w-0 flex-1">
             <span
               style={{ color: accent, borderColor: `${accent}55`, backgroundColor: `${accent}18` }}
-              className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0"
+              className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 mt-0.5"
             >
               {node.code || 'UO'}
             </span>
             <span
               title={node.name || 'Sin nombre'}
-              className={`text-[10px] font-mono truncate flex items-center gap-1 ${
+              className={`text-[11px] font-semibold flex items-start gap-1 min-w-0 flex-1 ${
                 !node.name?.trim() ? 'text-rose-500 font-bold' : 'text-theme-text-muted'
               }`}
             >
-              {isStaff ? <ShieldCheck className="w-3 h-3 text-purple-400 shrink-0" /> : <Building2 className="w-3 h-3 shrink-0" />}
-              <span className="truncate">{node.name?.trim() || '⚠ Nombre obligatorio'}</span>
+              {isStaff ? (
+                <ShieldCheck className="w-3 h-3 text-purple-400 shrink-0 mt-0.5" />
+              ) : (
+                <Building2 className="w-3 h-3 shrink-0 mt-0.5" />
+              )}
+              <span className="line-clamp-2 break-words leading-snug">
+                {node.name?.trim() || '⚠ Nombre obligatorio'}
+              </span>
             </span>
           </div>
 
           {d.linkedProcessCount > 0 && (
             <span
               title={`${d.linkedProcessCount} proceso(s) vinculado(s)`}
-              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-bold flex items-center gap-0.5 shrink-0"
+              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-bold flex items-center gap-0.5 shrink-0 mt-0.5"
             >
               <GitFork className="w-2.5 h-2.5" />
               {d.linkedProcessCount}
@@ -103,13 +109,19 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
         </div>
 
         {/* Nombre del titular en negro */}
-        <div className="text-xs font-extrabold text-theme-text leading-snug line-clamp-2">
+        <div
+          title={node.holderName?.trim() || 'Sin titular'}
+          className="text-xs font-extrabold text-theme-text leading-snug truncate"
+        >
           {node.holderName?.trim() || 'Sin titular'}
         </div>
 
         {/* Cargo y dotación */}
         <div className="flex items-center justify-between gap-2 text-[11px] text-theme-text-muted pt-0.5">
-          <span className="truncate flex items-center gap-1 min-w-0">
+          <span
+            title={node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || 'Sin cargo'}
+            className="truncate flex items-center gap-1 min-w-0"
+          >
             <Briefcase className="w-3 h-3 shrink-0 opacity-75" />
             <span className="truncate">{node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || 'Sin cargo'}</span>
           </span>

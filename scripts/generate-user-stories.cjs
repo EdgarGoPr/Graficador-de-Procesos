@@ -1203,6 +1203,15 @@ function generateExcel() {
       criteriosAceptacion: '1. OrgChartDeleteModal.tsx reemplaza window.confirm, confirma siempre, permite eliminar rama o reasignar hijos y deja la selección vacía.\n2. Historial de 50 pasos en orgChartHistory.ts / useOrgChartStore.ts con atajos y botones en barra sin limpiarse al autoguardar.\n3. Validación de nombre obligatorio, códigos únicos, trim() en cliente/servidor y codeCounters persistentes.\n4. Staff sin subordinados/pares, cargo "Asesor/a", exclusión de superiores inválidos, avisos de estructura y prevención de ciclos A->B->A.\n5. Tests en orgChartHistory.test.ts, orgChartLayout.test.ts y tests/org-charts.test.ts.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / En desarrollo (fix/organigramas-qa)'
+    },
+    {
+      id: 'PST-135',
+      modulo: 'Organigramas Organizacionales (QA P1 · Diseño y Visualización)',
+      titulo: 'Disposición lateral Staff sin cruces, orientación reversible, React Flow en tema oscuro, tooltips y toasts',
+      historiaUsuario: 'Como diseñador de organigramas, quiero que las asesorías Staff nunca tapen conectores, que cambiar orientación sea reversible con ajuste automático de vista y que los controles/minimapa respeten el tema oscuro en español, para trabajar con claridad visual.',
+      criteriosAceptacion: '1. orgChartLayout.ts + OrgConnectorEdge ubican Staff lateral a mitad de nivel en TB/LR sin cruzar troncos ni aristas.\n2. positionsByDirection conserva posiciones por orientación + fitView animado (padding 0.15) + centrado en nodos nuevos.\n3. Controls con tooltips en español (Acercar, Alejar, Ajustar vista, Bloquear edición) y MiniMap oscuro coloreado por unidad.\n4. line-clamp-2 + title en tarjetas, encabezado ampliado y toast por encima del VersionBadge.\n5. Tests de geometría y reversibilidad en orgChartLayout.test.ts y orgChartHistory.test.ts.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / En desarrollo (fix/organigramas-qa)'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

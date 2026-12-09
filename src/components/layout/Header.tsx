@@ -344,7 +344,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
 
           {/* Móvil: título corto del proyecto o de la sección */}
           <div className="md:hidden min-w-0 flex-1">
-            <div className="text-sm font-bold text-theme-text truncate leading-tight">
+            <div
+              title={
+                activeView === 'ORG_EDITOR' && currentOrgChart
+                  ? currentOrgChart.title
+                  : currentProject && activeView !== 'DASHBOARD' && activeView !== 'ORG_DASHBOARD'
+                  ? currentProject.documentControl.documentTitle
+                  : undefined
+              }
+              className="text-sm font-bold text-theme-text truncate leading-tight"
+            >
               {activeView === 'ORG_EDITOR' && currentOrgChart
                 ? currentOrgChart.title
                 : activeView === 'ORG_DASHBOARD'
@@ -366,9 +375,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
 
           {activeView === 'ORG_EDITOR' && currentOrgChart ? (
             <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0">
-              <div className="max-w-xs xl:max-w-sm truncate min-w-0">
-                <div className="flex items-center space-x-1.5">
-                  <span className="text-xs font-bold text-theme-text truncate block">
+              <div className="min-w-[10rem] max-w-md xl:max-w-lg truncate">
+                <div className="flex items-center space-x-1.5 min-w-0">
+                  <span
+                    title={currentOrgChart.title}
+                    className="text-xs font-bold text-theme-text truncate block min-w-0"
+                  >
                     {currentOrgChart.title}
                   </span>
                   <span

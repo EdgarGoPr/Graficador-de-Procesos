@@ -138,4 +138,28 @@ describe('Historial Undo/Redo y Reglas de Store en Organigramas (PST-134)', () =
     expect(useOrgChartStore.getState().currentOrgChart!.nodes.some((n) => n.id === dept!.id)).toBe(true);
     expect(useOrgChartStore.getState().redo()).toBe(true); // vuelve a eliminar UO-02
   });
+
+  it('conserva posiciones manuales por orientación (TB ↔ LR reversible) y dispara fitViewNonce (PST-135)', () => {
+    const store = useOrgChartStore.getState();
+    const deptId = store.addUnitNode('org_root', 'DEPARTMENT', false)!;
+    useOrgChartStore.getState().moveUnitPosition(deptId, { x: 515, y: 333 }, true);
+    const beforeSwitch = useOrgChartStore.getState().currentOrgChart!.nodes.find((n) => n.id === deptId)!.position;
+    expect(beforeSwitch).toEqual({ x: 515, y: 333 });
+
+    const nonce0 = useOrgChartStore.getState().fitViewNonce;
+    useOrgChartStore.getState().applyAutoLayout('LR');
+    expect(useOrgChartStore.getState().currentOrgChart!.layoutDirection).toBe('LR');
+    expect(useOrgChartStore.getState().fitViewNonce).toBeGreaterThan(nonce0);
+
+    // Al volver a Vertical (TB), debe restaurar exactamente la posición manual previa
+    useOrgChartStore.getState().applyAutoLayout('TB');
+    expect(useOrgChartStore.getState().currentOrgChart!.layoutDirection).toBe('TB');
+    const restored = useOrgChartStore.getState().currentOrgChart!.nodes.find((n) => n.id === deptId)!.position;
+    expect(restored).toEqual({ x: 515, y: 333 });
+
+    // Nueva Raíz también solicita fitView
+    const nonceBeforeRoot = useOrgChartStore.getState().fitViewNonce;
+    useOrgChartStore.getState().addUnitNode(null, 'EXECUTIVE', false);
+    expect(useOrgChartStore.getState().fitViewNonce).toBeGreaterThan(nonceBeforeRoot);
+  });
 });

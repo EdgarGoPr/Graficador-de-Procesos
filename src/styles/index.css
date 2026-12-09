@@ -27,7 +27,8 @@
   color-scheme: dark;
 }
 
-.light {
+html.light,
+:root.light {
   /* Modo Claro */
   --theme-bg: #F8F9FA;
   --theme-canvas-bg: #F1F3F5;
@@ -461,4 +462,40 @@
 .ps-export-stage *::after {
   transition: none !important;
   animation: none !important;
+}
+
+/* Tema oscuro/claro coherente para React Flow Controls y MiniMap (PST-135) */
+.react-flow__controls {
+  background-color: var(--theme-surface) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.75rem !important;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+.react-flow__controls-button {
+  background-color: var(--theme-surface) !important;
+  color: var(--theme-text) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  fill: currentColor !important;
+}
+.react-flow__controls-button:last-child {
+  border-bottom: none !important;
+}
+.react-flow__controls-button:hover {
+  background-color: var(--theme-surface-hover) !important;
+  color: var(--theme-accent) !important;
+}
+.react-flow__controls-button svg:not(.lucide) {
+  fill: currentColor !important;
+  stroke: currentColor !important;
+}
+.react-flow__controls-button svg.lucide {
+  fill: none !important;
+  stroke: currentColor !important;
+}
+.react-flow__minimap {
+  background-color: var(--theme-surface) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.75rem !important;
+  overflow: hidden;
 }

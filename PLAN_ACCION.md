@@ -3357,7 +3357,7 @@ El usuario solicita invertir el foco para priorizar a la persona y su cargo dent
 
 ## 41. Hoja de Ruta Técnica: Remediación Integral QA del Módulo de Organigramas (`P0` a `P3`, `PST-134` a `PST-137`)
 
-> **Estado:** ✅ Aprobado por el usuario (`P0 → P1 → P2 → P3`). **P0 (`V 3.7.0`, `PST-134`) implementado**; en curso `P1 → P3` en rama `fix/organigramas-qa`.
+> **Estado:** ✅ Aprobado por el usuario (`P0 → P1 → P2 → P3`). **P0 (`V 3.7.0`, `PST-134`) y P1 (`V 3.8.0`, `PST-135`) implementados**; en curso `P2 → P3` en rama `fix/organigramas-qa`.
 > **Rama:** `fix/organigramas-qa` (1 commit por fase `P0 → P1 → P2 → P3`; en `P2` se agrega la migración `008_org_chart_governance.sql`, que debe aplicarse en Neon antes del merge final a `main`).
 > **Compatibilidad:** todos los organigramas ya guardados en Neon (`schemaVersion: '1.0.0'`) siguen abriendo sin pérdida de datos; los campos nuevos son opcionales y se hidratan con valores seguros al leer.
 

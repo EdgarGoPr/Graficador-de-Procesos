@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.8.0 – Organigramas QA (P1): Disposición Staff, Tema Oscuro React Flow y Vistas (2026-12-09) · `PST-135`
+
+Rama: `fix/organigramas-qa`. **Sin migraciones de base.** Incremento **MINOR** por mejoras de diseño, layout y experiencia visual retrocompatibles (`feat`).
+
+**Qué cambió**
+- **Disposición lateral limpia del Staff (`orgChartLayout.ts`, `OrgChartEditor.tsx`):** en Vertical (`TB`) y Horizontal (`LR`), las unidades Staff quedan ubicadas al costado de su superior y a mitad de camino hacia el siguiente nivel mediante conectores ortogonales personalizados (`orgConnector`) con línea punteada, sin cruzar nunca la línea troncal ni tapar aristas de hijos.
+- **Orientación reversible y cámara inteligente (`positionsByDirection`, `useOrgChartStore.ts`):** cambiar Vertical ↔ Horizontal guarda y restaura las posiciones de cada orientación sin perder ajustes manuales; `fitView` animado (padding `0.15`) tras Auto-Ordenar, cambiar orientación o Nueva Raíz; y centrado automático en nodos recién creados fuera de pantalla.
+- **Tema oscuro coherente en React Flow (`src/styles/index.css`, `OrgChartEditor.tsx`):** corrección del alcance `.light` (`html.light, :root.light`) para no blanquear controles; controles con tooltips y `aria-label` en español (*Acercar*, *Alejar*, *Ajustar vista*, *Bloquear edición*) y `MiniMap` oscuro con color identificador por unidad.
+- **Legibilidad y toasts (`OrgUnitNode.tsx`, `Header.tsx`, `App.tsx`):** nombres de unidad con hasta 2 líneas (`line-clamp-2`) y tooltips `title` completos en tarjetas y encabezado ampliado; toasts desplazados a `md:bottom-12` para no tapar el indicador de versión.
+
 ## 3.7.0 – Organigramas QA (P0): Integridad, Undo/Redo, Modal Eliminar y Reglas (2026-12-09) · `PST-134`
 
 Rama: `fix/organigramas-qa`. **Sin migraciones de base.** Incremento **MINOR** por remediación de integridad y nuevas capacidades retrocompatibles (`feat`).
