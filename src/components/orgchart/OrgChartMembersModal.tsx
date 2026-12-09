@@ -33,6 +33,18 @@ export const OrgChartMembersModal: React.FC<OrgChartMembersModalProps> = ({
 
   const canManage = currentUser?.role === 'ADMIN' || isOwner;
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   const loadData = async () => {
     setIsLoading(true);
     try {
@@ -89,11 +101,15 @@ export const OrgChartMembersModal: React.FC<OrgChartMembersModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md ps-modal-overlay">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md ps-modal-overlay"
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Participantes del Organigrama"
+        onClick={(e) => e.stopPropagation()}
         className="bg-theme-surface border border-theme-border rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] ps-modal-panel ps-touch"
       >
         <div className="px-6 py-4 border-b border-theme-border bg-theme-surface-subtle flex items-center justify-between ps-modal-header">
@@ -120,16 +136,17 @@ export const OrgChartMembersModal: React.FC<OrgChartMembersModalProps> = ({
           <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-300 flex items-center gap-2">
             <Shield className="w-4 h-4 shrink-0 text-sky-400" />
             <span>
-              Los organigramas son visibles en lectura para la organización; acá definís quiénes pueden editarlo.
+              Todos los organigramas son visibles en lectura para la organización; acá asignás quiénes pueden editarlos o revisarlos y aprobarlos.
             </span>
           </div>
 
           {canManage && (
-            <form onSubmit={handleAdd} className="flex flex-col sm:flex-row gap-2">
+            <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] gap-2 items-stretch">
               <select
                 value={selectedUserId}
                 onChange={(e) => setSelectedUserId(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
+                aria-label="Seleccionar usuario para asignar permiso"
+                className="w-full min-w-0 px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
               >
                 <option value="">Seleccionar usuario...</option>
                 {availableUsers.map((u) => (
@@ -141,15 +158,16 @@ export const OrgChartMembersModal: React.FC<OrgChartMembersModalProps> = ({
               <select
                 value={selectedLevel}
                 onChange={(e) => setSelectedLevel(e.target.value as OrgChartPermission)}
-                className="px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
+                aria-label="Rol en el organigrama"
+                className="min-w-0 px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
               >
                 <option value="EDITOR">Editor</option>
-                <option value="READ_ONLY">Solo Lectura</option>
+                <option value="APPROVER">Revisor / Aprobador</option>
               </select>
               <button
                 type="submit"
                 disabled={!selectedUserId}
-                className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-theme-accent text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-theme-accent text-white text-xs font-bold disabled:opacity-40 cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 <span>Agregar</span>
@@ -180,17 +198,25 @@ export const OrgChartMembersModal: React.FC<OrgChartMembersModalProps> = ({
 
                   {m.isOwner || !canManage ? (
                     <span className="text-[11px] font-mono font-bold text-emerald-400 shrink-0">
-                      {m.permissionLevel === 'EDITOR' ? 'Editor' : 'Solo Lectura'}
+                      {m.isOwner
+                        ? 'Propietario · Aprobador'
+                        : m.permissionLevel === 'APPROVER'
+                        ? 'Revisor / Aprobador'
+                        : m.permissionLevel === 'EDITOR'
+                        ? 'Editor'
+                        : 'Solo Lectura'}
                     </span>
                   ) : (
                     <div className="flex items-center gap-1.5 shrink-0">
                       <select
                         value={m.permissionLevel}
                         onChange={(e) => handleChangeLevel(m.userId, e.target.value as OrgChartPermission)}
+                        aria-label={`Rol de ${m.fullName}`}
                         className="px-2 py-1 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text"
                       >
                         <option value="EDITOR">Editor</option>
-                        <option value="READ_ONLY">Solo Lectura</option>
+                        <option value="APPROVER">Revisor / Aprobador</option>
+                        {m.permissionLevel === 'READ_ONLY' && <option value="READ_ONLY">Solo Lectura (legado)</option>}
                       </select>
                       <button
                         type="button"

@@ -14,7 +14,39 @@ export type OrgChartStatus = 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'EFFECTIVE';
 
 export type OrgChartLayoutDirection = 'TB' | 'LR';
 
-export type OrgChartPermission = 'READ_ONLY' | 'EDITOR';
+export type OrgChartPermission = 'READ_ONLY' | 'EDITOR' | 'APPROVER';
+
+/** Normaliza una versión documental a formato mayor.menor (ej. "1" -> "1.0"). */
+export function normalizeOrgVersion(raw?: string | null): string {
+  const clean = (raw || '').trim().replace(/^v/i, '');
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(clean);
+  if (!match) return '1.0';
+  return `${parseInt(match[1], 10)}.${parseInt(match[2] || '0', 10)}`;
+}
+
+/** Formatea una versión unificada para mostrar en ficha, listado y encabezado (ej. "v1.0"). */
+export function formatOrgVersion(raw?: string | null): string {
+  return `v${normalizeOrgVersion(raw)}`;
+}
+
+export function hasOrgEditAccess(perm?: OrgChartPermission | null): boolean {
+  return perm === 'EDITOR' || perm === 'APPROVER';
+}
+
+export function hasOrgApproveAccess(perm?: OrgChartPermission | null): boolean {
+  return perm === 'APPROVER';
+}
+
+export function isOrgChartLocked(chart?: Pick<OrgChartFile, 'status'> | null): boolean {
+  return chart?.status === 'APPROVED' || chart?.status === 'EFFECTIVE';
+}
+
+export function canModifyOrgChartContent(
+  perm?: OrgChartPermission | null,
+  chart?: Pick<OrgChartFile, 'status'> | null
+): boolean {
+  return hasOrgEditAccess(perm) && !isOrgChartLocked(chart);
+}
 
 export interface OrgChartNode {
   id: string;
@@ -47,7 +79,34 @@ export interface OrgChartFile {
   ownerUserId?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Último correlativo usado por prefijo (UO, STF, CRG) para no reutilizar códigos borrados. */
+  codeCounters?: Record<string, number>;
+  /** Posiciones guardadas por orientación (Vertical/Horizontal) para cambio reversible. */
+  positionsByDirection?: Partial<Record<OrgChartLayoutDirection, Record<string, { x: number; y: number }>>>;
+  /** Control documental ISO 9001 7.5 / ISO 45001 7.5 */
+  preparedBy?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  effectiveDate?: string;
+  changeReason?: string;
   nodes: OrgChartNode[];
+}
+
+export interface OrgChartRevision {
+  id: string;
+  orgChartId: string;
+  version: string;
+  status: OrgChartStatus;
+  authorName: string;
+  reviewedBy: string;
+  approvedBy: string;
+  approvedAt: string | null;
+  effectiveDate: string;
+  changeReason: string;
+  createdAt: string;
+  snapshot?: OrgChartFile;
 }
 
 export interface OrgChartSummary {
@@ -63,8 +122,29 @@ export interface OrgChartSummary {
   authorName: string;
   myPermission: OrgChartPermission;
   isOwner: boolean;
+  /** Texto indexado de unidades, titulares y cargos para filtrado rápido en listado. */
+  searchText?: string;
   updatedAt: string;
   createdAt: string;
+}
+
+export interface OrgChartSearchIndexItem {
+  orgChartId: string;
+  orgCode: string;
+  orgTitle: string;
+  nodeId: string;
+  nodeCode: string;
+  unitName: string;
+  holderName: string;
+  roleTitle: string;
+}
+
+export interface OrgBreadcrumbItem {
+  orgChartId: string;
+  orgCode: string;
+  orgTitle: string;
+  viaUnitCode?: string;
+  viaUnitName?: string;
 }
 
 export interface OrgChartMember {

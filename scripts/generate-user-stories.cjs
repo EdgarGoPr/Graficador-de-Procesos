@@ -1194,6 +1194,42 @@ function generateExcel() {
       criteriosAceptacion: '1. OrgUnitNode.tsx muestra node.name en la cabecera junto al código de unidad.\n2. El texto principal en negrita negra renderiza node.holderName (con fallback "Sin titular").\n3. La línea inferior muestra node.roleTitle (con fallback al tipo de unidad) y la dotación.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-134',
+      modulo: 'Organigramas Organizacionales (QA P0 · Integridad)',
+      titulo: 'Modal accesible de eliminación, Undo/Redo 50 pasos, validaciones, contadores sin reutilización y reglas jerárquicas',
+      historiaUsuario: 'Como responsable de diseño organizacional, quiero contar con confirmación accesible al eliminar, deshacer/rehacer completo, validaciones de nombre/código único sin reutilización y reglas estructurales, para mantener la integridad del organigrama sin pérdidas accidentales.',
+      criteriosAceptacion: '1. OrgChartDeleteModal.tsx reemplaza window.confirm, confirma siempre, permite eliminar rama o reasignar hijos y deja la selección vacía.\n2. Historial de 50 pasos en orgChartHistory.ts / useOrgChartStore.ts con atajos y botones en barra sin limpiarse al autoguardar.\n3. Validación de nombre obligatorio, códigos únicos, trim() en cliente/servidor y codeCounters persistentes.\n4. Staff sin subordinados/pares, cargo "Asesor/a", exclusión de superiores inválidos, avisos de estructura y prevención de ciclos A->B->A.\n5. Tests en orgChartHistory.test.ts, orgChartLayout.test.ts y tests/org-charts.test.ts.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-135',
+      modulo: 'Organigramas Organizacionales (QA P1 · Diseño y Visualización)',
+      titulo: 'Disposición lateral Staff sin cruces, orientación reversible, React Flow en tema oscuro, tooltips y toasts',
+      historiaUsuario: 'Como diseñador de organigramas, quiero que las asesorías Staff nunca tapen conectores, que cambiar orientación sea reversible con ajuste automático de vista y que los controles/minimapa respeten el tema oscuro en español, para trabajar con claridad visual.',
+      criteriosAceptacion: '1. orgChartLayout.ts + OrgConnectorEdge ubican Staff lateral a mitad de nivel en TB/LR sin cruzar troncos ni aristas.\n2. positionsByDirection conserva posiciones por orientación + fitView animado (padding 0.15) + centrado en nodos nuevos.\n3. Controls con tooltips en español (Acercar, Alejar, Ajustar vista, Bloquear edición) y MiniMap oscuro coloreado por unidad.\n4. line-clamp-2 + title en tarjetas, encabezado ampliado y toast por encima del VersionBadge.\n5. Tests de geometría y reversibilidad en orgChartLayout.test.ts y orgChartHistory.test.ts.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-136',
+      modulo: 'Organigramas Organizacionales (QA P2 · Control Documental ISO)',
+      titulo: 'Control de documentos ISO 9001/45001, versionado automático, flujo de aprobación, historial y rol Revisor/Aprobador',
+      historiaUsuario: 'Como responsable de Calidad, quiero un control documental completo en Organigramas con estados Borrador/En Revisión/Aprobado/Vigente, bloqueo tras aprobación, versionado automático mayor.menor, historial restaurable y rol Revisor/Aprobador, para cumplir ISO 9001/45001.',
+      criteriosAceptacion: '1. Migración 008_org_chart_governance.sql agrega rol APPROVER y tabla org_chart_revisions con backfill idempotente.\n2. Versión solo lectura mayor.menor unificada (v1.0) en ficha, dashboard y encabezado.\n3. Solo APPROVER/propietario/ADMIN aprueban; APPROVED y EFFECTIVE bloquean edición hasta "Crear nueva revisión".\n4. Historial de revisiones con vista previa (OrgChartRevisionModal) y restauración en nuevo borrador.\n5. OrgChartMembersModal con rol APPROVER, sin desborde horizontal y cierre con Escape/backdrop.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-137',
+      modulo: 'Organigramas Organizacionales (QA P3 · Búsqueda, Móvil, Accesibilidad y Calidad)',
+      titulo: 'Buscador global y por titular, navegación móvil < lg, breadcrumbs de sub-organigrama, teclado, accesibilidad y validador de calidad',
+      historiaUsuario: 'Como usuario de Organigramas en escritorio o teléfono, quiero buscar unidades y titulares globalmente, navegar por sub-organigramas y teclado, usar un panel adaptado debajo de lg con controles de 44 px y validar la calidad de datos, para operar ágilmente y sin errores.',
+      criteriosAceptacion: '1. GET /api/org-charts/search-index + indexación en CommandPaletteModal y OrgChartDashboard con salto y centrado al nodo.\n2. Delete/Escape/Flechas, drag-to-reparent con confirmación, handles ocultos no conectables y fix de carrera tras Subordinado.\n3. Breadcrumbs de sub-organigramas con botón Volver al origen y sin autoselección de raíz.\n4. Menú ⋯ y BottomSheet por debajo de lg con botones >= 44 px sin scroll horizontal.\n5. aria-label completo, htmlFor/id, y validador orgChartQuality.ts + OrgChartQualityModal.tsx con tests.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

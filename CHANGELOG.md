@@ -1,5 +1,50 @@
 # CHANGELOG – ProcesStudio
 
+## 3.10.0 – Organigramas QA (P3): Búsqueda Global, Móvil, Accesibilidad y Validador de Calidad (2026-12-09) · `PST-137`
+
+Rama: `fix/organigramas-qa`. **Sin nuevas migraciones** (acumula la migración `008_org_chart_governance.sql` de la fase P2). Incremento **MINOR** por nuevas capacidades de búsqueda, accesibilidad, interacción móvil y auditoría de datos (`feat`).
+
+**Qué cambió**
+- **Búsqueda global y por titular/unidad (`server/routes/orgCharts.ts`, `CommandPaletteModal.tsx`, `OrgChartDashboard.tsx`):** nuevo endpoint `GET /api/org-charts/search-index` y campo `searchText` en `GET /api/org-charts`; la paleta global (`Ctrl+K` / lupa) indexa unidades, titulares, cargos y códigos de todos los organigramas y al elegir un resultado abre, selecciona y centra el nodo correspondiente.
+- **Interacción en el lienzo y sub-organigramas (`OrgChartEditor.tsx`, `OrgUnitNode.tsx`, `useOrgChartStore.ts`):**
+  - `Suprimir` / `Retroceso` solicitan confirmación mediante el modal accesible; `Escape` limpia la selección; flechas (`↑`/`↓`/`←`/`→`) y `Tab` navegan jerárquicamente por el árbol.
+  - Arrastrar una unidad sobre otra válida permite reasignar su superior tras confirmación; los *handles* engañosos se ocultan (`isConnectable={false}`) y se corrige la condición de carrera tras `Subordinado` / `Staff` / `Par`.
+  - Ruta de navegación (*breadcrumbs*) entre sub-organigramas (`ORG-0001 › UO-01 › ORG-0002`) con botón **Volver al origen**, y apertura sin autoselección automática de la raíz.
+- **Experiencia móvil y tablet (`< lg`, 360 / 390 / 768 px):** panel lateral como hoja inferior (`BottomSheet`), acciones secundarias agrupadas en menú **`⋯`**, lienzo al 100 % del ancho y objetivos táctiles mínimos de `44 px`.
+- **Accesibilidad (`aria-label`, `htmlFor`/`id`):** etiquetas descriptivas completas en nodos, botones y muestras de color, y asociaciones explícitas `<label htmlFor>` en todos los formularios del módulo.
+- **Validador de Calidad (`orgChartQuality.ts`, `OrgChartQualityModal.tsx`):** botón **Validar** en la barra con informe navegable que detecta titulares o dotaciones faltantes, duplicados o espacios extra, errores ortográficos frecuentes en cargos, Staff con subordinados, niveles desordenados y múltiples raíces.
+
+## 3.9.0 – Organigramas QA (P2): Control Documental ISO 9001/45001, Estados y Versionado (2026-12-09) · `PST-136`
+
+Rama: `fix/organigramas-qa`. **Requiere ejecutar la migración `db/migrations/008_org_chart_governance.sql` en Neon.** Incremento **MINOR** por control documental completo ISO 9001 7.5 / ISO 45001 7.5 retrocompatible (`feat`).
+
+**Qué cambió**
+- **Migración `008_org_chart_governance.sql`:** amplía `org_chart_members` con el rol `APPROVER` (*Revisor/Aprobador*) y crea la tabla inmutable `org_chart_revisions` con RLS, permisos para `processtudio_app` y *backfill* automático de organigramas previos.
+- **Versionado automático `mayor.menor` y Ficha ISO (`server/routes/orgCharts.ts`, `OrgChartPropertiesPanel.tsx`):** versión de solo lectura unificada (`v1.0`) en encabezado, dashboard y ficha; sube menor al guardar en *Borrador*/*En Revisión*, sube mayor al *Aprobar*; incorpora *Elaborado por*, *Revisado por*, *Aprobado por* (usuario + fecha de servidor), *Fecha de vigencia* y *Motivo del cambio*.
+- **Flujo de estados y bloqueo (`DRAFT → IN_REVIEW → APPROVED → EFFECTIVE`):** solo `APPROVER` / propietario / `ADMIN` pueden aprobar; en *Aprobado* y *Vigente* el lienzo y panel pasan a solo lectura; el botón **Crear nueva revisión** genera un borrador manteniendo el historial aprobado.
+- **Historial de versiones (`OrgChartRevisionModal.tsx`):** lista cronológica con fecha, autor, estado y motivo, vista previa de unidades y restauración controlada en nuevo borrador.
+- **Editores y Revisores (`OrgChartMembersModal.tsx`):** rol `APPROVER`, arreglo del desborde horizontal del botón *Agregar*, cierre con `Escape` y clic afuera, y selector depurado a roles de escritura/aprobación.
+
+## 3.8.0 – Organigramas QA (P1): Disposición Staff, Tema Oscuro React Flow y Vistas (2026-12-09) · `PST-135`
+
+Rama: `fix/organigramas-qa`. **Sin migraciones de base.** Incremento **MINOR** por mejoras de diseño, layout y experiencia visual retrocompatibles (`feat`).
+
+**Qué cambió**
+- **Disposición lateral limpia del Staff (`orgChartLayout.ts`, `OrgChartEditor.tsx`):** en Vertical (`TB`) y Horizontal (`LR`), las unidades Staff quedan ubicadas al costado de su superior y a mitad de camino hacia el siguiente nivel mediante conectores ortogonales personalizados (`orgConnector`) con línea punteada, sin cruzar nunca la línea troncal ni tapar aristas de hijos.
+- **Orientación reversible y cámara inteligente (`positionsByDirection`, `useOrgChartStore.ts`):** cambiar Vertical ↔ Horizontal guarda y restaura las posiciones de cada orientación sin perder ajustes manuales; `fitView` animado (padding `0.15`) tras Auto-Ordenar, cambiar orientación o Nueva Raíz; y centrado automático en nodos recién creados fuera de pantalla.
+- **Tema oscuro coherente en React Flow (`src/styles/index.css`, `OrgChartEditor.tsx`):** corrección del alcance `.light` (`html.light, :root.light`) para no blanquear controles; controles con tooltips y `aria-label` en español (*Acercar*, *Alejar*, *Ajustar vista*, *Bloquear edición*) y `MiniMap` oscuro con color identificador por unidad.
+- **Legibilidad y toasts (`OrgUnitNode.tsx`, `Header.tsx`, `App.tsx`):** nombres de unidad con hasta 2 líneas (`line-clamp-2`) y tooltips `title` completos en tarjetas y encabezado ampliado; toasts desplazados a `md:bottom-12` para no tapar el indicador de versión.
+
+## 3.7.0 – Organigramas QA (P0): Integridad, Undo/Redo, Modal Eliminar y Reglas (2026-12-09) · `PST-134`
+
+Rama: `fix/organigramas-qa`. **Sin migraciones de base.** Incremento **MINOR** por remediación de integridad y nuevas capacidades retrocompatibles (`feat`).
+
+**Qué cambió**
+- **Modal accesible de confirmación al eliminar (`OrgChartDeleteModal.tsx`):** reemplaza `window.confirm` con `role="dialog"`, foco atrapado y cierre con `Escape`; solicita confirmación siempre (mostrando código y nombre), ofrece eliminar toda la rama o reasignar dependientes a otra unidad válida, y deja la selección vacía (`selectedNodeId = null`).
+- **Historial Undo / Redo de 50 pasos (`orgChartHistory.ts`, `useOrgChartStore.ts`, `OrgChartEditor.tsx`):** soporta `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl+Y` y botones visibles en barra cubriendo crear, editar, mover, cambiar de superior, eliminar, Auto-Ordenar y orientación, sin perder historial tras autoguardado.
+- **Validaciones, `trim()` y contadores persistentes (`codeCounters`):** nombre obligatorio (`aria-invalid` + indicador en nodo), códigos únicos case-insensitive, `trim()` en cliente y backend (`PUT`/`POST`), y contadores persistentes por prefijo (`UO`/`STF`/`CRG`) que nunca reutilizan códigos eliminados.
+- **Reglas estructurales y sub-organigramas:** `Staff` sin subordinados ni pares de línea y cargo `"Asesor/a"` por defecto; exclusión de `STAFF`/`POSITION`/descendientes en *Depende jerárquicamente de* con etiquetas enriquecidas (`UO-10 — Datos · F. Martínez (Empleado)`); avisos no bloqueantes (> 1 raíz o jerarquía igual/menor); y bloqueo de ciclos `A → B → A` o autorreferencias en sub-organigramas.
+
 ## 3.6.1 – Ajuste visual en tarjetas de Organigrama (2026-12-09) · `PST-133`
 
 Rama: `main`. **Sin migraciones de base.** Incremento **PATCH** por ajuste visual (`fix`).

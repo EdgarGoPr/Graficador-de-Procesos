@@ -7,15 +7,195 @@ import type { OrgChartLayoutDirection, OrgChartNode, OrgUnitKind } from '../type
  */
 
 export const ORG_NODE_WIDTH = 240;
-export const ORG_NODE_HEIGHT = 116;
+export const ORG_NODE_HEIGHT = 124;
 const H_GAP = 40;
-const V_GAP = 64;
-const STAFF_GAP_X = 48;
-const STAFF_GAP_Y = 28;
-const ROOT_GAP = 80;
+const V_GAP = 72;
+const STAFF_GAP_X = 56;
+const STAFF_GAP_Y = 36;
+const STAFF_STACK_GAP = 20;
+const ROOT_GAP = 84;
+
+/** Orden jerárquico para avisos de estructura (Dirección > Gerencia > Área > Oficina > Puesto). */
+export const UNIT_HIERARCHY_RANK: Record<OrgUnitKind, number> = {
+  EXECUTIVE: 5,
+  MANAGEMENT: 4,
+  DEPARTMENT: 3,
+  OFFICE: 2,
+  POSITION: 1,
+  STAFF: 0
+};
+
+export const UNIT_KIND_LABELS: Record<OrgUnitKind, string> = {
+  EXECUTIVE: 'Dirección',
+  MANAGEMENT: 'Gerencia',
+  DEPARTMENT: 'Área / Depto.',
+  OFFICE: 'Oficina',
+  POSITION: 'Puesto / Cargo',
+  STAFF: 'Asesoría / Staff'
+};
 
 export function isStaffNode(node: Pick<OrgChartNode, 'isStaff' | 'unitKind'>): boolean {
   return Boolean(node.isStaff || node.unitKind === 'STAFF');
+}
+
+/** Solo unidades de mando de línea (ni Staff ni Puesto/Cargo) pueden tener subordinados. */
+export function canBeParentUnit(node: Pick<OrgChartNode, 'isStaff' | 'unitKind'>): boolean {
+  return !isStaffNode(node) && node.unitKind !== 'POSITION';
+}
+
+export function formatParentOptionLabel(node: OrgChartNode): string {
+  const holder = node.holderName?.trim();
+  const role = node.roleTitle?.trim();
+  const personPart = holder ? ` · ${holder}${role ? ` (${role})` : ''}` : role ? ` (${role})` : '';
+  return `${node.code} — ${node.name}${personPart}`;
+}
+
+export function unitCodePrefix(unitKind: OrgUnitKind, isStaff = false): 'STF' | 'CRG' | 'UO' {
+  return isStaff || unitKind === 'STAFF' ? 'STF' : unitKind === 'POSITION' ? 'CRG' : 'UO';
+}
+
+/** Hidrata contadores por prefijo usando el máximo entre lo guardado y los códigos existentes. */
+export function seedCodeCounters(
+  nodes: OrgChartNode[],
+  existing?: Record<string, number>
+): Record<string, number> {
+  const counters: Record<string, number> = {
+    UO: existing?.UO || 0,
+    STF: existing?.STF || 0,
+    CRG: existing?.CRG || 0
+  };
+  const re = /^(UO|STF|CRG)-(\d+)$/i;
+  for (const n of nodes) {
+    const m = re.exec((n.code || '').trim());
+    if (m) {
+      const p = m[1].toUpperCase();
+      const val = parseInt(m[2], 10);
+      if (val > (counters[p] || 0)) counters[p] = val;
+    }
+  }
+  return counters;
+}
+
+/** Genera el próximo código correlativo por prefijo (UO-01, STF-01, CRG-01) sin reutilizar códigos eliminados. */
+export function nextOrgUnitCode(
+  nodes: OrgChartNode[],
+  unitKind: OrgUnitKind,
+  isStaff = false,
+  existingCounters?: Record<string, number>
+): string {
+  const prefix = unitCodePrefix(unitKind, isStaff);
+  const seeded = seedCodeCounters(nodes, existingCounters);
+  return `${prefix}-${String((seeded[prefix] || 0) + 1).padStart(2, '0')}`;
+}
+
+export function bumpCodeCounters(
+  nodes: OrgChartNode[],
+  code: string,
+  existingCounters?: Record<string, number>
+): Record<string, number> {
+  const counters = seedCodeCounters(nodes, existingCounters);
+  const m = /^(UO|STF|CRG)-(\d+)$/i.exec(code.trim());
+  if (m) {
+    const p = m[1].toUpperCase();
+    const val = parseInt(m[2], 10);
+    if (val > (counters[p] || 0)) counters[p] = val;
+  }
+  return counters;
+}
+
+export function validateOrgChartUnits(nodes: OrgChartNode[]): {
+  emptyNameIds: string[];
+  duplicateCodeIds: string[];
+} {
+  const emptyNameIds: string[] = [];
+  const byCode = new Map<string, string[]>();
+
+  for (const n of nodes) {
+    if (!n.name || !n.name.trim()) emptyNameIds.push(n.id);
+    const normCode = (n.code || '').trim().toUpperCase();
+    if (normCode) {
+      if (!byCode.has(normCode)) byCode.set(normCode, []);
+      byCode.get(normCode)!.push(n.id);
+    }
+  }
+
+  const duplicateCodeIds: string[] = [];
+  byCode.forEach((ids) => {
+    if (ids.length > 1) duplicateCodeIds.push(...ids);
+  });
+
+  return { emptyNameIds, duplicateCodeIds };
+}
+
+export interface OrgStructureWarning {
+  code: 'MULTI_ROOT' | 'HIERARCHY_ORDER' | 'STAFF_WITH_CHILDREN';
+  nodeId?: string;
+  message: string;
+}
+
+export function getOrgChartStructureWarnings(nodes: OrgChartNode[]): OrgStructureWarning[] {
+  const warnings: OrgStructureWarning[] = [];
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+
+  const roots = nodes.filter((n) => !n.parentId || !byId.has(n.parentId));
+  if (roots.length > 1) {
+    warnings.push({
+      code: 'MULTI_ROOT',
+      message: `Hay ${roots.length} unidades raíz en este organigrama. Se recomienda mantener una sola raíz principal.`
+    });
+  }
+
+  for (const n of nodes) {
+    if (!n.parentId) continue;
+    const parent = byId.get(n.parentId);
+    if (!parent) continue;
+
+    if (isStaffNode(parent) && !isStaffNode(n)) {
+      warnings.push({
+        code: 'STAFF_WITH_CHILDREN',
+        nodeId: n.id,
+        message: `«${n.code} ${n.name}» depende de la unidad Staff «${parent.code} ${parent.name}» (un Staff no debería tener subordinados de línea).`
+      });
+      continue;
+    }
+
+    if (!isStaffNode(n) && !isStaffNode(parent)) {
+      const childRank = UNIT_HIERARCHY_RANK[n.unitKind] || 0;
+      const parentRank = UNIT_HIERARCHY_RANK[parent.unitKind] || 0;
+      if (childRank >= parentRank) {
+        warnings.push({
+          code: 'HIERARCHY_ORDER',
+          nodeId: n.id,
+          message: `«${n.code} ${n.name}» (${UNIT_KIND_LABELS[n.unitKind]}) depende de «${parent.code} ${parent.name}» (${UNIT_KIND_LABELS[parent.unitKind]}), de igual o menor jerarquía.`
+        });
+      }
+    }
+  }
+
+  return warnings;
+}
+
+/** Impide autorreferencias y ciclos A → B → A entre sub-organigramas. */
+export function wouldCreateOrgChartCycle(
+  chartId: string,
+  targetSubOrgId: string | undefined,
+  nodesByChartId: Record<string, OrgChartNode[]>
+): boolean {
+  if (!targetSubOrgId) return false;
+  if (targetSubOrgId === chartId) return true;
+
+  const visited = new Set<string>();
+  const stack = [targetSubOrgId];
+  while (stack.length > 0) {
+    const curr = stack.pop()!;
+    if (curr === chartId) return true;
+    if (visited.has(curr)) continue;
+    visited.add(curr);
+    for (const n of nodesByChartId[curr] || []) {
+      if (n.linkedOrgChartId) stack.push(n.linkedOrgChartId);
+    }
+  }
+  return false;
 }
 
 export function getDescendantIds(nodes: OrgChartNode[], rootId: string): Set<string> {
@@ -41,21 +221,6 @@ export function wouldCreateCycle(nodes: OrgChartNode[], nodeId: string, newParen
   if (!newParentId) return false;
   if (newParentId === nodeId) return true;
   return getDescendantIds(nodes, nodeId).has(newParentId);
-}
-
-/** Genera el próximo código correlativo por prefijo (UO-01, STF-01, CRG-01) tomando mayor + 1. */
-export function nextOrgUnitCode(nodes: OrgChartNode[], unitKind: OrgUnitKind, isStaff = false): string {
-  const prefix = isStaff || unitKind === 'STAFF' ? 'STF' : unitKind === 'POSITION' ? 'CRG' : 'UO';
-  const re = new RegExp(`^${prefix}-(\\d+)$`, 'i');
-  let maxNum = 0;
-  for (const n of nodes) {
-    const m = re.exec((n.code || '').trim());
-    if (m) {
-      const val = parseInt(m[1], 10);
-      if (val > maxNum) maxNum = val;
-    }
-  }
-  return `${prefix}-${String(maxNum + 1).padStart(2, '0')}`;
 }
 
 interface TreeMetrics {
@@ -108,41 +273,38 @@ export function layoutOrgChartNodes(
     const regular = rawChildren.filter((c) => !isStaffNode(c));
 
     if (direction === 'TB') {
-      const staffWidth =
-        staff.length > 0 ? staff.length * ORG_NODE_WIDTH + (staff.length - 1) * STAFF_GAP_X : 0;
+      const staffGroupH =
+        staff.length > 0 ? staff.length * ORG_NODE_HEIGHT + (staff.length - 1) * STAFF_STACK_GAP : 0;
+      const staffBlockW = staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X + ORG_NODE_WIDTH : ORG_NODE_WIDTH;
       const regularWidths = regular.map((c) => measure(c.id, nextSeen).width);
       const childrenWidth =
         regular.length > 0 ? regularWidths.reduce((a, b) => a + b, 0) + (regular.length - 1) * H_GAP : 0;
 
-      // En TB, si hay staff, los ubicamos a la derecha del tronco central o en banda intermedia.
-      // Para garantizar 0 superposiciones entre ramas hermanas, el ancho del subárbol abarca el máximo
-      // entre la tarjeta padre, la banda staff (centrada a la derecha del tronco) y los hijos regulares.
-      const staffBandWidth = staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X + staffWidth : ORG_NODE_WIDTH;
-      const width = Math.max(ORG_NODE_WIDTH, staffBandWidth, childrenWidth);
-
-      const staffHeight = staff.length > 0 ? ORG_NODE_HEIGHT + STAFF_GAP_Y : 0;
+      // En TB, el Staff queda lateral a la derecha de su superior y centrado verticalmente hacia el siguiente nivel.
+      const width = Math.max(ORG_NODE_WIDTH, staffBlockW, childrenWidth);
+      const verticalGap = staff.length > 0 ? staffGroupH + STAFF_GAP_Y * 2 : regular.length > 0 ? V_GAP : 0;
       const maxChildH = regular.reduce((m, c) => Math.max(m, measure(c.id, nextSeen).height), 0);
-      const height = ORG_NODE_HEIGHT + staffHeight + (regular.length > 0 ? V_GAP + maxChildH : 0);
+      const height = ORG_NODE_HEIGHT + verticalGap + (regular.length > 0 ? maxChildH : 0);
 
-      const m: TreeMetrics = { width, height, staff, regular, staffSpan: staffWidth, childrenSpan: childrenWidth };
+      const m: TreeMetrics = { width, height, staff, regular, staffSpan: staffGroupH, childrenSpan: childrenWidth };
       metrics.set(nodeId, m);
       return m;
     } else {
-      // Dirección LR (izquierda a derecha)
-      const staffHeight =
-        staff.length > 0 ? staff.length * ORG_NODE_HEIGHT + (staff.length - 1) * STAFF_GAP_Y : 0;
+      // Dirección LR (izquierda a derecha): Staff debajo de su superior y a mitad de camino horizontal hacia hijos.
+      const staffGroupH =
+        staff.length > 0 ? staff.length * ORG_NODE_HEIGHT + (staff.length - 1) * STAFF_STACK_GAP : 0;
+      const staffBlockH = staff.length > 0 ? ORG_NODE_HEIGHT + STAFF_GAP_Y + staffGroupH : ORG_NODE_HEIGHT;
       const regularHeights = regular.map((c) => measure(c.id, nextSeen).height);
       const childrenHeight =
         regular.length > 0 ? regularHeights.reduce((a, b) => a + b, 0) + (regular.length - 1) * H_GAP : 0;
 
-      const staffBandHeight = staff.length > 0 ? ORG_NODE_HEIGHT + STAFF_GAP_Y + staffHeight : ORG_NODE_HEIGHT;
-      const height = Math.max(ORG_NODE_HEIGHT, staffBandHeight, childrenHeight);
-
-      const staffWidth = staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X : 0;
+      const height = Math.max(ORG_NODE_HEIGHT, staffBlockH, childrenHeight);
+      const horizontalGap =
+        staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X * 2 : regular.length > 0 ? V_GAP : 0;
       const maxChildW = regular.reduce((m, c) => Math.max(m, measure(c.id, nextSeen).width), 0);
-      const width = ORG_NODE_WIDTH + staffWidth + (regular.length > 0 ? V_GAP + maxChildW : 0);
+      const width = ORG_NODE_WIDTH + horizontalGap + (regular.length > 0 ? maxChildW : 0);
 
-      const m: TreeMetrics = { width, height, staff, regular, staffSpan: staffHeight, childrenSpan: childrenHeight };
+      const m: TreeMetrics = { width, height, staff, regular, staffSpan: staffGroupH, childrenSpan: childrenHeight };
       metrics.set(nodeId, m);
       return m;
     }
@@ -154,24 +316,22 @@ export function layoutOrgChartNodes(
 
   const placeTB = (nodeId: string, boxLeft: number, top: number) => {
     const m = metrics.get(nodeId)!;
-    // Centrar el nodo padre dentro de su bloque (o sobre el centro de los hijos regulares si hay staff)
-    const parentX = Math.round(
-      m.staff.length > 0
-        ? boxLeft + Math.max(0, (m.width - (ORG_NODE_WIDTH + STAFF_GAP_X + m.staffSpan)) / 2)
-        : boxLeft + (m.width - ORG_NODE_WIDTH) / 2
-    );
+    const staffBlockW = m.staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X + ORG_NODE_WIDTH : ORG_NODE_WIDTH;
+    const idealCenteredParentX = boxLeft + (m.width - ORG_NODE_WIDTH) / 2;
+    const maxSafeParentX = boxLeft + m.width - staffBlockW;
+    const parentX = Math.round(Math.min(idealCenteredParentX, maxSafeParentX));
     positions.set(nodeId, { x: parentX, y: Math.round(top) });
 
     let childTop = top + ORG_NODE_HEIGHT + V_GAP;
 
     if (m.staff.length > 0) {
-      const staffTop = top + ORG_NODE_HEIGHT + STAFF_GAP_Y;
-      let staffX = parentX + ORG_NODE_WIDTH + STAFF_GAP_X;
+      let staffY = top + ORG_NODE_HEIGHT + STAFF_GAP_Y;
+      const staffX = parentX + ORG_NODE_WIDTH + STAFF_GAP_X;
       for (const s of m.staff) {
-        positions.set(s.id, { x: Math.round(staffX), y: Math.round(staffTop) });
-        staffX += ORG_NODE_WIDTH + STAFF_GAP_X;
+        positions.set(s.id, { x: Math.round(staffX), y: Math.round(staffY) });
+        staffY += ORG_NODE_HEIGHT + STAFF_STACK_GAP;
       }
-      childTop = staffTop + ORG_NODE_HEIGHT + V_GAP;
+      childTop = top + ORG_NODE_HEIGHT + m.staffSpan + STAFF_GAP_Y * 2;
     }
 
     let cursorX = boxLeft + (m.width - m.childrenSpan) / 2;
@@ -184,11 +344,10 @@ export function layoutOrgChartNodes(
 
   const placeLR = (nodeId: string, left: number, boxTop: number) => {
     const m = metrics.get(nodeId)!;
-    const parentY = Math.round(
-      m.staff.length > 0
-        ? boxTop + Math.max(0, (m.height - (ORG_NODE_HEIGHT + STAFF_GAP_Y + m.staffSpan)) / 2)
-        : boxTop + (m.height - ORG_NODE_HEIGHT) / 2
-    );
+    const staffBlockH = m.staff.length > 0 ? ORG_NODE_HEIGHT + STAFF_GAP_Y + m.staffSpan : ORG_NODE_HEIGHT;
+    const idealCenteredParentY = boxTop + (m.height - ORG_NODE_HEIGHT) / 2;
+    const maxSafeParentY = boxTop + m.height - staffBlockH;
+    const parentY = Math.round(Math.min(idealCenteredParentY, maxSafeParentY));
     positions.set(nodeId, { x: Math.round(left), y: parentY });
 
     let childLeft = left + ORG_NODE_WIDTH + V_GAP;
@@ -198,9 +357,9 @@ export function layoutOrgChartNodes(
       let staffY = parentY + ORG_NODE_HEIGHT + STAFF_GAP_Y;
       for (const s of m.staff) {
         positions.set(s.id, { x: Math.round(staffLeft), y: Math.round(staffY) });
-        staffY += ORG_NODE_HEIGHT + STAFF_GAP_Y;
+        staffY += ORG_NODE_HEIGHT + STAFF_STACK_GAP;
       }
-      childLeft = staffLeft + ORG_NODE_WIDTH + V_GAP;
+      childLeft = left + ORG_NODE_WIDTH + ORG_NODE_WIDTH + STAFF_GAP_X * 2;
     }
 
     let cursorY = boxTop + (m.height - m.childrenSpan) / 2;

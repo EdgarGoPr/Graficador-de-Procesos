@@ -93,10 +93,11 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
           <div className="p-6 space-y-4 overflow-y-auto ps-modal-body ps-modal-scroll">
             <div>
-              <label className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-1.5">
+              <label htmlFor="new-org-title" className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-1.5">
                 Título del Organigrama *
               </label>
               <input
+                id="new-org-title"
                 type="text"
                 required
                 value={title}
@@ -108,10 +109,11 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-1.5">
+                <label htmlFor="new-org-entity" className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-1.5">
                   Organización / Entidad
                 </label>
                 <input
+                  id="new-org-entity"
                   type="text"
                   value={organizationName}
                   onChange={(e) => setOrganizationName(e.target.value)}
@@ -120,10 +122,11 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
                 />
               </div>
               <div>
-                <label className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-1.5">
+                <label htmlFor="new-org-scope" className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-1.5">
                   Oficina / Ámbito
                 </label>
                 <input
+                  id="new-org-scope"
                   type="text"
                   value={scopeUnit}
                   onChange={(e) => setScopeUnit(e.target.value)}
@@ -134,9 +137,9 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
             </div>
 
             <div>
-              <label className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-2">
+              <span className="text-xs font-mono font-bold text-theme-text-muted uppercase block mb-2">
                 Estructura inicial
-              </label>
+              </span>
               <div className="space-y-2">
                 <label
                   className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
