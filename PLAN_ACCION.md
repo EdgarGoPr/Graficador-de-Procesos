@@ -3184,7 +3184,7 @@ Incorporar dentro del modal **"Texto a BPMN"** (`TextToDiagramModal.tsx`) una op
 
 ## 39. Hoja de Ruta Técnica: Módulo Independiente de Organigramas Organizacionales (`PST-128` a `PST-132`)
 
-> **Estado:** ✅ Implementado en rama `feat/organigramas` (`V 03.06.00` – 2026-12-09). **Pendiente de despliegue:** ejecutar `db/migrations/007_org_charts.sql` en Neon antes de mergear a `main`.
+> **Estado:** ✅ Implementado / Producción (`V 03.06.00` – 2026-12-09). Migración `007_org_charts.sql` aplicada en Neon.
 > **Restricción clave de diseño:** **Organigramas** es un módulo independiente de **Proyectos**. Un usuario puede crear y gestionar organigramas sin tener procesos, y puede modelar procesos sin vincular ningún organigrama. La conexión entre ambos es **opcional**.
 
 ### 39.1. Objetivo y Alcance Funcional
