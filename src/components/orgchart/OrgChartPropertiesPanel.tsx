@@ -55,6 +55,16 @@ const UNIT_KINDS: { value: OrgUnitKind; label: string }[] = [
 
 const COLORS = ['#0284C7', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#06B6D4', '#64748B'];
 
+const COLOR_LABELS: Record<string, string> = {
+  '#0284C7': 'Azul institucional',
+  '#10B981': 'Verde esmeralda',
+  '#8B5CF6': 'Violeta staff',
+  '#F59E0B': 'Ámbar',
+  '#EC4899': 'Magenta',
+  '#06B6D4': 'Cian',
+  '#64748B': 'Gris pizarra'
+};
+
 const STATUS_LABELS: Record<OrgChartStatus, string> = {
   DRAFT: 'Borrador',
   IN_REVIEW: 'En Revisión',
@@ -228,11 +238,14 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
     <div className="flex flex-col h-full bg-theme-surface border-l border-theme-border select-text">
       {/* Tabs */}
       <div className="px-3 py-2 border-b border-theme-border bg-theme-surface-subtle flex items-center justify-between gap-1 shrink-0">
-        <div className="flex items-center gap-1">
+        <div role="tablist" aria-label="Propiedades del organigrama" className="flex items-center gap-1">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'UNIT'}
+            aria-label="Pestaña Unidad seleccionada"
             onClick={() => setActiveTab('UNIT')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${
               activeTab === 'UNIT'
                 ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
                 : 'text-theme-text-muted hover:text-theme-text'
@@ -242,8 +255,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'CHART'}
+            aria-label="Pestaña Ficha del organigrama"
             onClick={() => setActiveTab('CHART')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${
               activeTab === 'CHART'
                 ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
                 : 'text-theme-text-muted hover:text-theme-text'
@@ -253,8 +269,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'PROCESSES'}
+            aria-label="Pestaña Procesos vinculados"
             onClick={() => setActiveTab('PROCESSES')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 ${
+            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 ${
               activeTab === 'PROCESSES'
                 ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
                 : 'text-theme-text-muted hover:text-theme-text'
@@ -274,7 +293,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
             type="button"
             onClick={onCloseMobile}
             aria-label="Cerrar panel"
-            className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text cursor-pointer"
+            className="p-1.5 max-lg:min-h-[44px] max-lg:min-w-[44px] flex items-center justify-center rounded-lg text-theme-text-muted hover:text-theme-text cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -355,12 +374,13 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                       type="button"
                       disabled={selectedIsStaff}
                       onClick={() => addUnitNode(selectedNode.id, 'DEPARTMENT', false)}
+                      aria-label={`Agregar subordinado a ${selectedNode.code} ${selectedNode.name}`}
                       title={
                         selectedIsStaff
                           ? 'Una unidad Asesoría / Staff no puede tener subordinados de línea'
                           : 'Agregar unidad subordinada'
                       }
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Subordinado</span>
@@ -369,12 +389,13 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                       type="button"
                       disabled={selectedIsStaff}
                       onClick={() => addUnitNode(selectedNode.id, 'STAFF', true)}
+                      aria-label={`Agregar Staff o Asesor a ${selectedNode.code} ${selectedNode.name}`}
                       title={
                         selectedIsStaff
                           ? 'Una unidad Asesoría / Staff no puede tener subordinados'
                           : 'Agregar asesoría / Staff lateral'
                       }
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Staff / Asesor</span>
@@ -383,12 +404,13 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                       type="button"
                       disabled={selectedIsStaff}
                       onClick={() => addUnitNode(selectedNode.parentId, selectedNode.unitKind, false)}
+                      aria-label={`Agregar par al mismo nivel que ${selectedNode.code} ${selectedNode.name}`}
                       title={
                         selectedIsStaff
                           ? 'El botón Par de línea está deshabilitado para unidades Staff'
                           : 'Agregar unidad par al mismo nivel'
                       }
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Par (mismo nivel)</span>
@@ -396,7 +418,8 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     <button
                       type="button"
                       onClick={handleDeleteNode}
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-semibold cursor-pointer"
+                      aria-label={`Eliminar unidad ${selectedNode.code} ${selectedNode.name}`}
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-semibold cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Eliminar</span>
@@ -405,10 +428,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 )}
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-unit-name" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Nombre de Oficina / Unidad *
                   </label>
                   <input
+                    id="org-unit-name"
                     type="text"
                     disabled={!canEdit}
                     aria-invalid={isSelectedNameEmpty}
@@ -432,10 +456,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                    <label htmlFor="org-unit-code" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                       Código
                     </label>
                     <input
+                      id="org-unit-code"
                       type="text"
                       disabled={!canEdit}
                       aria-invalid={isSelectedCodeDuplicate}
@@ -457,10 +482,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     )}
                   </div>
                   <div>
-                    <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                    <label htmlFor="org-unit-headcount" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                       Dotación
                     </label>
                     <input
+                      id="org-unit-headcount"
                       type="number"
                       min={0}
                       disabled={!canEdit}
@@ -477,10 +503,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-unit-kind" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Tipo de Unidad
                   </label>
                   <select
+                    id="org-unit-kind"
                     disabled={!canEdit}
                     value={selectedNode.unitKind}
                     onChange={(e) => {
@@ -501,10 +528,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-unit-role" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Cargo / Rol Formal
                   </label>
                   <input
+                    id="org-unit-role"
                     type="text"
                     disabled={!canEdit}
                     value={selectedNode.roleTitle || ''}
@@ -517,10 +545,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-unit-holder" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Titular / Responsable
                   </label>
                   <input
+                    id="org-unit-holder"
                     type="text"
                     disabled={!canEdit}
                     value={selectedNode.holderName || ''}
@@ -533,10 +562,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-unit-parent" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Depende jerárquicamente de
                   </label>
                   <select
+                    id="org-unit-parent"
                     disabled={!canEdit}
                     value={selectedNode.parentId || ''}
                     onChange={(e) => reparentUnitNode(selectedNode.id, e.target.value || null)}
@@ -552,18 +582,20 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1.5">
+                  <span className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1.5">
                     Color identificador
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
+                  </span>
+                  <div role="group" aria-label="Selector de color identificador" className="flex flex-wrap gap-1.5">
                     {COLORS.map((hex) => (
                       <button
                         key={hex}
                         type="button"
                         disabled={!canEdit}
+                        aria-label={`Color identificador ${COLOR_LABELS[hex] || hex}`}
+                        aria-pressed={selectedNode.colorHex === hex}
                         onClick={() => updateUnitNode(selectedNode.id, { colorHex: hex })}
                         style={{ backgroundColor: hex }}
-                        className={`w-6 h-6 rounded-lg border-2 cursor-pointer ${
+                        className={`w-7 h-7 max-lg:w-11 max-lg:h-11 rounded-lg border-2 cursor-pointer ${
                           selectedNode.colorHex === hex ? 'border-white scale-110' : 'border-transparent opacity-80'
                         }`}
                       />
@@ -572,10 +604,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-unit-desc" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Funciones / Descripción
                   </label>
                   <textarea
+                    id="org-unit-desc"
                     rows={3}
                     disabled={!canEdit}
                     value={selectedNode.description || ''}
@@ -588,10 +621,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-unit-suborg" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Sub-organigrama de detalle (opcional)
                   </label>
                   <select
+                    id="org-unit-suborg"
                     disabled={!canEdit}
                     value={selectedNode.linkedOrgChartId || ''}
                     onChange={(e) => void handleSelectLinkedSubOrg(e.target.value)}
@@ -618,8 +652,13 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   {selectedNode.linkedOrgChartId && (
                     <button
                       type="button"
-                      onClick={() => openOrgChart(selectedNode.linkedOrgChartId!)}
-                      className="mt-1.5 w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 text-xs font-bold cursor-pointer"
+                      onClick={() =>
+                        void openOrgChart(selectedNode.linkedOrgChartId!, {
+                          viaUnit: { code: selectedNode.code, name: selectedNode.name }
+                        })
+                      }
+                      aria-label={`Ir al sub-organigrama de ${selectedNode.name}`}
+                      className="mt-1.5 w-full flex items-center justify-center gap-1.5 py-1.5 max-lg:min-h-[44px] px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 text-xs font-bold cursor-pointer"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Ir al sub-organigrama</span>
@@ -634,10 +673,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
         {activeTab === 'CHART' && (
           <div className="space-y-3.5">
             <div>
-              <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+              <label htmlFor="org-chart-title" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                 Título del Organigrama *
               </label>
               <input
+                id="org-chart-title"
                 type="text"
                 disabled={!canEdit}
                 aria-invalid={!currentOrgChart.title.trim()}
@@ -659,10 +699,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                <label htmlFor="org-chart-code" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                   Código
                 </label>
                 <input
+                  id="org-chart-code"
                   type="text"
                   disabled={!canEdit}
                   value={currentOrgChart.code}
@@ -671,9 +712,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 />
               </div>
               <div>
-                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                <span className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                   Versión (automática)
-                </label>
+                </span>
                 <div
                   title="La versión sube automáticamente en Borrador/Revisión (menor) y al Aprobar (mayor)."
                   className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle/70 border border-theme-border text-xs font-mono font-bold text-[#F59E0B]"
@@ -684,10 +725,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
             </div>
 
             <div>
-              <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+              <label htmlFor="org-chart-orgname" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                 Organización
               </label>
               <input
+                id="org-chart-orgname"
                 type="text"
                 disabled={!canEdit}
                 value={currentOrgChart.organizationName}
@@ -699,10 +741,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
             </div>
 
             <div>
-              <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+              <label htmlFor="org-chart-scope" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                 Oficina / Ámbito
               </label>
               <input
+                id="org-chart-scope"
                 type="text"
                 disabled={!canEdit}
                 value={currentOrgChart.scopeUnit}
@@ -801,10 +844,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
             {/* Control documental ISO 9001 7.5 */}
             <div className="grid grid-cols-1 gap-2.5">
               <div>
-                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                <label htmlFor="org-chart-prep" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                   Elaborado por
                 </label>
                 <input
+                  id="org-chart-prep"
                   type="text"
                   disabled={!canEdit}
                   value={currentOrgChart.preparedBy ?? currentOrgChart.authorName ?? ''}
@@ -817,10 +861,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
               </div>
 
               <div>
-                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                <label htmlFor="org-chart-revby" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                   Revisado por
                 </label>
                 <input
+                  id="org-chart-revby"
                   type="text"
                   disabled={!canEdit}
                   value={currentOrgChart.reviewedBy || ''}
@@ -834,10 +879,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <label htmlFor="org-chart-effdate" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Fecha de vigencia
                   </label>
                   <input
+                    id="org-chart-effdate"
                     type="date"
                     disabled={!canEdit}
                     value={currentOrgChart.effectiveDate || ''}
@@ -848,9 +894,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                  <span className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                     Aprobado por
-                  </label>
+                  </span>
                   <div className="px-2.5 py-2 rounded-xl bg-theme-surface-subtle/60 border border-theme-border text-[11px] text-theme-text truncate">
                     {currentOrgChart.approvedBy
                       ? `${currentOrgChart.approvedBy}${
@@ -864,10 +910,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
               </div>
 
               <div>
-                <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
+                <label htmlFor="org-chart-reason" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
                   Motivo del cambio
                 </label>
                 <textarea
+                  id="org-chart-reason"
                   rows={2}
                   disabled={!canEdit}
                   value={currentOrgChart.changeReason || ''}

@@ -5,6 +5,7 @@ import type {
   OrgChartMember,
   OrgChartPermission,
   OrgChartRevision,
+  OrgChartSearchIndexItem,
   OrgChartSummary
 } from '../types/orgChart';
 
@@ -12,6 +13,11 @@ export const OrgChartService = {
   async list(): Promise<OrgChartSummary[]> {
     const res = await api<{ orgCharts: OrgChartSummary[] }>('GET', '/org-charts');
     return res.orgCharts || [];
+  },
+
+  async getSearchIndex(): Promise<OrgChartSearchIndexItem[]> {
+    const res = await api<{ items: OrgChartSearchIndexItem[] }>('GET', '/org-charts/search-index');
+    return res.items || [];
   },
 
   async get(id: string): Promise<{

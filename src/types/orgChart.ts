@@ -122,8 +122,29 @@ export interface OrgChartSummary {
   authorName: string;
   myPermission: OrgChartPermission;
   isOwner: boolean;
+  /** Texto indexado de unidades, titulares y cargos para filtrado rápido en listado. */
+  searchText?: string;
   updatedAt: string;
   createdAt: string;
+}
+
+export interface OrgChartSearchIndexItem {
+  orgChartId: string;
+  orgCode: string;
+  orgTitle: string;
+  nodeId: string;
+  nodeCode: string;
+  unitName: string;
+  holderName: string;
+  roleTitle: string;
+}
+
+export interface OrgBreadcrumbItem {
+  orgChartId: string;
+  orgCode: string;
+  orgTitle: string;
+  viaUnitCode?: string;
+  viaUnitName?: string;
 }
 
 export interface OrgChartMember {

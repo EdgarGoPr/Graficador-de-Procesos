@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useUiStore } from '../../store/useUiStore';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useOrgChartStore } from '../../store/useOrgChartStore';
+import { OrgChartService } from '../../services/orgChartService';
+import { formatOrgVersion, type OrgChartSearchIndexItem } from '../../types/orgChart';
 import { useIsMobile } from '../../hooks/useBreakpoint';
 import { autoLayoutProcessCanvas } from '../../services/autoLayoutAndGeneratorService';
 import { exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
@@ -16,6 +19,8 @@ import {
   GitGraph,
   GraduationCap,
   Download,
+  Network,
+  Users,
   X,
   ArrowRight
 } from 'lucide-react';
@@ -34,8 +39,26 @@ export const CommandPaletteModal: React.FC = () => {
   } = useUiStore();
 
   const { currentProject, projectList, openProject, setProjectData, pushSnapshot } = useProjectStore();
+  const { orgChartList, openOrgChart, loadOrgChartList } = useOrgChartStore();
   const [query, setQuery] = useState('');
+  const [orgUnitsIndex, setOrgUnitsIndex] = useState<OrgChartSearchIndexItem[]>([]);
   const isMobile = useIsMobile();
+
+  useEffect(() => {
+    if (!isCommandPaletteOpen) return;
+    let cancelled = false;
+    void loadOrgChartList();
+    OrgChartService.getSearchIndex()
+      .then((items) => {
+        if (!cancelled) setOrgUnitsIndex(items);
+      })
+      .catch(() => {
+        if (!cancelled) setOrgUnitsIndex([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isCommandPaletteOpen, loadOrgChartList]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -170,11 +193,38 @@ export const CommandPaletteModal: React.FC = () => {
       }
     }));
 
-    return [...baseActions, ...projectActions];
+    const orgChartActions = orgChartList.slice(0, 15).map((o) => ({
+      id: `org_${o.id}`,
+      title: `Organigrama: ${o.code} — ${o.title} (${formatOrgVersion(o.version)})`,
+      keywords: `${o.organizationName} ${o.scopeUnit} ${o.searchText || ''}`,
+      category: 'Organigramas',
+      icon: Network,
+      run: async () => {
+        const ok = await openOrgChart(o.id);
+        if (ok) setActiveView('ORG_EDITOR');
+      }
+    }));
+
+    const orgUnitActions = orgUnitsIndex.map((u) => ({
+      id: `orgunit_${u.orgChartId}_${u.nodeId}`,
+      title: `${u.nodeCode ? `${u.nodeCode} · ` : ''}${u.unitName}${u.holderName ? ` — ${u.holderName}` : ''}${u.roleTitle ? ` (${u.roleTitle})` : ''}`,
+      keywords: `${u.orgCode} ${u.orgTitle} ${u.nodeCode} ${u.unitName} ${u.holderName} ${u.roleTitle}`,
+      category: `Unidad en ${u.orgCode} (${u.orgTitle})`,
+      icon: Users,
+      run: async () => {
+        const ok = await openOrgChart(u.orgChartId, { focusNodeId: u.nodeId });
+        if (ok) setActiveView('ORG_EDITOR');
+      }
+    }));
+
+    return [...baseActions, ...projectActions, ...orgChartActions, ...orgUnitActions];
   }, [
     currentProject,
     projectList,
+    orgChartList,
+    orgUnitsIndex,
     openProject,
+    openOrgChart,
     pushSnapshot,
     setActiveView,
     setExportCenterModalOpen,
@@ -189,9 +239,17 @@ export const CommandPaletteModal: React.FC = () => {
   if (!isCommandPaletteOpen) return null;
 
   const q = query.trim().toLowerCase();
-  const filtered = actions.filter(
-    (a) => !q || a.title.toLowerCase().includes(q) || a.category.toLowerCase().includes(q)
-  );
+  const filtered = actions
+    .filter((a) => {
+      if (!q) return !a.id.startsWith('orgunit_');
+      const extra = 'keywords' in a && typeof a.keywords === 'string' ? a.keywords.toLowerCase() : '';
+      return (
+        a.title.toLowerCase().includes(q) ||
+        a.category.toLowerCase().includes(q) ||
+        extra.includes(q)
+      );
+    })
+    .slice(0, 40);
 
   return (
     <div
@@ -213,8 +271,8 @@ export const CommandPaletteModal: React.FC = () => {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isMobile ? 'Buscar herramientas o proyectos' : 'Busca cualquier herramienta, catálogo ABM, exportación PDF o proyecto... (Ctrl+K)'}
-            aria-label="Buscar comandos o proyectos"
+            placeholder={isMobile ? 'Buscar herramientas, procesos u oficinas' : 'Busca herramientas, procesos, organigramas, unidades o titulares... (Ctrl+K)'}
+            aria-label="Buscar comandos, procesos u organigramas"
             className="flex-1 min-w-0 bg-transparent text-sm text-theme-text placeholder-theme-text-muted focus:outline-none"
           />
           <button

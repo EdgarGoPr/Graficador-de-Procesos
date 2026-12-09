@@ -1221,6 +1221,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Migración 008_org_chart_governance.sql agrega rol APPROVER y tabla org_chart_revisions con backfill idempotente.\n2. Versión solo lectura mayor.menor unificada (v1.0) en ficha, dashboard y encabezado.\n3. Solo APPROVER/propietario/ADMIN aprueban; APPROVED y EFFECTIVE bloquean edición hasta "Crear nueva revisión".\n4. Historial de revisiones con vista previa (OrgChartRevisionModal) y restauración en nuevo borrador.\n5. OrgChartMembersModal con rol APPROVER, sin desborde horizontal y cierre con Escape/backdrop.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / En desarrollo (fix/organigramas-qa)'
+    },
+    {
+      id: 'PST-137',
+      modulo: 'Organigramas Organizacionales (QA P3 · Búsqueda, Móvil, Accesibilidad y Calidad)',
+      titulo: 'Buscador global y por titular, navegación móvil < lg, breadcrumbs de sub-organigrama, teclado, accesibilidad y validador de calidad',
+      historiaUsuario: 'Como usuario de Organigramas en escritorio o teléfono, quiero buscar unidades y titulares globalmente, navegar por sub-organigramas y teclado, usar un panel adaptado debajo de lg con controles de 44 px y validar la calidad de datos, para operar ágilmente y sin errores.',
+      criteriosAceptacion: '1. GET /api/org-charts/search-index + indexación en CommandPaletteModal y OrgChartDashboard con salto y centrado al nodo.\n2. Delete/Escape/Flechas, drag-to-reparent con confirmación, handles ocultos no conectables y fix de carrera tras Subordinado.\n3. Breadcrumbs de sub-organigramas con botón Volver al origen y sin autoselección de raíz.\n4. Menú ⋯ y BottomSheet por debajo de lg con botones >= 44 px sin scroll horizontal.\n5. aria-label completo, htmlFor/id, y validador orgChartQuality.ts + OrgChartQualityModal.tsx con tests.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Listo para merge (pendiente migración 008 en Neon)'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

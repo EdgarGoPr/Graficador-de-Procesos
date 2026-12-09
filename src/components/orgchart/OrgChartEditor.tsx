@@ -18,12 +18,15 @@ import {
   ArrowDownUp,
   ArrowLeft,
   ArrowLeftRight,
+  ChevronRight,
   Download,
   FileJson,
   Lock,
   Maximize2,
+  MoreHorizontal,
   Plus,
   Redo2,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Undo2,
@@ -32,12 +35,15 @@ import {
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
-import { useIsMobile } from '../../hooks/useBreakpoint';
+import { useLayoutMode } from '../../hooks/useBreakpoint';
 import {
+  canBeParentUnit,
   isStaffNode,
   ORG_NODE_HEIGHT,
-  ORG_NODE_WIDTH
+  ORG_NODE_WIDTH,
+  wouldCreateCycle
 } from '../../services/orgChartLayout';
+import { auditOrgChartQuality, type OrgChartQualityReport } from '../../services/orgChartQuality';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
@@ -53,6 +59,7 @@ import { BottomSheet } from '../common/BottomSheet';
 import { OrgChartDeleteModal } from './OrgChartDeleteModal';
 import { OrgChartMembersModal } from './OrgChartMembersModal';
 import { OrgChartPropertiesPanel } from './OrgChartPropertiesPanel';
+import { OrgChartQualityModal } from './OrgChartQualityModal';
 import { OrgUnitNode, type OrgUnitFlowNodeData } from './OrgUnitNode';
 
 const ORG_NODE_TYPES = { orgUnit: OrgUnitNode };
@@ -155,10 +162,16 @@ const OrgChartEditorInner: React.FC = () => {
     canRedo,
     fitViewNonce,
     lastCreatedNodeId,
+    centerNodeId,
+    centerNonce,
+    orgBreadcrumbs,
     selectNode,
     clearLastCreatedNodeId,
+    clearCenterNode,
+    requestCenterNode,
     addUnitNode,
     moveUnitPosition,
+    reparentUnitNode,
     pushHistorySnapshot,
     undo,
     redo,
@@ -166,18 +179,31 @@ const OrgChartEditorInner: React.FC = () => {
     deleteUnitNode,
     applyAutoLayout,
     openOrgChart,
+    navigateToBreadcrumb,
+    navigateBackOrgChart,
     createNewRevision
   } = useOrgChartStore();
   const { setActiveView, showNotification, theme } = useUiStore();
   const rf = useReactFlow();
-  const isMobile = useIsMobile();
+  const layoutMode = useLayoutMode();
+  const isCompact = layoutMode !== 'desktop';
 
   const [isMembersOpen, setIsMembersOpen] = useState(false);
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const [mobileSheetSnap, setMobileSheetSnap] = useState<SheetSnap>('peek');
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [isCanvasLocked, setIsCanvasLocked] = useState(false);
+  const [isCompactMenuOpen, setIsCompactMenuOpen] = useState(false);
+  const [qualityReport, setQualityReport] = useState<OrgChartQualityReport | null>(null);
+  const [isQualityOpen, setIsQualityOpen] = useState(false);
+  const [pendingDragReparent, setPendingDragReparent] = useState<{
+    nodeId: string;
+    originPos: { x: number; y: number };
+    newParentId: string;
+  } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const dragOriginRef = useRef<{ nodeId: string; pos: { x: number; y: number } } | null>(null);
+  const lastQuickAddAtRef = useRef<number>(0);
 
   const canEditAccess = hasOrgEditAccess(currentPermission);
   const isDocLocked = isOrgChartLocked(currentOrgChart);
@@ -193,30 +219,116 @@ const OrgChartEditorInner: React.FC = () => {
     [currentOrgChart, pendingDeleteNodeId]
   );
 
-  // Atajos de teclado globales para Undo / Redo en el editor de Organigramas
+  // Atajos globales: Undo/Redo, Delete/Backspace (eliminar), Escape (deseleccionar) y Flechas (navegar árbol)
   useEffect(() => {
-    if (!currentOrgChart || !canEdit) return;
+    if (!currentOrgChart) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (pendingDeleteNodeId || isMembersOpen) return;
+      if (pendingDeleteNodeId || isMembersOpen || isQualityOpen) return;
+
+      if (pendingDragReparent) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          moveUnitPosition(pendingDragReparent.nodeId, pendingDragReparent.originPos, false);
+          setPendingDragReparent(null);
+        }
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
         return;
       }
+
+      if (e.key === 'Escape') {
+        if (isCompactMenuOpen) {
+          setIsCompactMenuOpen(false);
+          return;
+        }
+        if (selectedNodeId) {
+          e.preventDefault();
+          selectNode(null);
+        }
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && canEdit && selectedNodeId) {
+        e.preventDefault();
+        requestDeleteNode(selectedNodeId);
+        return;
+      }
+
       const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
-      const key = e.key.toLowerCase();
-      if (key === 'z' && !e.shiftKey) {
+      if (mod && canEdit) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undo();
+          return;
+        }
+        if ((key === 'z' && e.shiftKey) || key === 'y') {
+          e.preventDefault();
+          redo();
+          return;
+        }
+      }
+
+      // Navegación jerárquica por flechas cuando hay nodos
+      if (
+        !mod &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+      ) {
+        const nodes = currentOrgChart.nodes;
+        if (nodes.length === 0) return;
         e.preventDefault();
-        undo();
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        e.preventDefault();
-        redo();
+        if (!selectedNodeId) {
+          requestCenterNode(nodes[0].id);
+          return;
+        }
+        const curr = nodes.find((n) => n.id === selectedNodeId);
+        if (!curr) return;
+
+        if (e.key === 'ArrowUp' && curr.parentId) {
+          requestCenterNode(curr.parentId);
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          const children = nodes
+            .filter((n) => n.parentId === curr.id)
+            .sort((a, b) => Number(isStaffNode(a)) - Number(isStaffNode(b)) || a.position.x - b.position.x);
+          if (children[0]) requestCenterNode(children[0].id);
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const isLR = currentOrgChart.layoutDirection === 'LR';
+          const siblings = nodes
+            .filter((n) => n.parentId === curr.parentId)
+            .sort((a, b) => (isLR ? a.position.y - b.position.y : a.position.x - b.position.x));
+          const idx = siblings.findIndex((s) => s.id === curr.id);
+          if (idx < 0 || siblings.length < 2) return;
+          const nextIdx = e.key === 'ArrowRight' ? (idx + 1) % siblings.length : (idx - 1 + siblings.length) % siblings.length;
+          requestCenterNode(siblings[nextIdx].id);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentOrgChart?.id, canEdit, pendingDeleteNodeId, isMembersOpen, undo, redo]);
+  }, [
+    currentOrgChart,
+    canEdit,
+    selectedNodeId,
+    pendingDeleteNodeId,
+    isMembersOpen,
+    isQualityOpen,
+    pendingDragReparent,
+    isCompactMenuOpen,
+    undo,
+    redo,
+    selectNode,
+    requestDeleteNode,
+    requestCenterNode,
+    moveUnitPosition
+  ]);
 
   // Ajustar vista (fitView animado) tras Auto-Ordenar, cambio de orientación o Nueva Raíz
   useEffect(() => {
@@ -226,6 +338,22 @@ const OrgChartEditorInner: React.FC = () => {
     });
     return () => cancelAnimationFrame(raf);
   }, [fitViewNonce, currentOrgChart?.id, rf]);
+
+  // Centrar vista en un nodo específico (búsqueda global, informe de calidad o teclado)
+  useEffect(() => {
+    if (!currentOrgChart || !centerNodeId) return;
+    const target = currentOrgChart.nodes.find((n) => n.id === centerNodeId);
+    clearCenterNode();
+    if (!target) return;
+    const raf = requestAnimationFrame(() => {
+      const vp = rf.getViewport();
+      void rf.setCenter(target.position.x + ORG_NODE_WIDTH / 2, target.position.y + ORG_NODE_HEIGHT / 2, {
+        zoom: Math.max(vp.zoom, 0.85),
+        duration: 350
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [centerNodeId, centerNonce, currentOrgChart, rf, clearCenterNode]);
 
   // Centrar vista en un nodo recién creado si quedó fuera de la pantalla visible
   useEffect(() => {
@@ -276,9 +404,17 @@ const OrgChartEditorInner: React.FC = () => {
         canEdit,
         linkedProcessCount: linkedCounts.get(orgNode.id) || 0,
         hasLinkedSubOrg: Boolean(orgNode.linkedOrgChartId),
-        onAddChild: (id: string) => addUnitNode(id, 'DEPARTMENT', false),
-        onAddStaff: (id: string) => addUnitNode(id, 'STAFF', true),
-        onOpenLinkedSubOrg: (subId: string) => openOrgChart(subId)
+        onAddChild: (id: string) => {
+          lastQuickAddAtRef.current = Date.now();
+          addUnitNode(id, 'DEPARTMENT', false);
+        },
+        onAddStaff: (id: string) => {
+          lastQuickAddAtRef.current = Date.now();
+          addUnitNode(id, 'STAFF', true);
+        },
+        onOpenLinkedSubOrg: (subId: string, viaUnit: { code: string; name: string }) => {
+          void openOrgChart(subId, { viaUnit });
+        }
       }
     }));
   }, [currentOrgChart, selectedNodeId, canEdit, isCanvasLocked, linkedCounts, addUnitNode, openOrgChart]);
@@ -420,15 +556,23 @@ const OrgChartEditorInner: React.FC = () => {
     }
   };
 
+  const handleRunQualityCheck = () => {
+    setIsCompactMenuOpen(false);
+    const report = auditOrgChartQuality(currentOrgChart.nodes);
+    setQualityReport(report);
+    setIsQualityOpen(true);
+  };
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-theme-bg">
       {/* Sub-toolbar */}
-      <div className="px-3 md:px-4 py-2 border-b border-theme-border bg-theme-surface flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="px-3 md:px-4 py-2 border-b border-theme-border bg-theme-surface flex items-center justify-between gap-2 shrink-0 relative">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={() => setActiveView('ORG_DASHBOARD')}
-            className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
+            aria-label="Volver al listado de organigramas"
+            className="flex items-center gap-1 px-2.5 py-1.5 min-h-11 lg:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Organigramas</span>
@@ -438,7 +582,8 @@ const OrgChartEditorInner: React.FC = () => {
             <button
               type="button"
               onClick={() => void createNewRevision()}
-              className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 text-xs font-bold cursor-pointer"
+              aria-label="Crear nueva revisión en borrador"
+              className="flex items-center gap-1 px-2.5 py-1.5 min-h-11 lg:min-h-0 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 text-xs font-bold cursor-pointer shrink-0"
               title="Documento aprobado/vigente: crear nueva revisión en borrador para editar"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -450,24 +595,28 @@ const OrgChartEditorInner: React.FC = () => {
             <>
               <button
                 type="button"
-                onClick={() => addUnitNode(null, 'EXECUTIVE', false)}
-                className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer"
+                onClick={() => {
+                  lastQuickAddAtRef.current = Date.now();
+                  addUnitNode(null, 'EXECUTIVE', false);
+                }}
+                aria-label="Agregar nueva unidad raíz"
+                className="flex items-center gap-1 px-2.5 py-1.5 min-h-11 lg:min-h-0 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Nueva Raíz</span>
               </button>
 
-              <div className="flex items-center gap-1 border-l border-theme-border pl-1.5">
+              <div className="hidden lg:flex items-center gap-1 border-l border-theme-border pl-1.5">
                 <button
                   type="button"
                   onClick={() => undo()}
                   disabled={!canUndo}
                   title="Deshacer (Ctrl/Cmd+Z)"
                   aria-label="Deshacer"
-                  className="flex items-center gap-1 px-2 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
-                  <span className="hidden lg:inline">Deshacer</span>
+                  <span>Deshacer</span>
                 </button>
                 <button
                   type="button"
@@ -475,34 +624,36 @@ const OrgChartEditorInner: React.FC = () => {
                   disabled={!canRedo}
                   title="Rehacer (Ctrl/Cmd+Shift+Z)"
                   aria-label="Rehacer"
-                  className="flex items-center gap-1 px-2 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                 >
                   <Redo2 className="w-3.5 h-3.5" />
-                  <span className="hidden lg:inline">Rehacer</span>
+                  <span>Rehacer</span>
                 </button>
               </div>
             </>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* Desktop full actions (>= lg) */}
+        <div className="hidden lg:flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() =>
-              applyAutoLayout(currentOrgChart.layoutDirection === 'TB' ? 'LR' : 'TB')
+            onClick={() => applyAutoLayout(currentOrgChart.layoutDirection === 'TB' ? 'LR' : 'TB')}
+            aria-label={
+              currentOrgChart.layoutDirection === 'TB' ? 'Cambiar a vista Horizontal' : 'Cambiar a vista Vertical'
             }
-            className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
             title="Alternar orientación Vertical / Horizontal"
           >
             {currentOrgChart.layoutDirection === 'TB' ? (
               <>
                 <ArrowLeftRight className="w-3.5 h-3.5 text-sky-400" />
-                <span className="hidden sm:inline">Horizontal</span>
+                <span>Horizontal</span>
               </>
             ) : (
               <>
                 <ArrowDownUp className="w-3.5 h-3.5 text-sky-400" />
-                <span className="hidden sm:inline">Vertical</span>
+                <span>Vertical</span>
               </>
             )}
           </button>
@@ -510,22 +661,35 @@ const OrgChartEditorInner: React.FC = () => {
           <button
             type="button"
             onClick={() => applyAutoLayout()}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
+            aria-label="Auto-ordenar organigrama"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
             title="Auto-ordenar árbol sin superposiciones"
           >
             <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Auto-Ordenar</span>
+            <span>Auto-Ordenar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRunQualityCheck}
+            aria-label="Validar organigrama"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
+            title="Revisar titulares, dotación, ortografía y estructura"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Validar</span>
           </button>
 
           {canManageMembers && (
             <button
               type="button"
               onClick={() => setIsMembersOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
-              title="Gestionar editores del organigrama"
+              aria-label="Gestionar editores y aprobadores"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
+              title="Gestionar editores y aprobadores del organigrama"
             >
               <Users className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden md:inline">Editores</span>
+              <span>Editores</span>
             </button>
           )}
 
@@ -533,35 +697,232 @@ const OrgChartEditorInner: React.FC = () => {
             type="button"
             onClick={handleExportPng}
             disabled={isExportingPng}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-50"
+            aria-label="Exportar PNG"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-50"
             title="Exportar imagen PNG a 300 ppp"
           >
             <Download className="w-3.5 h-3.5 text-theme-accent" />
-            <span className="hidden sm:inline">{isExportingPng ? 'Exportando...' : 'PNG'}</span>
+            <span>{isExportingPng ? 'Exportando...' : 'PNG'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportJson}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
+            aria-label="Exportar JSON"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
             title="Descargar respaldo JSON"
           >
             <FileJson className="w-3.5 h-3.5 text-theme-text-muted" />
-            <span className="hidden md:inline">JSON</span>
+            <span>JSON</span>
           </button>
+        </div>
 
-          {isMobile && (
+        {/* Mobile / Tablet compact controls (< lg): min 44px touch targets + "⋯" menu */}
+        {isCompact && (
+          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setIsMobileSheetOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-10 rounded-xl bg-theme-accent/15 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer"
+              aria-label="Abrir panel de propiedades"
+              className="flex items-center gap-1.5 px-3 min-h-11 rounded-xl bg-theme-accent/15 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-4 h-4" />
               <span>Panel</span>
             </button>
-          )}
-        </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsCompactMenuOpen((v) => !v)}
+                aria-label="Más acciones del organigrama"
+                aria-expanded={isCompactMenuOpen}
+                className="min-h-11 min-w-11 flex items-center justify-center rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border cursor-pointer"
+              >
+                <MoreHorizontal className="w-5 h-5" />
+              </button>
+
+              {isCompactMenuOpen && (
+                <>
+                  <div
+                    onClick={() => setIsCompactMenuOpen(false)}
+                    className="fixed inset-0 z-30"
+                    aria-hidden="true"
+                  />
+                  <div
+                    role="menu"
+                    aria-label="Acciones del organigrama"
+                    className="absolute right-0 top-12 z-40 w-56 rounded-2xl bg-theme-surface border border-theme-border shadow-2xl p-1.5 space-y-1"
+                  >
+                    {canEdit && (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={!canUndo}
+                          onClick={() => {
+                            undo();
+                            setIsCompactMenuOpen(false);
+                          }}
+                          className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle disabled:opacity-40 cursor-pointer"
+                        >
+                          <Undo2 className="w-4 h-4" />
+                          <span>Deshacer</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={!canRedo}
+                          onClick={() => {
+                            redo();
+                            setIsCompactMenuOpen(false);
+                          }}
+                          className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle disabled:opacity-40 cursor-pointer"
+                        >
+                          <Redo2 className="w-4 h-4" />
+                          <span>Rehacer</span>
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        applyAutoLayout(currentOrgChart.layoutDirection === 'TB' ? 'LR' : 'TB');
+                        setIsCompactMenuOpen(false);
+                      }}
+                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                    >
+                      {currentOrgChart.layoutDirection === 'TB' ? (
+                        <>
+                          <ArrowLeftRight className="w-4 h-4 text-sky-400" />
+                          <span>Vista Horizontal</span>
+                        </>
+                      ) : (
+                        <>
+                          <ArrowDownUp className="w-4 h-4 text-sky-400" />
+                          <span>Vista Vertical</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        applyAutoLayout();
+                        setIsCompactMenuOpen(false);
+                      }}
+                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4 text-emerald-400" />
+                      <span>Auto-Ordenar</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleRunQualityCheck}
+                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                      <span>Validar organigrama</span>
+                    </button>
+                    {canManageMembers && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsCompactMenuOpen(false);
+                          setIsMembersOpen(true);
+                        }}
+                        className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                      >
+                        <Users className="w-4 h-4 text-amber-400" />
+                        <span>Editores y Aprobadores</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isExportingPng}
+                      onClick={() => {
+                        setIsCompactMenuOpen(false);
+                        void handleExportPng();
+                      }}
+                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle disabled:opacity-50 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-theme-accent" />
+                      <span>Exportar PNG (300 ppp)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsCompactMenuOpen(false);
+                        handleExportJson();
+                      }}
+                      className="w-full min-h-11 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle cursor-pointer"
+                    >
+                      <FileJson className="w-4 h-4 text-theme-text-muted" />
+                      <span>Descargar JSON</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Ruta de navegación entre sub-organigramas */}
+      {orgBreadcrumbs.length > 1 && (
+        <div
+          aria-label="Ruta de sub-organigramas"
+          className="px-3 md:px-4 py-1.5 border-b border-theme-border bg-theme-surface-subtle flex items-center justify-between gap-2 shrink-0 overflow-x-auto breadcrumbs-scrollbar"
+        >
+          <nav className="flex items-center gap-1 text-xs min-w-0 whitespace-nowrap">
+            {orgBreadcrumbs.map((crumb, idx) => {
+              const isLast = idx === orgBreadcrumbs.length - 1;
+              return (
+                <React.Fragment key={`${crumb.orgChartId}_${idx}`}>
+                  {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-theme-text-muted shrink-0" />}
+                  {crumb.viaUnitCode && (
+                    <>
+                      <span
+                        title={crumb.viaUnitName}
+                        className="px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border font-mono text-[10px] text-theme-text-muted"
+                      >
+                        {crumb.viaUnitCode}
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-theme-text-muted shrink-0" />
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isLast}
+                    onClick={() => void navigateToBreadcrumb(idx)}
+                    title={crumb.orgTitle}
+                    className={`px-1.5 py-0.5 rounded font-mono text-[11px] ${
+                      isLast
+                        ? 'font-bold text-theme-accent cursor-default'
+                        : 'text-theme-text hover:text-theme-accent hover:underline cursor-pointer'
+                    }`}
+                  >
+                    {crumb.orgCode}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => void navigateBackOrgChart()}
+            className="px-2.5 py-1 min-h-8 max-lg:min-h-11 rounded-lg bg-theme-surface hover:bg-theme-surface-hover border border-theme-border text-[11px] font-bold text-theme-text cursor-pointer shrink-0 flex items-center gap-1"
+          >
+            <ArrowLeft className="w-3 h-3" />
+            <span>Volver al origen</span>
+          </button>
+        </div>
+      )}
 
       {/* Main split: Canvas + Right properties */}
       <div className="flex-1 flex overflow-hidden relative">
@@ -574,11 +935,47 @@ const OrgChartEditorInner: React.FC = () => {
             colorMode={isLightTheme ? 'light' : 'dark'}
             onNodesChange={handleNodesChange}
             onNodeDragStart={(_, node) => {
-              if (canEdit && !isCanvasLocked) pushHistorySnapshot(`Mover unidad ${node.id}`);
+              if (!canEdit || isCanvasLocked) return;
+              dragOriginRef.current = { nodeId: node.id, pos: { x: node.position.x, y: node.position.y } };
+              pushHistorySnapshot(`Mover unidad ${node.id}`);
+            }}
+            onNodeDragStop={(_, node) => {
+              const dragMeta = dragOriginRef.current;
+              dragOriginRef.current = null;
+              if (!canEdit || isCanvasLocked) return;
+
+              const target = currentOrgChart.nodes.find((candidate) => {
+                if (candidate.id === node.id) return false;
+                return (
+                  Math.abs(candidate.position.x - node.position.x) < ORG_NODE_WIDTH * 0.65 &&
+                  Math.abs(candidate.position.y - node.position.y) < ORG_NODE_HEIGHT * 0.65
+                );
+              });
+              if (!target) return;
+
+              const originPos = dragMeta?.nodeId === node.id ? dragMeta.pos : node.position;
+              const dragged = currentOrgChart.nodes.find((n) => n.id === node.id);
+              if (!dragged || dragged.parentId === target.id) return;
+
+              if (!canBeParentUnit(target) || wouldCreateCycle(currentOrgChart.nodes, node.id, target.id)) {
+                moveUnitPosition(node.id, originPos, false);
+                showNotification(
+                  'No podés asignar esa unidad como superior jerárquico (Staff, Puesto o descendiente).',
+                  'warning'
+                );
+                return;
+              }
+
+              setPendingDragReparent({
+                nodeId: node.id,
+                originPos,
+                newParentId: target.id
+              });
             }}
             onNodeClick={(_, n) => {
+              if (Date.now() - lastQuickAddAtRef.current < 250) return;
               selectNode(n.id);
-              if (isMobile) {
+              if (isCompact) {
                 setMobileSheetSnap('peek');
                 setIsMobileSheetOpen(true);
               }
@@ -613,19 +1010,7 @@ const OrgChartEditorInner: React.FC = () => {
               >
                 <Maximize2 className="w-4 h-4" />
               </ControlButton>
-              {!canEdit && isDocLocked && canEditAccess && (
-            <button
-              type="button"
-              onClick={() => void createNewRevision()}
-              className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 text-xs font-bold cursor-pointer"
-              title="Documento aprobado/vigente: crear nueva revisión en borrador para editar"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nueva revisión</span>
-            </button>
-          )}
-
-          {canEdit && (
+              {canEdit && (
                 <ControlButton
                   onClick={() => setIsCanvasLocked((v) => !v)}
                   title={isCanvasLocked ? 'Desbloquear edición' : 'Bloquear edición'}
@@ -635,7 +1020,7 @@ const OrgChartEditorInner: React.FC = () => {
                 </ControlButton>
               )}
             </Controls>
-            {!isMobile && (
+            {!isCompact && (
               <MiniMap
                 pannable
                 zoomable
@@ -650,14 +1035,14 @@ const OrgChartEditorInner: React.FC = () => {
           </ReactFlow>
         </div>
 
-        {!isMobile && (
+        {!isCompact && (
           <aside className="w-80 xl:w-96 shrink-0 h-full overflow-hidden">
             <OrgChartPropertiesPanel />
           </aside>
         )}
       </div>
 
-      {isMobile && (
+      {isCompact && (
         <BottomSheet
           isOpen={isMobileSheetOpen}
           snap={mobileSheetSnap}
@@ -688,6 +1073,75 @@ const OrgChartEditorInner: React.FC = () => {
           deleteUnitNode(pendingDeleteUnit.id, mode, reassignParentId);
         }}
       />
+
+      <OrgChartQualityModal
+        isOpen={isQualityOpen}
+        report={qualityReport}
+        onClose={() => setIsQualityOpen(false)}
+        onSelectFindingNode={(nodeId) => {
+          requestCenterNode(nodeId);
+          if (isCompact) {
+            setMobileSheetSnap('peek');
+            setIsMobileSheetOpen(true);
+          }
+        }}
+      />
+
+      {pendingDragReparent && (
+        <div
+          onClick={() => {
+            moveUnitPosition(pendingDragReparent.nodeId, pendingDragReparent.originPos, false);
+            setPendingDragReparent(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md ps-modal-overlay"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar cambio de dependencia jerárquica"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-theme-surface border border-theme-border rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 ps-modal-panel ps-touch"
+          >
+            <h2 className="text-base font-bold text-theme-text">Cambiar dependencia jerárquica</h2>
+            <p className="text-xs text-theme-text-muted leading-relaxed">
+              ¿Querés reasignar{' '}
+              <strong className="text-theme-text">
+                {currentOrgChart.nodes.find((n) => n.id === pendingDragReparent.nodeId)?.code}{' '}
+                {currentOrgChart.nodes.find((n) => n.id === pendingDragReparent.nodeId)?.name}
+              </strong>{' '}
+              para que dependa de{' '}
+              <strong className="text-theme-text">
+                {currentOrgChart.nodes.find((n) => n.id === pendingDragReparent.newParentId)?.code}{' '}
+                {currentOrgChart.nodes.find((n) => n.id === pendingDragReparent.newParentId)?.name}
+              </strong>
+              ?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  moveUnitPosition(pendingDragReparent.nodeId, pendingDragReparent.originPos, false);
+                  setPendingDragReparent(null);
+                }}
+                className="px-4 py-2 min-h-11 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-semibold text-theme-text cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingDragReparent;
+                  setPendingDragReparent(null);
+                  reparentUnitNode(target.nodeId, target.newParentId);
+                }}
+                className="px-4 py-2 min-h-11 rounded-xl bg-theme-accent text-white text-xs font-bold cursor-pointer"
+              >
+                Confirmar cambio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

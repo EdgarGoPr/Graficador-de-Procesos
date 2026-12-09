@@ -58,7 +58,8 @@ export const OrgChartDashboard: React.FC = () => {
       item.code.toLowerCase().includes(q) ||
       item.organizationName.toLowerCase().includes(q) ||
       item.scopeUnit.toLowerCase().includes(q) ||
-      item.authorName.toLowerCase().includes(q)
+      item.authorName.toLowerCase().includes(q) ||
+      (item.searchText || '').toLowerCase().includes(q)
     );
   });
 
@@ -186,7 +187,8 @@ export const OrgChartDashboard: React.FC = () => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar organigramas..."
+            placeholder="Buscar por organigrama, oficina, unidad o titular..."
+            aria-label="Buscar organigramas por título, código, unidad o titular"
             className="w-full pl-10 pr-4 py-2.5 min-h-11 rounded-xl bg-theme-surface border border-theme-border text-sm text-theme-text focus:outline-none focus:border-theme-accent"
           />
         </div>

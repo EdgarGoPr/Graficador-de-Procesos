@@ -424,4 +424,50 @@ describe('Módulo independiente de Organigramas (PST-128)', () => {
     expect(restored.json.orgChart.status).toBe('DRAFT');
     expect(restored.json.orgChart.title).toBe('Dirección de Gobernanza');
   });
+
+  it('indexa unidades, titulares, cargos y códigos en GET /org-charts/search-index y searchText (PST-137)', async () => {
+    const app = await createTestApp();
+    const aliceCookie = await app.cookieFor(IDS.alice);
+
+    const created = await app.call('POST', '/org-charts', {
+      cookie: aliceCookie,
+      body: {
+        orgChart: sampleOrgChart('Infraestructura Digital', {
+          nodes: [
+            {
+              id: 'n_root',
+              code: 'UO-01',
+              name: 'Dirección de Sistemas',
+              holderName: 'Rodolfo Jabase',
+              roleTitle: 'Director',
+              unitKind: 'EXECUTIVE',
+              parentId: null,
+              position: { x: 0, y: 0 }
+            },
+            {
+              id: 'n_datos',
+              code: 'UO-10',
+              name: 'Oficina de Datos',
+              holderName: 'F. Martínez',
+              roleTitle: 'Empleado',
+              unitKind: 'OFFICE',
+              parentId: 'n_root',
+              position: { x: 0, y: 180 }
+            }
+          ]
+        })
+      }
+    });
+    expect(created.status).toBe(200);
+
+    const listRes = await app.call('GET', '/org-charts', { cookie: aliceCookie });
+    expect(listRes.status).toBe(200);
+    expect(listRes.json.orgCharts[0].searchText).toContain('Rodolfo Jabase');
+    expect(listRes.json.orgCharts[0].searchText).toContain('Oficina de Datos');
+
+    const indexRes = await app.call('GET', '/org-charts/search-index', { cookie: aliceCookie });
+    expect(indexRes.status).toBe(200);
+    expect(indexRes.json.items).toHaveLength(2);
+    expect(indexRes.json.items.some((i: any) => i.nodeCode === 'UO-10' && i.holderName === 'F. Martínez')).toBe(true);
+  });
 });

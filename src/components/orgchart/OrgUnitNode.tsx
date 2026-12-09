@@ -11,7 +11,7 @@ export interface OrgUnitFlowNodeData extends Record<string, unknown> {
   hasLinkedSubOrg: boolean;
   onAddChild: (nodeId: string) => void;
   onAddStaff: (nodeId: string) => void;
-  onOpenLinkedSubOrg: (subOrgId: string) => void;
+  onOpenLinkedSubOrg: (subOrgId: string, viaUnit: { code: string; name: string }) => void;
 }
 
 const KIND_LABELS: Record<OrgUnitKind, string> = {
@@ -29,9 +29,15 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
   const accent = node.colorHex || (node.isStaff || node.unitKind === 'STAFF' ? '#8B5CF6' : '#0284C7');
   const isStaff = Boolean(node.isStaff || node.unitKind === 'STAFF');
   const isLR = d.direction === 'LR';
+  const roleLabel = node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || '';
+  const holderLabel = node.holderName?.trim() || 'Sin titular';
+  const unitAriaLabel = [node.code || 'Unidad', node.name?.trim() || 'Sin nombre', holderLabel, roleLabel]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <div
+      aria-label={unitAriaLabel}
       style={{
         width: 240,
         minHeight: 124,
@@ -44,29 +50,33 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
       {/* Top color bar */}
       <div style={{ backgroundColor: accent }} className="h-1.5 w-full rounded-t-[10px]" />
 
-      {/* Handles for TB / LR / Staff routing */}
+      {/* Handles ocultos visualmente y no conectables a mano (PST-137) */}
       <Handle
         type="target"
         id="top"
         position={isLR ? Position.Left : Position.Top}
-        className="!w-2.5 !h-2.5 !bg-theme-accent !border-2 !border-theme-surface"
+        isConnectable={false}
+        className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
       <Handle
         type="target"
         id="left"
         position={Position.Left}
+        isConnectable={false}
         className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
       <Handle
         type="source"
         id="bottom"
         position={isLR ? Position.Right : Position.Bottom}
-        className="!w-2.5 !h-2.5 !bg-theme-accent !border-2 !border-theme-surface"
+        isConnectable={false}
+        className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
       <Handle
         type="source"
         id="right"
         position={Position.Right}
+        isConnectable={false}
         className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
 
@@ -137,11 +147,14 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
         {d.hasLinkedSubOrg && node.linkedOrgChartId && (
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              d.onOpenLinkedSubOrg(node.linkedOrgChartId!);
+              d.onOpenLinkedSubOrg(node.linkedOrgChartId!, { code: node.code, name: node.name });
             }}
-            className="mt-1 w-full flex items-center justify-center gap-1 py-1 px-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 text-[10px] font-bold cursor-pointer"
+            aria-label={`Abrir sub-organigrama de ${node.name}`}
+            className="mt-1 w-full flex items-center justify-center gap-1 py-1 max-lg:min-h-[44px] px-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 text-[10px] font-bold cursor-pointer"
           >
             <ExternalLink className="w-3 h-3" />
             <span>Ver organigrama de oficina</span>
@@ -151,27 +164,37 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
 
       {/* Quick Add Buttons when selected */}
       {selected && d.canEdit && !isStaff && (
-        <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 ps-export-hide">
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 ps-export-hide"
+        >
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               d.onAddChild(node.id);
             }}
             title="Agregar unidad subordinada"
-            className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-theme-accent hover:brightness-110 text-white text-[10px] font-bold shadow-md cursor-pointer whitespace-nowrap"
+            aria-label={`Agregar subordinado a ${node.code} ${node.name}`}
+            className="flex items-center gap-0.5 px-2.5 py-1 max-lg:min-h-[44px] rounded-full bg-theme-accent hover:brightness-110 text-white text-[10px] font-bold shadow-md cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3 h-3" />
             <span>Subordinado</span>
           </button>
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               d.onAddStaff(node.id);
             }}
             title="Agregar unidad asesora / Staff"
-            className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-purple-600 hover:brightness-110 text-white text-[10px] font-bold shadow-md cursor-pointer whitespace-nowrap"
+            aria-label={`Agregar asesoría Staff a ${node.code} ${node.name}`}
+            className="flex items-center gap-0.5 px-2.5 py-1 max-lg:min-h-[44px] rounded-full bg-purple-600 hover:brightness-110 text-white text-[10px] font-bold shadow-md cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3 h-3" />
             <span>Staff</span>

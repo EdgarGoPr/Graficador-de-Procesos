@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_ORG_HISTORY, createOrgSnapshot, pushOrgHistory } from '../src/services/orgChartHistory';
 import type { OrgChartFile } from '../src/types/orgChart';
 
+const { getMock } = vi.hoisted(() => ({
+  getMock: vi.fn()
+}));
+
 vi.mock('../src/services/orgChartService', () => ({
   OrgChartService: {
     list: vi.fn(async () => []),
-    get: vi.fn(),
+    get: getMock,
     create: vi.fn(),
     save: vi.fn(async (_id: string, chart: OrgChartFile) => ({
       id: chart.id,
@@ -164,5 +168,61 @@ describe('Historial Undo/Redo y Reglas de Store en Organigramas (PST-134)', () =
     const nonceBeforeRoot = useOrgChartStore.getState().fitViewNonce;
     useOrgChartStore.getState().addUnitNode(null, 'EXECUTIVE', false);
     expect(useOrgChartStore.getState().fitViewNonce).toBeGreaterThan(nonceBeforeRoot);
+  });
+
+  it('al abrir no autoselecciona raíz, gestiona breadcrumbs de sub-organigramas y centra nodo por búsqueda (PST-137)', async () => {
+    const parentChart = makeChart();
+    const subChart: OrgChartFile = {
+      ...makeChart(),
+      id: 'chart-2',
+      code: 'ORG-0002',
+      title: 'Sub-organigrama Datos',
+      nodes: [
+        {
+          id: 'sub_root',
+          code: 'UO-01',
+          name: 'Dirección de Datos',
+          unitKind: 'EXECUTIVE',
+          parentId: null,
+          position: { x: 0, y: 0 }
+        },
+        {
+          id: 'sub_child',
+          code: 'UO-02',
+          name: 'Oficina de Calidad',
+          unitKind: 'OFFICE',
+          parentId: 'sub_root',
+          position: { x: 0, y: 180 }
+        }
+      ]
+    };
+
+    getMock.mockImplementation(async (id: string) => ({
+      orgChart: id === 'chart-2' ? subChart : parentChart,
+      access: { permission: 'APPROVER', isOwner: true, ownerUserId: 'u1' }
+    }));
+
+    // 1. Abrir organigrama principal: nunca autoselecciona la raíz
+    await useOrgChartStore.getState().openOrgChart('chart-1');
+    expect(useOrgChartStore.getState().selectedNodeId).toBeNull();
+    expect(useOrgChartStore.getState().orgBreadcrumbs).toHaveLength(1);
+
+    // 2. Navegar a sub-organigrama vía unidad UO-01 -> agrega breadcrumb y deja selectedNodeId null
+    await useOrgChartStore.getState().openOrgChart('chart-2', {
+      viaUnit: { code: 'UO-01', name: 'Dirección General' }
+    });
+    expect(useOrgChartStore.getState().selectedNodeId).toBeNull();
+    expect(useOrgChartStore.getState().orgBreadcrumbs).toHaveLength(2);
+    expect(useOrgChartStore.getState().orgBreadcrumbs[1].viaUnitCode).toBe('UO-01');
+
+    // 3. Volver al origen via breadcrumb
+    await useOrgChartStore.getState().navigateBackOrgChart();
+    expect(useOrgChartStore.getState().currentOrgChart?.id).toBe('chart-1');
+    expect(useOrgChartStore.getState().orgBreadcrumbs).toHaveLength(1);
+
+    // 4. Abrir directo a un nodo encontrado por búsqueda global (focusNodeId)
+    await useOrgChartStore.getState().openOrgChart('chart-2', { focusNodeId: 'sub_child' });
+    expect(useOrgChartStore.getState().selectedNodeId).toBe('sub_child');
+    expect(useOrgChartStore.getState().centerNodeId).toBe('sub_child');
   });
 });

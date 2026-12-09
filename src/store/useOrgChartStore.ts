@@ -21,6 +21,7 @@ import {
   canModifyOrgChartContent,
   hasOrgEditAccess,
   normalizeOrgVersion,
+  type OrgBreadcrumbItem,
   type OrgChartFile,
   type OrgChartLayoutDirection,
   type OrgChartLinkedProjectRef,
@@ -102,12 +103,26 @@ interface OrgChartStoreState {
   canUndo: boolean;
   canRedo: boolean;
 
-  // Señales de viewport / cámara
+  // Señales de viewport / cámara y navegación
   fitViewNonce: number;
   lastCreatedNodeId: string | null;
+  centerNodeId: string | null;
+  centerNonce: number;
+  orgBreadcrumbs: OrgBreadcrumbItem[];
 
   loadOrgChartList: () => Promise<void>;
-  openOrgChart: (id: string) => Promise<boolean>;
+  openOrgChart: (
+    id: string,
+    opts?: {
+      focusNodeId?: string | null;
+      viaUnit?: { code: string; name: string };
+      preserveBreadcrumbIndex?: number;
+    }
+  ) => Promise<boolean>;
+  navigateToBreadcrumb: (index: number) => Promise<boolean>;
+  navigateBackOrgChart: () => Promise<boolean>;
+  requestCenterNode: (nodeId: string) => void;
+  clearCenterNode: () => void;
   createOrgChart: (payload: Partial<OrgChartFile>) => Promise<OrgChartFile | null>;
   saveCurrentOrgChart: () => Promise<boolean>;
   transitionOrgStatus: (
@@ -173,6 +188,9 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   canRedo: false,
   fitViewNonce: 0,
   lastCreatedNodeId: null,
+  centerNodeId: null,
+  centerNonce: 0,
+  orgBreadcrumbs: [],
 
   loadOrgChartList: async () => {
     try {
@@ -183,7 +201,14 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     }
   },
 
-  openOrgChart: async (id: string) => {
+  openOrgChart: async (
+    id: string,
+    opts?: {
+      focusNodeId?: string | null;
+      viaUnit?: { code: string; name: string };
+      preserveBreadcrumbIndex?: number;
+    }
+  ) => {
     set({ isLoading: true });
     try {
       const res = await OrgChartService.get(id);
@@ -196,21 +221,69 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
           [rawChart.layoutDirection]: positionsMapFromNodes(rawChart.nodes)
         }
       };
-      set((s) => ({
-        currentOrgChart: chart,
-        nodesCacheByChartId: { ...s.nodesCacheByChartId, [chart.id]: chart.nodes },
-        currentPermission: res.access.permission,
-        isOwner: res.access.isOwner,
-        selectedNodeId: chart.nodes[0]?.id || null,
-        pendingDeleteNodeId: null,
-        hasUnsavedChanges: false,
-        isLoading: false,
-        past: [],
-        future: [],
-        canUndo: false,
-        canRedo: false,
-        lastCreatedNodeId: null
-      }));
+      const focusNodeId =
+        opts?.focusNodeId && chart.nodes.some((n) => n.id === opts.focusNodeId) ? opts.focusNodeId : null;
+
+      set((s) => {
+        let nextBreadcrumbs: OrgBreadcrumbItem[];
+        if (typeof opts?.preserveBreadcrumbIndex === 'number') {
+          nextBreadcrumbs = s.orgBreadcrumbs.slice(0, opts.preserveBreadcrumbIndex + 1);
+        } else if (opts?.viaUnit && s.currentOrgChart) {
+          const base =
+            s.orgBreadcrumbs.length > 0
+              ? s.orgBreadcrumbs
+              : [
+                  {
+                    orgChartId: s.currentOrgChart.id,
+                    orgCode: s.currentOrgChart.code,
+                    orgTitle: s.currentOrgChart.title
+                  }
+                ];
+          const existingIdx = base.findIndex((b) => b.orgChartId === chart.id);
+          if (existingIdx >= 0) {
+            nextBreadcrumbs = base.slice(0, existingIdx + 1);
+          } else {
+            nextBreadcrumbs = [
+              ...base,
+              {
+                orgChartId: chart.id,
+                orgCode: chart.code,
+                orgTitle: chart.title,
+                viaUnitCode: opts.viaUnit.code,
+                viaUnitName: opts.viaUnit.name
+              }
+            ];
+          }
+        } else {
+          nextBreadcrumbs = [
+            {
+              orgChartId: chart.id,
+              orgCode: chart.code,
+              orgTitle: chart.title
+            }
+          ];
+        }
+
+        return {
+          currentOrgChart: chart,
+          nodesCacheByChartId: { ...s.nodesCacheByChartId, [chart.id]: chart.nodes },
+          currentPermission: res.access.permission,
+          isOwner: res.access.isOwner,
+          // Nunca seleccionar automáticamente la raíz al abrir (salvo foco explícito de búsqueda)
+          selectedNodeId: focusNodeId,
+          centerNodeId: focusNodeId,
+          centerNonce: focusNodeId ? s.centerNonce + 1 : s.centerNonce,
+          pendingDeleteNodeId: null,
+          orgBreadcrumbs: nextBreadcrumbs,
+          hasUnsavedChanges: false,
+          isLoading: false,
+          past: [],
+          future: [],
+          canUndo: false,
+          canRedo: false,
+          lastCreatedNodeId: null
+        };
+      });
       get().refreshLinkedProjects(id);
       void get().loadRevisions(id);
       return true;
@@ -220,6 +293,28 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       return false;
     }
   },
+
+  navigateToBreadcrumb: async (index: number) => {
+    const { orgBreadcrumbs } = get();
+    const target = orgBreadcrumbs[index];
+    if (!target) return false;
+    return get().openOrgChart(target.orgChartId, { preserveBreadcrumbIndex: index });
+  },
+
+  navigateBackOrgChart: async () => {
+    const { orgBreadcrumbs } = get();
+    if (orgBreadcrumbs.length < 2) return false;
+    return get().navigateToBreadcrumb(orgBreadcrumbs.length - 2);
+  },
+
+  requestCenterNode: (nodeId: string) =>
+    set((s) => ({
+      selectedNodeId: nodeId,
+      centerNodeId: nodeId,
+      centerNonce: s.centerNonce + 1
+    })),
+
+  clearCenterNode: () => set({ centerNodeId: null }),
 
   createOrgChart: async (payload: Partial<OrgChartFile>) => {
     set({ isSaving: true });
@@ -595,6 +690,8 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       pendingDeleteNodeId: null,
       linkedProjects: [],
       revisions: [],
+      orgBreadcrumbs: [],
+      centerNodeId: null,
       hasUnsavedChanges: false,
       past: [],
       future: [],

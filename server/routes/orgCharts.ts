@@ -323,6 +323,14 @@ function rowToSummary(r: any, user: DbUser) {
     authorName: r.author_name || '',
     myPermission,
     isOwner,
+    searchText: (() => {
+      const data = parseJson(r.chart_data);
+      const list: any[] = Array.isArray(data?.nodes) ? data.nodes : [];
+      return list
+        .flatMap((n) => [n?.code, n?.name, n?.holderName, n?.roleTitle])
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .join(' · ');
+    })(),
     updatedAt: toIso(r.updated_at) || new Date().toISOString(),
     createdAt: toIso(r.created_at) || new Date().toISOString()
   };
@@ -459,13 +467,55 @@ export function registerOrgChartRoutes(router: Router): void {
     const rows = await ctx.db.query(
       `SELECT o.id::text AS id, o.code, o.title, o.organization_name, o.scope_unit,
               o.status, o.version, o.node_count, o.owner_user_id::text AS owner_user_id,
-              o.author_name, o.created_at, o.updated_at, m.permission_level
+              o.author_name, o.chart_data, o.created_at, o.updated_at, m.permission_level
          FROM org_charts o
          LEFT JOIN org_chart_members m ON m.org_chart_id = o.id AND m.user_id::text = $1
         ORDER BY o.updated_at DESC`,
       [user.id]
     );
     return { ok: true, orgCharts: rows.map((r) => rowToSummary(r, user)) };
+  });
+
+  // Índice de unidades, titulares y cargos de todos los organigramas (buscador global)
+  router.add('GET', '/org-charts/search-index', async (ctx) => {
+    await requireUser(ctx);
+    const rows = await ctx.db.query<{
+      id: string;
+      code: string;
+      title: string;
+      chart_data: unknown;
+    }>(`SELECT id::text AS id, code, title, chart_data FROM org_charts ORDER BY updated_at DESC`);
+
+    const items: Array<{
+      orgChartId: string;
+      orgCode: string;
+      orgTitle: string;
+      nodeId: string;
+      nodeCode: string;
+      unitName: string;
+      holderName: string;
+      roleTitle: string;
+    }> = [];
+
+    for (const r of rows) {
+      const data = parseJson(r.chart_data);
+      const nodes: any[] = Array.isArray(data?.nodes) ? data.nodes : [];
+      for (const n of nodes) {
+        if (!n || typeof n !== 'object' || !n.id) continue;
+        items.push({
+          orgChartId: r.id,
+          orgCode: r.code,
+          orgTitle: r.title,
+          nodeId: String(n.id),
+          nodeCode: typeof n.code === 'string' ? n.code : '',
+          unitName: typeof n.name === 'string' ? n.name : '',
+          holderName: typeof n.holderName === 'string' ? n.holderName : '',
+          roleTitle: typeof n.roleTitle === 'string' ? n.roleTitle : ''
+        });
+      }
+    }
+
+    return { ok: true, items };
   });
 
   router.add('GET', '/org-charts/:id', async (ctx, p) => {

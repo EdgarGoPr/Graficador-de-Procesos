@@ -1,5 +1,19 @@
 # CHANGELOG – ProcesStudio
 
+## 3.10.0 – Organigramas QA (P3): Búsqueda Global, Móvil, Accesibilidad y Validador de Calidad (2026-12-09) · `PST-137`
+
+Rama: `fix/organigramas-qa`. **Sin nuevas migraciones** (acumula la migración `008_org_chart_governance.sql` de la fase P2). Incremento **MINOR** por nuevas capacidades de búsqueda, accesibilidad, interacción móvil y auditoría de datos (`feat`).
+
+**Qué cambió**
+- **Búsqueda global y por titular/unidad (`server/routes/orgCharts.ts`, `CommandPaletteModal.tsx`, `OrgChartDashboard.tsx`):** nuevo endpoint `GET /api/org-charts/search-index` y campo `searchText` en `GET /api/org-charts`; la paleta global (`Ctrl+K` / lupa) indexa unidades, titulares, cargos y códigos de todos los organigramas y al elegir un resultado abre, selecciona y centra el nodo correspondiente.
+- **Interacción en el lienzo y sub-organigramas (`OrgChartEditor.tsx`, `OrgUnitNode.tsx`, `useOrgChartStore.ts`):**
+  - `Suprimir` / `Retroceso` solicitan confirmación mediante el modal accesible; `Escape` limpia la selección; flechas (`↑`/`↓`/`←`/`→`) y `Tab` navegan jerárquicamente por el árbol.
+  - Arrastrar una unidad sobre otra válida permite reasignar su superior tras confirmación; los *handles* engañosos se ocultan (`isConnectable={false}`) y se corrige la condición de carrera tras `Subordinado` / `Staff` / `Par`.
+  - Ruta de navegación (*breadcrumbs*) entre sub-organigramas (`ORG-0001 › UO-01 › ORG-0002`) con botón **Volver al origen**, y apertura sin autoselección automática de la raíz.
+- **Experiencia móvil y tablet (`< lg`, 360 / 390 / 768 px):** panel lateral como hoja inferior (`BottomSheet`), acciones secundarias agrupadas en menú **`⋯`**, lienzo al 100 % del ancho y objetivos táctiles mínimos de `44 px`.
+- **Accesibilidad (`aria-label`, `htmlFor`/`id`):** etiquetas descriptivas completas en nodos, botones y muestras de color, y asociaciones explícitas `<label htmlFor>` en todos los formularios del módulo.
+- **Validador de Calidad (`orgChartQuality.ts`, `OrgChartQualityModal.tsx`):** botón **Validar** en la barra con informe navegable que detecta titulares o dotaciones faltantes, duplicados o espacios extra, errores ortográficos frecuentes en cargos, Staff con subordinados, niveles desordenados y múltiples raíces.
+
 ## 3.9.0 – Organigramas QA (P2): Control Documental ISO 9001/45001, Estados y Versionado (2026-12-09) · `PST-136`
 
 Rama: `fix/organigramas-qa`. **Requiere ejecutar la migración `db/migrations/008_org_chart_governance.sql` en Neon.** Incremento **MINOR** por control documental completo ISO 9001 7.5 / ISO 45001 7.5 retrocompatible (`feat`).
