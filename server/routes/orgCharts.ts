@@ -19,6 +19,45 @@ const MAX_ORG_CHART_BYTES = 4 * 1024 * 1024;
 const ORG_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'EFFECTIVE'] as const;
 const ORG_DIRECTIONS = ['TB', 'LR'] as const;
 const ORG_PERMISSIONS = ['READ_ONLY', 'EDITOR', 'APPROVER'] as const;
+const ORG_HIERARCHY_RANK: Record<string, number> = {
+  EXECUTIVE: 5,
+  MANAGEMENT: 4,
+  DEPARTMENT: 3,
+  OFFICE: 2,
+  POSITION: 1,
+  STAFF: 0
+};
+
+function findOrgStructureIssues(nodes: any[]): string[] {
+  const issues: string[] = [];
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const roots = nodes.filter((n) => !n.parentId || !byId.has(n.parentId));
+  if (roots.length > 1) {
+    issues.push(`Hay ${roots.length} unidades raíz.`);
+  }
+  for (const n of nodes) {
+    const isStaff = Boolean(n.isStaff || n.unitKind === 'STAFF');
+    if (isStaff && nodes.some((c) => c.parentId === n.id)) {
+      issues.push(`${n.code} (${n.name}) es Staff con subordinados.`);
+    }
+    if (!n.parentId) continue;
+    const parent = byId.get(n.parentId);
+    if (!parent) continue;
+    const parentIsStaff = Boolean(parent.isStaff || parent.unitKind === 'STAFF');
+    if (parentIsStaff || parent.unitKind === 'POSITION') {
+      issues.push(`${n.code} depende de ${parent.code} (Staff o Puesto/Cargo).`);
+      continue;
+    }
+    if (!isStaff) {
+      const pRank = ORG_HIERARCHY_RANK[parent.unitKind] ?? 0;
+      const cRank = ORG_HIERARCHY_RANK[n.unitKind] ?? 0;
+      if (pRank <= cRank) {
+        issues.push(`${n.code} tiene jerarquía igual o superior a su padre ${parent.code}.`);
+      }
+    }
+  }
+  return issues;
+}
 
 type OrgPermission = (typeof ORG_PERMISSIONS)[number];
 
@@ -117,8 +156,8 @@ async function getOrgChartAccess(ctx: Ctx, user: DbUser, id: string): Promise<Or
     user.role === 'ADMIN' || isOwner || row.permission_level === 'APPROVER'
       ? 'APPROVER'
       : row.permission_level === 'EDITOR'
-      ? 'EDITOR'
-      : 'READ_ONLY';
+        ? 'EDITOR'
+        : 'READ_ONLY';
 
   return {
     exists: true,
@@ -250,11 +289,14 @@ function validateOrgChartPayload(chart: any, currentChartId?: string): {
   version: string;
   authorName: string;
   preparedBy: string;
+  preparedByUserId: string | undefined;
   reviewedBy: string;
   approvedBy: string;
   approvedAt: string | undefined;
   effectiveDate: string;
   changeReason: string;
+  preventSelfApproval: boolean;
+  blockApprovalWithWarnings: boolean;
   codeCounters: Record<string, number>;
   nodes: any[];
 } {
@@ -275,11 +317,17 @@ function validateOrgChartPayload(chart: any, currentChartId?: string): {
   const version = normalizeOrgVersion(chart.version);
   const authorName = typeof chart.authorName === 'string' ? chart.authorName.trim().slice(0, 150) : '';
   const preparedBy = typeof chart.preparedBy === 'string' ? chart.preparedBy.trim().slice(0, 150) : '';
+  const preparedByUserId =
+    typeof chart.preparedByUserId === 'string' && chart.preparedByUserId.trim()
+      ? chart.preparedByUserId.trim().slice(0, 64)
+      : undefined;
   const reviewedBy = typeof chart.reviewedBy === 'string' ? chart.reviewedBy.trim().slice(0, 150) : '';
   const approvedBy = typeof chart.approvedBy === 'string' ? chart.approvedBy.trim().slice(0, 150) : '';
   const approvedAt = typeof chart.approvedAt === 'string' && chart.approvedAt.trim() ? chart.approvedAt.trim() : undefined;
   const effectiveDate = typeof chart.effectiveDate === 'string' ? chart.effectiveDate.trim().slice(0, 32) : '';
   const changeReason = typeof chart.changeReason === 'string' ? chart.changeReason.trim().slice(0, 500) : '';
+  const preventSelfApproval = Boolean(chart.preventSelfApproval);
+  const blockApprovalWithWarnings = Boolean(chart.blockApprovalWithWarnings);
   const nodes = sanitizeAndValidateNodes(chart.nodes, currentChartId);
   const codeCounters = sanitizeCodeCounters(chart.codeCounters, nodes);
 
@@ -292,11 +340,14 @@ function validateOrgChartPayload(chart: any, currentChartId?: string): {
     version,
     authorName,
     preparedBy,
+    preparedByUserId,
     reviewedBy,
     approvedBy,
     approvedAt,
     effectiveDate,
     changeReason,
+    preventSelfApproval,
+    blockApprovalWithWarnings,
     codeCounters,
     nodes
   };
@@ -308,8 +359,8 @@ function rowToSummary(r: any, user: DbUser) {
     user.role === 'ADMIN' || isOwner || r.permission_level === 'APPROVER'
       ? 'APPROVER'
       : r.permission_level === 'EDITOR'
-      ? 'EDITOR'
-      : 'READ_ONLY';
+        ? 'EDITOR'
+        : 'READ_ONLY';
   return {
     id: r.id,
     code: r.code,
@@ -397,11 +448,14 @@ async function insertOrgChart(
       status: payload.status,
       authorName: payload.authorName || user.full_name,
       preparedBy: payload.preparedBy || payload.authorName || user.full_name,
+      preparedByUserId: payload.preparedByUserId || user.id,
       reviewedBy: payload.reviewedBy || '',
       approvedBy: payload.approvedBy || '',
       approvedAt: payload.approvedAt || undefined,
       effectiveDate: payload.effectiveDate || '',
       changeReason: payload.changeReason || 'Emisión inicial',
+      preventSelfApproval: payload.preventSelfApproval,
+      blockApprovalWithWarnings: payload.blockApprovalWithWarnings,
       ownerUserId: user.id,
       codeCounters: payload.codeCounters,
       createdAt: rawChart.createdAt || now,
@@ -545,11 +599,14 @@ export function registerOrgChartRoutes(router: Router): void {
       version: normalizeOrgVersion(row.version),
       authorName: row.author_name || '',
       preparedBy: parsed.preparedBy || row.author_name || '',
+      preparedByUserId: parsed.preparedByUserId || row.owner_user_id || null,
       reviewedBy: parsed.reviewedBy || '',
       approvedBy: parsed.approvedBy || '',
       approvedAt: parsed.approvedAt || undefined,
       effectiveDate: parsed.effectiveDate || '',
       changeReason: parsed.changeReason || '',
+      preventSelfApproval: Boolean(parsed.preventSelfApproval),
+      blockApprovalWithWarnings: Boolean(parsed.blockApprovalWithWarnings),
       ownerUserId: row.owner_user_id || null,
       createdAt: toIso(row.created_at) || parsed.createdAt,
       updatedAt: toIso(row.updated_at) || parsed.updatedAt,
@@ -637,63 +694,60 @@ export function registerOrgChartRoutes(router: Router): void {
 
     const now = new Date(ctx.now()).toISOString();
     const todayIso = now.slice(0, 10);
+    const saveVersion = Boolean(ctx.req.body?.saveVersion);
+    const bodyChangeReason = typeof ctx.req.body?.changeReason === 'string' ? ctx.req.body.changeReason.trim() : '';
+    const effectiveChangeReason = bodyChangeReason || validated.changeReason;
 
     let nextVersion = prevVersion;
     let approvedBy = prevData.approvedBy || '';
     let approvedAt = prevData.approvedAt || undefined;
-    let reviewedBy = validated.reviewedBy || prevData.reviewedBy || '';
-    let reviewedAt = prevData.reviewedAt || undefined;
+    // "Revisado por" nunca se autocompleta con el autor ni con el aprobador (PST-139)
+    const reviewedBy = validated.reviewedBy || prevData.reviewedBy || '';
+    const reviewedAt = reviewedBy && reviewedBy !== prevData.reviewedBy ? now : prevData.reviewedAt;
     let effectiveDate = validated.effectiveDate || prevData.effectiveDate || '';
     let shouldRecordRevision = false;
 
     if (isPromotingApprovedToEffective) {
       effectiveDate = validated.effectiveDate || prevData.effectiveDate || todayIso;
-      approvedBy = prevData.approvedBy || user.full_name;
-      approvedAt = prevData.approvedAt || now;
+      approvedBy = prevData.approvedBy || '';
+      approvedAt = prevData.approvedAt || undefined;
       shouldRecordRevision = true;
     } else if (validated.status === 'APPROVED' || validated.status === 'EFFECTIVE') {
+      if (!effectiveChangeReason) {
+        throw badRequest('Para aprobar el organigrama debés indicar el motivo de aprobación.');
+      }
+      if (validated.preventSelfApproval) {
+        const preparedUid = prevData.preparedByUserId || curRow.owner_user_id;
+        const preparedName = (validated.preparedBy || prevData.preparedBy || curRow.author_name || '').trim().toLowerCase();
+        const isAuthor =
+          (preparedUid && preparedUid === user.id) ||
+          (preparedName && preparedName === user.full_name.trim().toLowerCase());
+        if (isAuthor) {
+          throw forbidden('La configuración actual impide que el autor apruebe su propio organigrama.');
+        }
+      }
+      if (validated.blockApprovalWithWarnings) {
+        const structIssues = findOrgStructureIssues(validated.nodes);
+        if (structIssues.length > 0) {
+          throw badRequest(`No se puede aprobar con avisos de estructura abiertos: ${structIssues[0]}`);
+        }
+      }
       nextVersion = bumpMajorOrgVersion(prevVersion);
       approvedBy = user.full_name;
       approvedAt = now;
-      reviewedBy = reviewedBy || user.full_name;
-      reviewedAt = reviewedAt || now;
       effectiveDate = effectiveDate || todayIso;
       shouldRecordRevision = true;
-    } else {
-      if (validated.status === 'IN_REVIEW' && prevStatus !== 'IN_REVIEW') {
-        reviewedBy = reviewedBy || (access.permission === 'APPROVER' ? user.full_name : '');
-        if (reviewedBy) reviewedAt = now;
-      }
-      const prevSig = JSON.stringify({
-        code: curRow.code,
-        title: curRow.title,
-        org: curRow.organization_name || '',
-        scope: curRow.scope_unit || '',
-        dir: prevData.layoutDirection || 'TB',
-        status: prevStatus,
-        preparedBy: prevData.preparedBy || curRow.author_name || '',
-        reviewedBy: prevData.reviewedBy || '',
-        effectiveDate: prevData.effectiveDate || '',
-        changeReason: prevData.changeReason || '',
-        nodes: Array.isArray(prevData.nodes) ? prevData.nodes : []
-      });
-      const nextSig = JSON.stringify({
-        code: effectiveCode,
-        title: validated.title,
-        org: validated.organizationName,
-        scope: validated.scopeUnit,
-        dir: validated.layoutDirection,
-        status: validated.status,
-        preparedBy: validated.preparedBy || validated.authorName || curRow.author_name || user.full_name,
-        reviewedBy,
-        effectiveDate,
-        changeReason: validated.changeReason,
-        nodes: validated.nodes
-      });
-      if (prevSig !== nextSig) {
+    } else if (validated.status !== prevStatus) {
+      if (validated.status === 'IN_REVIEW') {
         nextVersion = bumpMinorOrgVersion(prevVersion);
-        shouldRecordRevision = true;
       }
+      shouldRecordRevision = true;
+    } else if (saveVersion) {
+      if (!effectiveChangeReason) {
+        throw badRequest('Ingresá el motivo del cambio antes de guardar una nueva versión.');
+      }
+      nextVersion = bumpMinorOrgVersion(prevVersion);
+      shouldRecordRevision = true;
     }
 
     const baseData = isPromotingApprovedToEffective
@@ -703,7 +757,7 @@ export function registerOrgChartRoutes(router: Router): void {
           effectiveDate,
           approvedBy,
           approvedAt,
-          changeReason: validated.changeReason || prevData.changeReason || 'Puesta en vigencia',
+          changeReason: effectiveChangeReason || prevData.changeReason || 'Puesta en vigencia',
           updatedAt: now
         }
       : {
@@ -719,15 +773,15 @@ export function registerOrgChartRoutes(router: Router): void {
           status: validated.status,
           authorName: validated.authorName || curRow.author_name || user.full_name,
           preparedBy: validated.preparedBy || prevData.preparedBy || validated.authorName || user.full_name,
+          preparedByUserId: prevData.preparedByUserId || curRow.owner_user_id || user.id,
           reviewedBy,
           reviewedAt,
           approvedBy,
           approvedAt,
           effectiveDate,
-          changeReason:
-            validated.changeReason ||
-            (typeof ctx.req.body?.changeReason === 'string' ? ctx.req.body.changeReason.trim() : '') ||
-            (validated.status === 'APPROVED' ? 'Aprobación de organigrama' : ''),
+          changeReason: effectiveChangeReason,
+          preventSelfApproval: validated.preventSelfApproval,
+          blockApprovalWithWarnings: validated.blockApprovalWithWarnings,
           ownerUserId: access.ownerUserId,
           codeCounters: validated.codeCounters,
           updatedAt: now,
@@ -842,9 +896,7 @@ export function registerOrgChartRoutes(router: Router): void {
     const now = new Date(ctx.now()).toISOString();
     const nextVersion = bumpMinorOrgVersion(cur.version);
     const reason =
-      typeof ctx.req.body?.changeReason === 'string' && ctx.req.body.changeReason.trim()
-        ? ctx.req.body.changeReason.trim().slice(0, 500)
-        : `Nueva revisión en borrador desde v${normalizeOrgVersion(cur.version)}`;
+      typeof ctx.req.body?.changeReason === 'string' ? ctx.req.body.changeReason.trim().slice(0, 500) : '';
 
     const nextData = {
       ...parsed,
@@ -857,6 +909,7 @@ export function registerOrgChartRoutes(router: Router): void {
       version: nextVersion,
       status: 'DRAFT',
       preparedBy: user.full_name,
+      preparedByUserId: user.id,
       reviewedBy: '',
       reviewedAt: undefined,
       approvedBy: '',

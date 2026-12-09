@@ -29,6 +29,21 @@ export function formatOrgVersion(raw?: string | null): string {
   return `v${normalizeOrgVersion(raw)}`;
 }
 
+/** Formatea una fecha ISO en formato 24 horas legible (DD/MM/AAAA HH:MM). */
+export function formatOrgDateTime24h(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('es-AR', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  });
+}
+
 export function hasOrgEditAccess(perm?: OrgChartPermission | null): boolean {
   return perm === 'EDITOR' || perm === 'APPROVER';
 }
@@ -85,12 +100,17 @@ export interface OrgChartFile {
   positionsByDirection?: Partial<Record<OrgChartLayoutDirection, Record<string, { x: number; y: number }>>>;
   /** Control documental ISO 9001 7.5 / ISO 45001 7.5 */
   preparedBy?: string;
+  preparedByUserId?: string | null;
   reviewedBy?: string;
   reviewedAt?: string;
   approvedBy?: string;
   approvedAt?: string;
   effectiveDate?: string;
   changeReason?: string;
+  /** Política configurable: impide que el autor apruebe su propio organigrama. */
+  preventSelfApproval?: boolean;
+  /** Política configurable: bloquea la aprobación mientras existan avisos de estructura abiertos. */
+  blockApprovalWithWarnings?: boolean;
   nodes: OrgChartNode[];
 }
 

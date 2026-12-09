@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditOrgChartQuality } from '../src/services/orgChartQuality';
+import { auditOrgChartQuality, levenshteinDistance } from '../src/services/orgChartQuality';
 import type { OrgChartNode } from '../src/types/orgChart';
 
 describe('Validador de Calidad de Datos en Organigramas (PST-137)', () => {
@@ -66,8 +66,8 @@ describe('Validador de Calidad de Datos en Organigramas (PST-137)', () => {
     const titles = report.findings.map((f) => `${f.title} | ${f.detail}`);
 
     expect(report.counts.error).toBeGreaterThanOrEqual(1);
-    expect(report.counts.warning).toBeGreaterThanOrEqual(3);
-    expect(report.counts.info).toBeGreaterThanOrEqual(2);
+    expect(report.counts.warning).toBeGreaterThanOrEqual(4);
+    expect(report.counts.info).toBeGreaterThanOrEqual(1);
 
     expect(titles.some((t) => t.includes('Más de una unidad raíz'))).toBe(true);
     expect(titles.some((t) => t.includes('Staff con subordinados'))).toBe(true);
@@ -108,5 +108,84 @@ describe('Validador de Calidad de Datos en Organigramas (PST-137)', () => {
     const report = auditOrgChartQuality(clean);
     expect(report.findings).toEqual([]);
     expect(report.counts).toEqual({ error: 0, warning: 0, info: 0 });
+  });
+
+  it('detecta errores de tipeo en cargos y unidades por diccionario y distancia de Levenshtein (PST-139)', () => {
+    expect(levenshteinDistance('Empelado', 'Empleado')).toBe(2);
+
+    const nodes: OrgChartNode[] = [
+      {
+        id: 'r1',
+        code: 'UO-01',
+        name: 'Dirección de Sistemas',
+        holderName: 'A. Pérez',
+        roleTitle: 'Empleado',
+        unitKind: 'EXECUTIVE',
+        headcount: 1,
+        parentId: null,
+        position: { x: 0, y: 0 }
+      },
+      {
+        id: 'n2',
+        code: 'UO-02',
+        name: 'Oficina de Calidad',
+        holderName: 'B. Díaz',
+        roleTitle: 'Empleado',
+        unitKind: 'OFFICE',
+        headcount: 2,
+        parentId: 'r1',
+        position: { x: 0, y: 160 }
+      },
+      {
+        id: 'n3',
+        code: 'CRG-01',
+        name: 'Oficina de Sistemas',
+        holderName: 'C. López',
+        roleTitle: 'Operadorr',
+        unitKind: 'POSITION',
+        headcount: 1,
+        parentId: 'n2',
+        position: { x: 0, y: 320 }
+      },
+      {
+        id: 'n4',
+        code: 'CRG-02',
+        name: 'Mesa de Sistemass',
+        holderName: 'D. Ruiz',
+        roleTitle: 'Operador',
+        unitKind: 'POSITION',
+        headcount: 1,
+        parentId: 'n2',
+        position: { x: 260, y: 320 }
+      },
+      {
+        id: 'n5',
+        code: 'CRG-03',
+        name: 'Oficina Desarollo',
+        holderName: 'E. Sosa',
+        roleTitle: 'Empelado',
+        unitKind: 'POSITION',
+        headcount: 1,
+        parentId: 'n2',
+        position: { x: 520, y: 320 }
+      },
+      {
+        id: 'n6',
+        code: 'CRG-04',
+        name: 'Puesto Base',
+        holderName: 'F. Vera',
+        roleTitle: 'Operador',
+        unitKind: 'POSITION',
+        headcount: 1,
+        parentId: 'n2',
+        position: { x: 780, y: 320 }
+      }
+    ];
+
+    const report = auditOrgChartQuality(nodes);
+    const messages = report.findings.map((f) => `${f.title} | ${f.detail}`);
+    expect(messages.some((m) => m.includes('Empelado') && m.includes('Empleado'))).toBe(true);
+    expect(messages.some((m) => m.includes('Operadorr') && m.includes('Operador'))).toBe(true);
+    expect(messages.some((m) => m.includes('Desarollo') && m.includes('Desarrollo'))).toBe(true);
   });
 });

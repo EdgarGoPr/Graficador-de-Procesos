@@ -193,7 +193,9 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Cerrar"
             className="text-theme-text-muted hover:text-theme-text p-1.5 rounded-lg hover:bg-theme-border/50 transition-colors"
           >
             <X className="w-4 h-4" />

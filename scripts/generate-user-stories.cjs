@@ -1239,6 +1239,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Puntos >= 14 px visibles y 24 px de hit-area compensados por 1/zoom, visibles en hover.\n2. pointerdown sobre la línea crea y arrastra en 1 gesto con setPointerCapture y 1 snapshot Undo; doble clic quita un punto.\n3. 2/3/4 puntos distribuidos a 1/(n+1) sin encimar y ordenados origen -> destino.\n4. Trazado ORTHOGONAL (defecto BPMN) y CURVED (Catmull-Rom centrípeto) por conector y proyecto.\n5. Almacenamiento en relativeControlPoints con migración de legados, modal de Auto-Ordenar, onReconnect BPMN y selección sin dirty state.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-139',
+      modulo: 'Organigramas & Diseño Adaptativo < lg (QA Regresión P1)',
+      titulo: 'Gobernanza ISO 9001 7.5.2, superior no recomendado, MiniMap, detector Levenshtein y hojas móviles por debajo de lg',
+      historiaUsuario: 'Como responsable de calidad o usuario en celular/tablet, quiero que el autoguardado no cree versiones espurias, la aprobación pida confirmación y motive controles ISO, el MiniMap muestre todos los nodos, Validar detecte tipeos y toda la interfaz < lg use hojas inferiores sin desborde, para operar con rigor normativo en cualquier dispositivo.',
+      criteriosAceptacion: '1. Selector Depende de mantiene superior heredado Staff/Puesto como "(no recomendado)" (caso UO-07).\n2. Autoguardado no versiona; solo cambios de estado o "Guardar versión" con motivo; "Crear nueva revisión" limpia motivo; horas 24 h; migración 009.\n3. Modal OrgChartApproveModal con motivo obligatorio, control de avisos abiertos, preventSelfApproval y sin autocompletar "Revisado por".\n4. En Aprobado/Vigente solo siguen activos Validar, PNG, JSON y Nueva revisión.\n5. MiniMap con width/height/initialWidth/initialHeight; Validar + diccionario/Levenshtein; Header sin solapes; BottomSheet y menú "⋯" debajo de lg en 360/390/768 px.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

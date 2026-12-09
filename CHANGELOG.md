@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.12.0 – Regresión QA (P1): Organigramas, Gobernanza ISO 9001, MiniMap, Levenshtein y Móvil < lg (2026-12-09) · `PST-139`
+
+Rama: `fix/regresion-qa-3-10`. **Requiere ejecutar la migración `db/migrations/009_org_chart_fixes.sql` en Neon.** Incremento **MINOR** por reglas de aprobación ISO, detector ortográfico Levenshtein y refactor de hojas móviles debajo de `lg` (`feat`).
+
+**Qué cambió**
+- **Migración `009_org_chart_fixes.sql`:** inicializa políticas ISO (`preventSelfApproval`, `blockApprovalWithWarnings`) sin alterar organigramas previamente aprobados sin aprobador explícito.
+- **Versionado sin ruido de autoguardado (`server/routes/orgCharts.ts`, `useOrgChartStore.ts`, `OrgChartPropertiesPanel.tsx`):** el autoguardado (`isAutoSave: true`) ya no crea revisiones ni sube versión; solo se versiona al cambiar de estado o pulsar **Guardar versión** con motivo obligatorio; *Crear nueva revisión* limpia `Motivo del cambio`; fechas y horas en formato de 24 h (`formatOrgDateTime24h`).
+- **Aprobación ISO 9001 7.5.2 y solo lectura (`OrgChartApproveModal.tsx`, `OrgChartEditor.tsx`, `OrgChartPropertiesPanel.tsx`):** *"Revisado por"* ya no se autocompleta con el autor; aprobar solicita confirmación, motivo obligatorio y advierte (o bloquea según configuración) ante avisos abiertos o autoaprobación; en *Aprobado* / *Vigente* se deshabilitan **Nueva Raíz**, **Horizontal/Vertical** y **Auto-Ordenar**.
+- **Dependencia jerárquica, MiniMap y centrado (`OrgChartPropertiesPanel.tsx`, `OrgChartEditor.tsx`):** si un nodo hereda un superior no recomendado (Staff o Puesto/Cargo), el selector conserva su selección marcada `(no recomendado)` con aviso; nodos con dimensiones explícitas (`width`/`height`/`initialWidth`/`initialHeight`) para renderizar rectángulos en el MiniMap; centrado y zoom determinista al abrir resultados del buscador o Validar.
+- **Validador Levenshtein e interfaz (`orgChartQuality.ts`, `Header.tsx`, `EditorLayout.tsx`, `MobileCanvasToolbar.tsx`, modales):** detección de errores de tipeo en cargos y unidades mediante diccionario en español + Levenshtein (`"Empelado"` vs `"Empleado"`); encabezado truncado sin solaparse con el menú; espacio fijo para errores en campos; `aria-label` en botones `×` de modales y hojas deslizables inferiores (`BottomSheet`) + menú **`⋯`** para Organigramas y Lienzo por debajo de `lg` (`360`, `390`, `768 px`).
+
 ## 3.11.0 – Regresión QA (P0): Conectores Interactivos, Modo Ortogonal y Trayectorias Relativas (2026-12-09) · `PST-138`
 
 Rama: `fix/regresion-qa-3-10`. **Sin migraciones de base.** Incremento **MINOR** por nuevas capacidades de enrutamiento ortogonal/curvo, puntos relativos con migración retrocompatible, reconexión BPMN y modal de Auto-Ordenar (`feat`).

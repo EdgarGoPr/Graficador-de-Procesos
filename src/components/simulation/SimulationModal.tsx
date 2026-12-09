@@ -140,7 +140,9 @@ export const SimulationModal: React.FC<SimulationModalProps> = ({ isOpen, onClos
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Cerrar"
             className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-surface transition-colors"
           >
             <X className="w-5 h-5" />

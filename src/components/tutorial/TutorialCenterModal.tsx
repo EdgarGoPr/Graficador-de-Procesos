@@ -66,7 +66,9 @@ export const TutorialCenterModal: React.FC = () => {
             </button>
 
             <button
+              type="button"
               onClick={() => setTutorialModalOpen(false)}
+              aria-label="Cerrar"
               className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-surface cursor-pointer"
             >
               <X className="w-5 h-5" />

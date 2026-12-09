@@ -69,7 +69,9 @@ export const ThemeCustomizationModal: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setThemeModalOpen(false)}
+            aria-label="Cerrar"
             className="p-1.5 rounded-lg hover:bg-theme-surface text-theme-text-muted hover:text-theme-text transition-colors"
           >
             <X className="w-4 h-4" />

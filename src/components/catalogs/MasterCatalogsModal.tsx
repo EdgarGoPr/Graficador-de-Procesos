@@ -427,7 +427,9 @@ export const MasterCatalogsModal: React.FC = () => {
           </div>
 
           <button
+            type="button"
             onClick={() => setMasterCatalogsModalOpen(false)}
+            aria-label="Cerrar"
             className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-surface transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />

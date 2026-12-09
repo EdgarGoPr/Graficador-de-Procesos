@@ -470,4 +470,111 @@ describe('Módulo independiente de Organigramas (PST-128)', () => {
     expect(indexRes.json.items).toHaveLength(2);
     expect(indexRes.json.items.some((i: any) => i.nodeCode === 'UO-10' && i.holderName === 'F. Martínez')).toBe(true);
   });
+
+  it('autoguardado no crea versiones, manual sí, limpia motivo al revisar, no autocompleta Revisado por e impide autoaprobación/avisos si está configurado (PST-139)', async () => {
+    const app = await createTestApp({ baseline: 'scripts' });
+    const mig009 = readFileSync(join(ROOT, 'db/migrations/009_org_chart_fixes.sql'), 'utf8');
+    await app.pg.exec(mig009); // idempotente
+
+    const aliceCookie = await app.cookieFor(IDS.alice);
+    const carolCookie = await app.cookieFor(IDS.carol);
+
+    const created = await app.call('POST', '/org-charts', {
+      cookie: aliceCookie,
+      body: {
+        orgChart: sampleOrgChart('Organigrama Políticas', {
+          preventSelfApproval: true,
+          blockApprovalWithWarnings: true
+        })
+      }
+    });
+    expect(created.status).toBe(200);
+    const orgId = created.json.id;
+
+    // Dar APPROVER a Carol
+    await app.call('PUT', `/org-charts/${orgId}/members/${IDS.carol}`, {
+      cookie: aliceCookie,
+      body: { permissionLevel: 'APPROVER' }
+    });
+
+    // 1. Autoguardado (sin cambio de estado y sin saveVersion) NO sube versión ni crea revisión
+    const autoSave = await app.call('PUT', `/org-charts/${orgId}`, {
+      cookie: aliceCookie,
+      body: {
+        isAutoSave: true,
+        orgChart: { ...created.json.orgChart, title: 'Organigrama Políticas Editado' }
+      }
+    });
+    expect(autoSave.status).toBe(200);
+    expect(autoSave.json.orgChart.version).toBe('1.0');
+    const revsAfterAuto = await app.call('GET', `/org-charts/${orgId}/revisions`, { cookie: aliceCookie });
+    expect(revsAfterAuto.json.revisions).toHaveLength(1);
+
+    // 2. "Guardar versión" manual con motivo SÍ sube menor (1.0 -> 1.1)
+    const manualSave = await app.call('PUT', `/org-charts/${orgId}`, {
+      cookie: aliceCookie,
+      body: {
+        saveVersion: true,
+        changeReason: 'Versión manual de respaldo',
+        orgChart: autoSave.json.orgChart
+      }
+    });
+    expect(manualSave.status).toBe(200);
+    expect(manualSave.json.orgChart.version).toBe('1.1');
+
+    // 3. Alice (autora) no puede aprobar si preventSelfApproval=true -> 403
+    const selfApprove = await app.call('PUT', `/org-charts/${orgId}`, {
+      cookie: aliceCookie,
+      body: {
+        changeReason: 'Intento autoaprobación',
+        orgChart: { ...manualSave.json.orgChart, status: 'APPROVED' }
+      }
+    });
+    expect(selfApprove.status).toBe(403);
+
+    // 4. Carol intenta aprobar con motivo vacío -> 400
+    const missingReason = await app.call('PUT', `/org-charts/${orgId}`, {
+      cookie: carolCookie,
+      body: { orgChart: { ...manualSave.json.orgChart, status: 'APPROVED', changeReason: '' } }
+    });
+    expect(missingReason.status).toBe(400);
+
+    // 5. Carol intenta aprobar con un aviso de estructura (múltiples raíces) cuando blockApprovalWithWarnings=true -> 400
+    const badStructureApprove = await app.call('PUT', `/org-charts/${orgId}`, {
+      cookie: carolCookie,
+      body: {
+        changeReason: 'Con advertencia abierta',
+        orgChart: {
+          ...manualSave.json.orgChart,
+          status: 'APPROVED',
+          nodes: [
+            ...manualSave.json.orgChart.nodes,
+            { id: 'r2', code: 'UO-09', name: 'Raíz Extra', unitKind: 'EXECUTIVE', parentId: null, position: { x: 300, y: 0 } }
+          ]
+        }
+      }
+    });
+    expect(badStructureApprove.status).toBe(400);
+
+    // 6. Carol aprueba limpio -> v2.0 y reviewedBy sigue vacío (no autocompletado!)
+    const okApprove = await app.call('PUT', `/org-charts/${orgId}`, {
+      cookie: carolCookie,
+      body: {
+        changeReason: 'Aprobación conforme ISO 9001',
+        orgChart: { ...manualSave.json.orgChart, status: 'APPROVED' }
+      }
+    });
+    expect(okApprove.status).toBe(200);
+    expect(okApprove.json.orgChart.version).toBe('2.0');
+    expect(okApprove.json.orgChart.reviewedBy).toBe('');
+
+    // 7. Crear nueva revisión limpia changeReason ("")
+    const freshDraft = await app.call('POST', `/org-charts/${orgId}/revisions`, {
+      cookie: carolCookie,
+      body: {}
+    });
+    expect(freshDraft.status).toBe(200);
+    expect(freshDraft.json.orgChart.changeReason).toBe('');
+    expect(freshDraft.json.orgChart.version).toBe('2.1');
+  });
 });

@@ -215,7 +215,9 @@ export const ManageLanesModal: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setManageLanesModalOpen(false)}
+            aria-label="Cerrar"
             className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-surface border border-transparent hover:border-theme-border transition-colors"
           >
             <X className="w-5 h-5" />

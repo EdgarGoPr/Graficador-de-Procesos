@@ -366,11 +366,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     <>
       <header
         style={{ backgroundColor: 'var(--theme-surface)' }}
-        className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-30 shrink-0 select-none shadow-sm transition-colors"
+        className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-30 shrink-0 select-none shadow-sm transition-colors max-w-full overflow-x-clip"
       >
         {/* Left: Logo & Project Details */}
         {/* lg: el bloque puede achicarse (el título se trunca) para que el resto del header nunca quede fuera */}
-        <div className="flex items-center space-x-2 lg:space-x-3 min-w-0 flex-1 md:flex-none md:shrink-0 lg:shrink lg:min-w-0">
+        <div className="flex items-center space-x-2 lg:space-x-3 min-w-0 flex-1 lg:max-w-[260px] xl:max-w-[340px] 2xl:max-w-[420px] overflow-hidden">
           <button
             type="button"
             onClick={handleGoToDashboard}
@@ -414,23 +414,32 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           </div>
 
           {activeView === 'ORG_EDITOR' && currentOrgChart ? (
-            <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0">
-              <div className="min-w-[10rem] max-w-md xl:max-w-lg truncate">
+            <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0 flex-1 overflow-hidden">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center space-x-1.5 min-w-0">
                   <span
                     title={currentOrgChart.title}
-                    className="text-xs font-bold text-theme-text truncate block min-w-0"
+                    className="text-xs font-bold text-theme-text truncate block min-w-0 flex-1"
                   >
                     {currentOrgChart.title}
                   </span>
                   <span
-                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${canModifyOrgChartContent(orgPermission, currentOrgChart)
+                    title={
+                      isOrgChartLocked(currentOrgChart)
+                        ? 'Solo lectura (documento Aprobado o Vigente)'
+                        : hasOrgApproveAccess(orgPermission)
+                          ? 'Rol Revisor / Aprobador'
+                          : orgPermission === 'EDITOR'
+                            ? 'Rol Editor'
+                            : 'Rol Solo Lectura'
+                    }
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 max-w-[96px] truncate ${canModifyOrgChartContent(orgPermission, currentOrgChart)
                       ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
                       : 'text-sky-400 bg-sky-500/10 border-sky-500/30'
                       }`}
                   >
                     {isOrgChartLocked(currentOrgChart)
-                      ? 'Solo Lectura (Vigente/Aprob.)'
+                      ? 'Solo Lectura'
                       : hasOrgApproveAccess(orgPermission)
                         ? 'Aprobador'
                         : orgPermission === 'EDITOR'
@@ -511,7 +520,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
 
         {/* Center: Primary View Options & Dropdowns (Unified "Herramientas" Design) */}
         {/* Tablet: solo íconos (etiqueta accesible); móvil: dentro del menú ☰ (PST-119) */}
-        <div className="hidden md:flex items-center space-x-1.5 lg:space-x-2">
+        <div className="hidden md:flex items-center space-x-1.5 lg:space-x-2 shrink-0">
           {/* Projects Dashboard */}
           {canAccessDashboard && (
             <button

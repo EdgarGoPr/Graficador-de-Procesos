@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_ORG_HISTORY, createOrgSnapshot, pushOrgHistory } from '../src/services/orgChartHistory';
-import type { OrgChartFile } from '../src/types/orgChart';
+import { formatOrgDateTime24h, type OrgChartFile } from '../src/types/orgChart';
 
 const { getMock } = vi.hoisted(() => ({
   getMock: vi.fn()
@@ -224,5 +224,10 @@ describe('Historial Undo/Redo y Reglas de Store en Organigramas (PST-134)', () =
     await useOrgChartStore.getState().openOrgChart('chart-2', { focusNodeId: 'sub_child' });
     expect(useOrgChartStore.getState().selectedNodeId).toBe('sub_child');
     expect(useOrgChartStore.getState().centerNodeId).toBe('sub_child');
+
+    // 5. Formato 24 h sin am/pm
+    const formatted = formatOrgDateTime24h('2026-12-09T17:45:00.000Z');
+    expect(formatted).toMatch(/\d{2}:\d{2}/);
+    expect(formatted.toLowerCase()).not.toContain('p.');
   });
 });

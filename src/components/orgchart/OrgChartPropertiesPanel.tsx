@@ -30,6 +30,7 @@ import {
 import { OrgChartService } from '../../services/orgChartService';
 import {
   canModifyOrgChartContent,
+  formatOrgDateTime24h,
   formatOrgVersion,
   hasOrgApproveAccess,
   hasOrgEditAccess,
@@ -39,6 +40,7 @@ import {
   type OrgUnitKind
 } from '../../types/orgChart';
 import { OrgChartRevisionModal } from './OrgChartRevisionModal';
+import { OrgChartApproveModal } from './OrgChartApproveModal';
 
 interface OrgChartPropertiesPanelProps {
   onCloseMobile?: () => void;
@@ -90,6 +92,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
     reparentUnitNode,
     requestDeleteNode,
     pushHistorySnapshot,
+    saveManualVersion,
     transitionOrgStatus,
     createNewRevision,
     restoreRevision
@@ -100,6 +103,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
   const [activeTab, setActiveTab] = useState<'UNIT' | 'CHART' | 'PROCESSES'>('UNIT');
   const [previewRevision, setPreviewRevision] = useState<OrgChartRevision | null>(null);
+  const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
   const [subOrgNodesMap, setSubOrgNodesMap] = useState<Record<string, typeof currentOrgChart extends null ? never : NonNullable<typeof currentOrgChart>['nodes']>>({});
 
   // Hidrata caché de nodos de otros organigramas disponibles para detectar ciclos A -> B -> A al instante
@@ -146,6 +150,15 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
       (n) => n.id !== selectedNode.id && !descendants.has(n.id) && canBeParentUnit(n)
     );
   }, [currentOrgChart, selectedNode]);
+
+  const currentParentNode = useMemo(() => {
+    if (!currentOrgChart || !selectedNode?.parentId) return null;
+    return currentOrgChart.nodes.find((n) => n.id === selectedNode.parentId) || null;
+  }, [currentOrgChart, selectedNode]);
+
+  const isCurrentParentDisallowed = Boolean(
+    currentParentNode && !validParents.some((p) => p.id === currentParentNode.id)
+  );
 
   const unitValidation = useMemo(
     () => (currentOrgChart ? validateOrgChartUnits(currentOrgChart.nodes) : { emptyNameIds: [], duplicateCodeIds: [] }),
@@ -245,11 +258,10 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
             aria-selected={activeTab === 'UNIT'}
             aria-label="Pestaña Unidad seleccionada"
             onClick={() => setActiveTab('UNIT')}
-            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${
-              activeTab === 'UNIT'
-                ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
-                : 'text-theme-text-muted hover:text-theme-text'
-            }`}
+            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${activeTab === 'UNIT'
+              ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
+              : 'text-theme-text-muted hover:text-theme-text'
+              }`}
           >
             Unidad
           </button>
@@ -259,11 +271,10 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
             aria-selected={activeTab === 'CHART'}
             aria-label="Pestaña Ficha del organigrama"
             onClick={() => setActiveTab('CHART')}
-            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${
-              activeTab === 'CHART'
-                ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
-                : 'text-theme-text-muted hover:text-theme-text'
-            }`}
+            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${activeTab === 'CHART'
+              ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
+              : 'text-theme-text-muted hover:text-theme-text'
+              }`}
           >
             Ficha
           </button>
@@ -273,11 +284,10 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
             aria-selected={activeTab === 'PROCESSES'}
             aria-label="Pestaña Procesos vinculados"
             onClick={() => setActiveTab('PROCESSES')}
-            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 ${
-              activeTab === 'PROCESSES'
-                ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
-                : 'text-theme-text-muted hover:text-theme-text'
-            }`}
+            className={`px-2.5 py-1.5 max-lg:min-h-[44px] rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 ${activeTab === 'PROCESSES'
+              ? 'bg-theme-accent/20 text-theme-accent border border-theme-accent/40'
+              : 'text-theme-text-muted hover:text-theme-text'
+              }`}
           >
             <span>Procesos</span>
             {linkedProjects.length > 0 && (
@@ -441,17 +451,18 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     onChange={(e) =>
                       updateUnitNode(selectedNode.id, { name: e.target.value }, `unit_${selectedNode.id}_name`)
                     }
-                    className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${
-                      isSelectedNameEmpty
-                        ? 'border-rose-500 focus:border-rose-400'
-                        : 'border-theme-border focus:border-theme-accent'
-                    }`}
+                    className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${isSelectedNameEmpty
+                      ? 'border-rose-500 focus:border-rose-400'
+                      : 'border-theme-border focus:border-theme-accent'
+                      }`}
                   />
-                  {isSelectedNameEmpty && (
-                    <p id="org-unit-name-error" className="mt-1 text-[11px] font-medium text-rose-400">
-                      El nombre de la unidad es obligatorio.
-                    </p>
-                  )}
+                  <div className="min-h-[16px] mt-1">
+                    {isSelectedNameEmpty && (
+                      <p id="org-unit-name-error" className="text-[11px] font-medium text-rose-400">
+                        El nombre de la unidad es obligatorio.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -469,17 +480,18 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                       onChange={(e) =>
                         updateUnitNode(selectedNode.id, { code: e.target.value }, `unit_${selectedNode.id}_code`)
                       }
-                      className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs font-mono text-theme-text focus:outline-none disabled:opacity-60 ${
-                        isSelectedCodeDuplicate
-                          ? 'border-rose-500 focus:border-rose-400'
-                          : 'border-theme-border focus:border-theme-accent'
-                      }`}
+                      className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs font-mono text-theme-text focus:outline-none disabled:opacity-60 ${isSelectedCodeDuplicate
+                        ? 'border-rose-500 focus:border-rose-400'
+                        : 'border-theme-border focus:border-theme-accent'
+                        }`}
                     />
-                    {isSelectedCodeDuplicate && (
-                      <p id="org-unit-code-error" className="mt-1 text-[10px] font-medium text-rose-400 leading-tight">
-                        Código duplicado en este organigrama.
-                      </p>
-                    )}
+                    <div className="min-h-[16px] mt-1">
+                      {isSelectedCodeDuplicate && (
+                        <p id="org-unit-code-error" className="text-[10px] font-medium text-rose-400 leading-tight">
+                          Código duplicado en este organigrama.
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <div>
                     <label htmlFor="org-unit-headcount" className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
@@ -570,15 +582,29 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     disabled={!canEdit}
                     value={selectedNode.parentId || ''}
                     onChange={(e) => reparentUnitNode(selectedNode.id, e.target.value || null)}
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                    className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${
+                      isCurrentParentDisallowed
+                        ? 'border-amber-500/70 focus:border-amber-400'
+                        : 'border-theme-border focus:border-theme-accent'
+                    }`}
                   >
                     <option value="">(Nivel raíz / sin superior)</option>
+                    {isCurrentParentDisallowed && currentParentNode && (
+                      <option value={currentParentNode.id}>
+                        {formatParentOptionLabel(currentParentNode)} (no recomendado)
+                      </option>
+                    )}
                     {validParents.map((p) => (
                       <option key={p.id} value={p.id}>
                         {formatParentOptionLabel(p)}
                       </option>
                     ))}
                   </select>
+                  {isCurrentParentDisallowed && currentParentNode && (
+                    <p className="mt-1 text-[10px] font-medium text-amber-400 leading-tight">
+                      Depende de {currentParentNode.code} (Asesoría/Staff o Puesto/Cargo). Conviene reasignarlo a una unidad de línea.
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -595,9 +621,8 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                         aria-pressed={selectedNode.colorHex === hex}
                         onClick={() => updateUnitNode(selectedNode.id, { colorHex: hex })}
                         style={{ backgroundColor: hex }}
-                        className={`w-7 h-7 max-lg:w-11 max-lg:h-11 rounded-lg border-2 cursor-pointer ${
-                          selectedNode.colorHex === hex ? 'border-white scale-110' : 'border-transparent opacity-80'
-                        }`}
+                        className={`w-7 h-7 max-lg:w-11 max-lg:h-11 rounded-lg border-2 cursor-pointer ${selectedNode.colorHex === hex ? 'border-white scale-110' : 'border-transparent opacity-80'
+                          }`}
                       />
                     ))}
                   </div>
@@ -684,17 +709,18 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 aria-describedby={!currentOrgChart.title.trim() ? 'org-chart-title-error' : undefined}
                 value={currentOrgChart.title}
                 onChange={(e) => updateChartMeta({ title: e.target.value }, `chart_${currentOrgChart.id}_title`)}
-                className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${
-                  !currentOrgChart.title.trim()
-                    ? 'border-rose-500 focus:border-rose-400'
-                    : 'border-theme-border focus:border-theme-accent'
-                }`}
+                className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${!currentOrgChart.title.trim()
+                  ? 'border-rose-500 focus:border-rose-400'
+                  : 'border-theme-border focus:border-theme-accent'
+                  }`}
               />
-              {!currentOrgChart.title.trim() && (
-                <p id="org-chart-title-error" className="mt-1 text-[11px] font-medium text-rose-400">
-                  El título del organigrama es obligatorio.
-                </p>
-              )}
+              <div className="min-h-[16px] mt-1">
+                {!currentOrgChart.title.trim() && (
+                  <p id="org-chart-title-error" className="text-[11px] font-medium text-rose-400">
+                    El título del organigrama es obligatorio.
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -798,10 +824,10 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                       disabled={isSaving || !canApprove}
                       title={
                         canApprove
-                          ? 'Aprobar organigrama (incrementa versión mayor y bloquea edición)'
+                          ? 'Aprobar organigrama (pide motivo y confirmación)'
                           : 'Solo usuarios con rol Revisor/Aprobador o Administrador pueden aprobar'
                       }
-                      onClick={() => void transitionOrgStatus('APPROVED')}
+                      onClick={() => setIsApproveModalOpen(true)}
                       className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <CheckCircle2 className="w-3 h-3" />
@@ -901,9 +927,11 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     {currentOrgChart.approvedBy
                       ? `${currentOrgChart.approvedBy}${
                           currentOrgChart.approvedAt
-                            ? ` · ${new Date(currentOrgChart.approvedAt).toLocaleDateString('es-AR')}`
+                            ? ` · ${formatOrgDateTime24h(currentOrgChart.approvedAt)}`
                             : ''
                         }`
+                      : currentOrgChart.status === 'APPROVED' || currentOrgChart.status === 'EFFECTIVE'
+                      ? 'Sin aprobador registrado'
                       : 'Pendiente'}
                   </div>
                 </div>
@@ -924,6 +952,63 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   placeholder="Descripción breve de la modificación o emisión..."
                   className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
                 />
+                {canEdit && (
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-theme-text-muted">
+                      El autoguardado no genera versiones nuevas.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isSaving || !(currentOrgChart.changeReason || '').trim()}
+                      title={
+                        (currentOrgChart.changeReason || '').trim()
+                          ? 'Registrar versión menor con este motivo en el historial'
+                          : 'Completá el motivo del cambio para guardar una versión'
+                      }
+                      onClick={() => void saveManualVersion(currentOrgChart.changeReason || '')}
+                      className="px-2.5 py-1.5 rounded-lg bg-theme-accent/20 hover:bg-theme-accent/30 text-theme-accent border border-theme-accent/40 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                    >
+                      Guardar versión
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Configuración de aprobación ISO 9001 */}
+              <div className="p-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-2 text-[11px]">
+                <div className="text-[10px] font-mono font-bold uppercase text-theme-text-muted">
+                  Reglas de aprobación
+                </div>
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={!canEdit}
+                    checked={Boolean(currentOrgChart.preventSelfApproval)}
+                    onChange={(e) =>
+                      updateChartMeta(
+                        { preventSelfApproval: e.target.checked },
+                        `chart_${currentOrgChart.id}_selfapp`
+                      )
+                    }
+                    className="mt-0.5 rounded border-theme-border accent-theme-accent"
+                  />
+                  <span className="text-theme-text">Impedir que el autor apruebe su propio documento</span>
+                </label>
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={!canEdit}
+                    checked={Boolean(currentOrgChart.blockApprovalWithWarnings)}
+                    onChange={(e) =>
+                      updateChartMeta(
+                        { blockApprovalWithWarnings: e.target.checked },
+                        `chart_${currentOrgChart.id}_blockwarn`
+                      )
+                    }
+                    className="mt-0.5 rounded border-theme-border accent-theme-accent"
+                  />
+                  <span className="text-theme-text">Bloquear aprobación con avisos de estructura abiertos</span>
+                </label>
               </div>
             </div>
 
@@ -968,7 +1053,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                         </button>
                       </div>
                       <div className="text-[10px] text-theme-text-muted truncate">
-                        {new Date(rev.createdAt).toLocaleString('es-AR')} · {rev.approvedBy || rev.authorName || 'Sistema'}
+                        {formatOrgDateTime24h(rev.createdAt)} · {rev.approvedBy || rev.authorName || 'Sistema'}
                       </div>
                       {rev.changeReason && (
                         <div className="text-[11px] text-theme-text line-clamp-2">{rev.changeReason}</div>
@@ -1075,6 +1160,19 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
         onClose={() => setPreviewRevision(null)}
         onRestore={async (revId) => {
           await restoreRevision(revId);
+        }}
+      />
+
+      <OrgChartApproveModal
+        isOpen={isApproveModalOpen}
+        orgChart={currentOrgChart}
+        currentUserId={currentUser?.id}
+        currentUserName={currentUser?.fullName}
+        isSubmitting={isSaving}
+        onClose={() => setIsApproveModalOpen(false)}
+        onConfirm={async ({ changeReason, effectiveDate }) => {
+          const ok = await transitionOrgStatus('APPROVED', { changeReason, effectiveDate });
+          if (ok) setIsApproveModalOpen(false);
         }}
       />
     </div>
