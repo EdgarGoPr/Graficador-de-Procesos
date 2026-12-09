@@ -107,7 +107,118 @@ async function getOrgChartAccess(ctx: Ctx, user: DbUser, id: string): Promise<Or
   };
 }
 
-function validateOrgChartPayload(chart: any): {
+function sanitizeCodeCounters(raw: unknown, nodes: any[]): Record<string, number> {
+  const counters: Record<string, number> = { UO: 0, STF: 0, CRG: 0 };
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const val = Number(v);
+      if (Number.isFinite(val) && val > 0) {
+        counters[k.toUpperCase()] = Math.floor(val);
+      }
+    }
+  }
+  const re = /^(UO|STF|CRG)-(\d+)$/i;
+  for (const n of nodes) {
+    const m = re.exec(typeof n?.code === 'string' ? n.code.trim() : '');
+    if (m) {
+      const prefix = m[1].toUpperCase();
+      const num = parseInt(m[2], 10);
+      if (num > (counters[prefix] || 0)) counters[prefix] = num;
+    }
+  }
+  return counters;
+}
+
+function sanitizeAndValidateNodes(rawNodes: any[], currentChartId?: string): any[] {
+  const seenCodes = new Set<string>();
+  return rawNodes.map((rawNode) => {
+    if (!rawNode || typeof rawNode !== 'object' || Array.isArray(rawNode)) {
+      throw badRequest('Cada unidad del organigrama debe ser un objeto válido.');
+    }
+    const name = typeof rawNode.name === 'string' ? rawNode.name.trim().slice(0, 200) : '';
+    if (!name) {
+      throw badRequest('Todas las unidades deben tener un nombre no vacío.');
+    }
+    const code = typeof rawNode.code === 'string' ? rawNode.code.trim().slice(0, 40) : '';
+    if (code) {
+      const normCode = code.toUpperCase();
+      if (seenCodes.has(normCode)) {
+        throw badRequest(`Hay códigos de unidad repetidos (${code}). Cada unidad debe tener un código único.`);
+      }
+      seenCodes.add(normCode);
+    }
+    const roleTitle =
+      typeof rawNode.roleTitle === 'string' && rawNode.roleTitle.trim()
+        ? rawNode.roleTitle.trim().slice(0, 200)
+        : undefined;
+    const holderName =
+      typeof rawNode.holderName === 'string' && rawNode.holderName.trim()
+        ? rawNode.holderName.trim().slice(0, 200)
+        : undefined;
+    const description =
+      typeof rawNode.description === 'string' && rawNode.description.trim()
+        ? rawNode.description.trim().slice(0, 2000)
+        : undefined;
+    const linkedOrgChartId =
+      typeof rawNode.linkedOrgChartId === 'string' && rawNode.linkedOrgChartId.trim()
+        ? rawNode.linkedOrgChartId.trim()
+        : undefined;
+
+    if (currentChartId && linkedOrgChartId === currentChartId) {
+      throw badRequest('Un organigrama no puede vincularse consigo mismo como sub-organigrama.');
+    }
+
+    return {
+      ...rawNode,
+      code,
+      name,
+      ...(roleTitle !== undefined ? { roleTitle } : { roleTitle: undefined }),
+      ...(holderName !== undefined ? { holderName } : { holderName: undefined }),
+      ...(description !== undefined ? { description } : { description: undefined }),
+      ...(linkedOrgChartId !== undefined ? { linkedOrgChartId } : { linkedOrgChartId: undefined })
+    };
+  });
+}
+
+async function assertNoSubOrgCycles(ctx: Ctx, chartId: string, nodes: any[]): Promise<void> {
+  const directTargets = Array.from(
+    new Set(nodes.map((n) => n.linkedOrgChartId).filter((id): id is string => Boolean(id)))
+  );
+  if (directTargets.length === 0) return;
+  if (directTargets.includes(chartId)) {
+    throw badRequest('Un organigrama no puede vincularse consigo mismo como sub-organigrama.');
+  }
+
+  const rows = await ctx.db.query<{ id: string; chart_data: unknown }>(
+    `SELECT id::text AS id, chart_data FROM org_charts`
+  );
+  const adj = new Map<string, string[]>();
+  for (const r of rows) {
+    const data = parseJson(r.chart_data);
+    const list: any[] = Array.isArray(data?.nodes) ? data.nodes : [];
+    const targets = list
+      .map((n) => (typeof n?.linkedOrgChartId === 'string' ? n.linkedOrgChartId.trim() : ''))
+      .filter(Boolean);
+    adj.set(r.id, targets);
+  }
+  adj.set(chartId, directTargets);
+
+  const visited = new Set<string>();
+  const queue = [...directTargets];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (curr === chartId) {
+      throw badRequest('La vinculación de sub-organigrama genera una referencia circular (A → B → A).');
+    }
+    if (visited.has(curr)) continue;
+    visited.add(curr);
+    for (const next of adj.get(curr) || []) {
+      if (!visited.has(next)) queue.push(next);
+    }
+  }
+}
+
+function validateOrgChartPayload(chart: any, currentChartId?: string): {
   title: string;
   organizationName: string;
   scopeUnit: string;
@@ -115,6 +226,7 @@ function validateOrgChartPayload(chart: any): {
   layoutDirection: (typeof ORG_DIRECTIONS)[number];
   version: string;
   authorName: string;
+  codeCounters: Record<string, number>;
   nodes: any[];
 } {
   if (!chart || typeof chart !== 'object' || Array.isArray(chart)) {
@@ -133,6 +245,8 @@ function validateOrgChartPayload(chart: any): {
   const layoutDirection = chart.layoutDirection ? oneOf(chart.layoutDirection, ORG_DIRECTIONS, 'layoutDirection') : 'TB';
   const version = typeof chart.version === 'string' && chart.version.trim() ? chart.version.trim().slice(0, 25) : '1.0';
   const authorName = typeof chart.authorName === 'string' ? chart.authorName.trim().slice(0, 150) : '';
+  const nodes = sanitizeAndValidateNodes(chart.nodes, currentChartId);
+  const codeCounters = sanitizeCodeCounters(chart.codeCounters, nodes);
 
   return {
     title,
@@ -142,7 +256,8 @@ function validateOrgChartPayload(chart: any): {
     layoutDirection,
     version,
     authorName,
-    nodes: chart.nodes
+    codeCounters,
+    nodes
   };
 }
 
@@ -200,6 +315,7 @@ async function insertOrgChart(
       status: payload.status,
       authorName: payload.authorName || user.full_name,
       ownerUserId: user.id,
+      codeCounters: payload.codeCounters,
       createdAt: rawChart.createdAt || now,
       updatedAt: now,
       nodes: payload.nodes
@@ -335,7 +451,8 @@ export function registerOrgChartRoutes(router: Router): void {
     }
 
     const incoming = ctx.req.body?.orgChart;
-    const validated = validateOrgChartPayload(incoming);
+    const validated = validateOrgChartPayload(incoming, id);
+    await assertNoSubOrgCycles(ctx, id, validated.nodes);
     const requestedCode = normalizeCode(incoming?.code);
     let effectiveCode = access.code;
 
@@ -362,6 +479,7 @@ export function registerOrgChartRoutes(router: Router): void {
       status: validated.status,
       authorName: validated.authorName || user.full_name,
       ownerUserId: access.ownerUserId,
+      codeCounters: validated.codeCounters,
       updatedAt: now,
       nodes: validated.nodes
     };

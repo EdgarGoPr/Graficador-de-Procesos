@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.7.0 – Organigramas QA (P0): Integridad, Undo/Redo, Modal Eliminar y Reglas (2026-12-09) · `PST-134`
+
+Rama: `fix/organigramas-qa`. **Sin migraciones de base.** Incremento **MINOR** por remediación de integridad y nuevas capacidades retrocompatibles (`feat`).
+
+**Qué cambió**
+- **Modal accesible de confirmación al eliminar (`OrgChartDeleteModal.tsx`):** reemplaza `window.confirm` con `role="dialog"`, foco atrapado y cierre con `Escape`; solicita confirmación siempre (mostrando código y nombre), ofrece eliminar toda la rama o reasignar dependientes a otra unidad válida, y deja la selección vacía (`selectedNodeId = null`).
+- **Historial Undo / Redo de 50 pasos (`orgChartHistory.ts`, `useOrgChartStore.ts`, `OrgChartEditor.tsx`):** soporta `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl+Y` y botones visibles en barra cubriendo crear, editar, mover, cambiar de superior, eliminar, Auto-Ordenar y orientación, sin perder historial tras autoguardado.
+- **Validaciones, `trim()` y contadores persistentes (`codeCounters`):** nombre obligatorio (`aria-invalid` + indicador en nodo), códigos únicos case-insensitive, `trim()` en cliente y backend (`PUT`/`POST`), y contadores persistentes por prefijo (`UO`/`STF`/`CRG`) que nunca reutilizan códigos eliminados.
+- **Reglas estructurales y sub-organigramas:** `Staff` sin subordinados ni pares de línea y cargo `"Asesor/a"` por defecto; exclusión de `STAFF`/`POSITION`/descendientes en *Depende jerárquicamente de* con etiquetas enriquecidas (`UO-10 — Datos · F. Martínez (Empleado)`); avisos no bloqueantes (> 1 raíz o jerarquía igual/menor); y bloqueo de ciclos `A → B → A` o autorreferencias en sub-organigramas.
+
 ## 3.6.1 – Ajuste visual en tarjetas de Organigrama (2026-12-09) · `PST-133`
 
 Rama: `main`. **Sin migraciones de base.** Incremento **PATCH** por ajuste visual (`fix`).

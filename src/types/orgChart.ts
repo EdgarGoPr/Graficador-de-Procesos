@@ -47,6 +47,8 @@ export interface OrgChartFile {
   ownerUserId?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Último correlativo usado por prefijo (UO, STF, CRG) para no reutilizar códigos borrados. */
+  codeCounters?: Record<string, number>;
   nodes: OrgChartNode[];
 }
 

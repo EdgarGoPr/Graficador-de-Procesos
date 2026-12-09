@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildOrgChartTemplateNodes,
+  canBeParentUnit,
   findOrgNodeOverlaps,
+  formatParentOptionLabel,
+  getOrgChartStructureWarnings,
   layoutOrgChartNodes,
   nextOrgUnitCode,
-  wouldCreateCycle
+  seedCodeCounters,
+  validateOrgChartUnits,
+  wouldCreateCycle,
+  wouldCreateOrgChartCycle
 } from '../src/services/orgChartLayout';
 import type { OrganizationUnitCatalogItem } from '../src/types/catalogs';
 import type { OrgChartNode } from '../src/types/orgChart';
@@ -113,5 +119,44 @@ describe('Motor de Layout de Organigramas (PST-129)', () => {
     expect(built).toHaveLength(2);
     expect(built[1].parentId).toBe(built[0].id);
     expect(findOrgNodeOverlaps(built)).toEqual([]);
+  });
+
+  it('valida nombres obligatorios, códigos únicos, contadores sin reutilización y reglas estructurales (PST-134)', () => {
+    const nodes: OrgChartNode[] = [
+      { ...unit('r1', 'UO-01', null), unitKind: 'OFFICE' },
+      { ...unit('r2', 'UO-05', null), unitKind: 'EXECUTIVE' },
+      { ...unit('d1', 'UO-05', 'r1'), name: '   ', unitKind: 'DEPARTMENT' },
+      unit('stf', 'STF-01', 'r2', true),
+      { ...unit('pos', 'CRG-01', 'r2'), unitKind: 'POSITION', holderName: 'F. Martínez', roleTitle: 'Empleado' }
+    ];
+
+    const validation = validateOrgChartUnits(nodes);
+    expect(validation.emptyNameIds).toContain('d1');
+    expect(validation.duplicateCodeIds).toEqual(expect.arrayContaining(['r2', 'd1']));
+
+    // Contadores preservados impiden reutilizar UO-02 aunque no esté en nodes
+    const counters = seedCodeCounters(nodes, { UO: 7 });
+    expect(nextOrgUnitCode(nodes, 'DEPARTMENT', false, counters)).toBe('UO-08');
+
+    // Exclusión de Staff y Puesto como superiores + etiqueta enriquecida
+    expect(canBeParentUnit(nodes[3])).toBe(false);
+    expect(canBeParentUnit(nodes[4])).toBe(false);
+    expect(canBeParentUnit(nodes[0])).toBe(true);
+    expect(formatParentOptionLabel(nodes[4])).toBe('CRG-01 — pos · F. Martínez (Empleado)');
+
+    // Avisos no bloqueantes: múltiples raíces y jerarquía invertida
+    const warnings = getOrgChartStructureWarnings(nodes);
+    expect(warnings.some((w) => w.code === 'MULTI_ROOT')).toBe(true);
+    expect(warnings.some((w) => w.code === 'HIERARCHY_ORDER')).toBe(true);
+
+    // Prevención de ciclos entre organigramas A -> B -> A
+    const chartMap: Record<string, OrgChartNode[]> = {
+      A: [{ ...unit('a1', 'UO-01', null), linkedOrgChartId: 'B' }],
+      B: [{ ...unit('b1', 'UO-01', null), linkedOrgChartId: 'C' }],
+      C: [unit('c1', 'UO-01', null)]
+    };
+    expect(wouldCreateOrgChartCycle('A', 'A', chartMap)).toBe(true);
+    expect(wouldCreateOrgChartCycle('C', 'A', chartMap)).toBe(true);
+    expect(wouldCreateOrgChartCycle('A', 'C', chartMap)).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   ExternalLink,
   GitFork,
@@ -12,7 +13,16 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
-import { getDescendantIds } from '../../services/orgChartLayout';
+import {
+  canBeParentUnit,
+  formatParentOptionLabel,
+  getDescendantIds,
+  getOrgChartStructureWarnings,
+  isStaffNode,
+  validateOrgChartUnits,
+  wouldCreateOrgChartCycle
+} from '../../services/orgChartLayout';
+import { OrgChartService } from '../../services/orgChartService';
 import type { OrgChartStatus, OrgUnitKind } from '../../types/orgChart';
 
 interface OrgChartPropertiesPanelProps {
@@ -37,29 +47,76 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
     selectedNodeId,
     orgChartList,
     linkedProjects,
+    nodesCacheByChartId,
     setCurrentOrgChart,
     openOrgChart,
     addUnitNode,
     updateUnitNode,
     reparentUnitNode,
-    deleteUnitSubtree
+    requestDeleteNode,
+    pushHistorySnapshot
   } = useOrgChartStore();
   const { openProject } = useProjectStore();
   const { acquireCanvasLock, currentUser } = useAuthStore();
   const { setActiveView, showNotification } = useUiStore();
 
   const [activeTab, setActiveTab] = useState<'UNIT' | 'CHART' | 'PROCESSES'>('UNIT');
+  const [subOrgNodesMap, setSubOrgNodesMap] = useState<Record<string, typeof currentOrgChart extends null ? never : NonNullable<typeof currentOrgChart>['nodes']>>({});
+
+  // Hidrata caché de nodos de otros organigramas disponibles para detectar ciclos A -> B -> A al instante
+  useEffect(() => {
+    setSubOrgNodesMap((prev) => ({ ...prev, ...nodesCacheByChartId }));
+  }, [nodesCacheByChartId]);
+
+  useEffect(() => {
+    if (!currentOrgChart || activeTab !== 'UNIT') return;
+    const missingIds = orgChartList
+      .map((o) => o.id)
+      .filter((id) => id !== currentOrgChart.id && !subOrgNodesMap[id] && !nodesCacheByChartId[id]);
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    Promise.allSettled(missingIds.map((id) => OrgChartService.get(id))).then((results) => {
+      if (cancelled) return;
+      const fetched: Record<string, typeof currentOrgChart.nodes> = {};
+      results.forEach((res) => {
+        if (res.status === 'fulfilled' && res.value?.orgChart) {
+          fetched[res.value.orgChart.id] = res.value.orgChart.nodes;
+        }
+      });
+      if (Object.keys(fetched).length > 0) {
+        setSubOrgNodesMap((prev) => ({ ...prev, ...fetched }));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, currentOrgChart?.id, orgChartList, nodesCacheByChartId]);
 
   const selectedNode = useMemo(
     () => currentOrgChart?.nodes.find((n) => n.id === selectedNodeId) || null,
     [currentOrgChart, selectedNodeId]
   );
 
+  const selectedIsStaff = selectedNode ? isStaffNode(selectedNode) : false;
+
   const validParents = useMemo(() => {
     if (!currentOrgChart || !selectedNode) return [];
     const descendants = getDescendantIds(currentOrgChart.nodes, selectedNode.id);
-    return currentOrgChart.nodes.filter((n) => n.id !== selectedNode.id && !descendants.has(n.id));
+    return currentOrgChart.nodes.filter(
+      (n) => n.id !== selectedNode.id && !descendants.has(n.id) && canBeParentUnit(n)
+    );
   }, [currentOrgChart, selectedNode]);
+
+  const unitValidation = useMemo(
+    () => (currentOrgChart ? validateOrgChartUnits(currentOrgChart.nodes) : { emptyNameIds: [], duplicateCodeIds: [] }),
+    [currentOrgChart]
+  );
+
+  const structureWarnings = useMemo(
+    () => (currentOrgChart ? getOrgChartStructureWarnings(currentOrgChart.nodes) : []),
+    [currentOrgChart]
+  );
 
   const linkedForSelected = useMemo(() => {
     if (!selectedNode) return [];
@@ -68,6 +125,15 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
   if (!currentOrgChart) return null;
   const canEdit = currentPermission === 'EDITOR';
+
+  const isSelectedNameEmpty = Boolean(selectedNode && unitValidation.emptyNameIds.includes(selectedNode.id));
+  const isSelectedCodeDuplicate = Boolean(selectedNode && unitValidation.duplicateCodeIds.includes(selectedNode.id));
+
+  const updateChartMeta = (patch: Partial<typeof currentOrgChart>, burstKey: string) => {
+    if (!canEdit) return;
+    pushHistorySnapshot('Editar ficha del organigrama', burstKey);
+    setCurrentOrgChart({ ...currentOrgChart, ...patch });
+  };
 
   const handleOpenLinkedProject = async (fileName: string) => {
     const summary = useProjectStore.getState().projectList.find((p) => p.fileName === fileName);
@@ -85,11 +151,45 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
   const handleDeleteNode = () => {
     if (!selectedNode || !canEdit) return;
-    const hasChildren = currentOrgChart.nodes.some((n) => n.parentId === selectedNode.id);
-    if (hasChildren && !window.confirm(`"${selectedNode.name}" tiene unidades dependientes. ¿Eliminar toda la rama?`)) {
+    requestDeleteNode(selectedNode.id);
+  };
+
+  const handleSelectLinkedSubOrg = async (nextSubId: string) => {
+    if (!selectedNode || !canEdit) return;
+    if (!nextSubId) {
+      updateUnitNode(selectedNode.id, { linkedOrgChartId: undefined });
       return;
     }
-    deleteUnitSubtree(selectedNode.id);
+    if (nextSubId === currentOrgChart.id) {
+      showNotification('Un organigrama no puede vincularse consigo mismo.', 'warning');
+      return;
+    }
+
+    let nextMap = { ...subOrgNodesMap, [currentOrgChart.id]: currentOrgChart.nodes };
+    if (!nextMap[nextSubId]) {
+      try {
+        const res = await OrgChartService.get(nextSubId);
+        nextMap = { ...nextMap, [nextSubId]: res.orgChart.nodes };
+        setSubOrgNodesMap(nextMap);
+      } catch {
+        // Si falla la carga, se delega igualmente la validación al backend al guardar
+      }
+    }
+
+    const simulatedCurrentNodes = currentOrgChart.nodes.map((n) =>
+      n.id === selectedNode.id ? { ...n, linkedOrgChartId: nextSubId } : n
+    );
+    nextMap[currentOrgChart.id] = simulatedCurrentNodes;
+
+    if (wouldCreateOrgChartCycle(currentOrgChart.id, nextSubId, nextMap)) {
+      showNotification(
+        'No podés vincular ese sub-organigrama porque genera una referencia circular (A → B → A).',
+        'warning'
+      );
+      return;
+    }
+
+    updateUnitNode(selectedNode.id, { linkedOrgChartId: nextSubId });
   };
 
   return (
@@ -151,6 +251,26 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {structureWarnings.length > 0 && (
+          <div
+            role="status"
+            className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 space-y-1"
+          >
+            <div className="flex items-center gap-1.5 font-bold text-amber-400">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>Avisos de estructura ({structureWarnings.length})</span>
+            </div>
+            <ul className="list-disc pl-4 space-y-0.5 text-[10px] leading-snug">
+              {structureWarnings.slice(0, 4).map((w, idx) => (
+                <li key={`${w.code}_${w.nodeId || idx}`}>{w.message}</li>
+              ))}
+              {structureWarnings.length > 4 && (
+                <li>Y {structureWarnings.length - 4} aviso(s) más…</li>
+              )}
+            </ul>
+          </div>
+        )}
+
         {activeTab === 'UNIT' && (
           <>
             {!selectedNode ? (
@@ -165,24 +285,42 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
+                      disabled={selectedIsStaff}
                       onClick={() => addUnitNode(selectedNode.id, 'DEPARTMENT', false)}
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer"
+                      title={
+                        selectedIsStaff
+                          ? 'Una unidad Asesoría / Staff no puede tener subordinados de línea'
+                          : 'Agregar unidad subordinada'
+                      }
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Subordinado</span>
                     </button>
                     <button
                       type="button"
+                      disabled={selectedIsStaff}
                       onClick={() => addUnitNode(selectedNode.id, 'STAFF', true)}
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/40 text-xs font-bold cursor-pointer"
+                      title={
+                        selectedIsStaff
+                          ? 'Una unidad Asesoría / Staff no puede tener subordinados'
+                          : 'Agregar asesoría / Staff lateral'
+                      }
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Staff / Asesor</span>
                     </button>
                     <button
                       type="button"
+                      disabled={selectedIsStaff}
                       onClick={() => addUnitNode(selectedNode.parentId, selectedNode.unitKind, false)}
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
+                      title={
+                        selectedIsStaff
+                          ? 'El botón Par de línea está deshabilitado para unidades Staff'
+                          : 'Agregar unidad par al mismo nivel'
+                      }
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Par (mismo nivel)</span>
@@ -205,10 +343,23 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   <input
                     type="text"
                     disabled={!canEdit}
+                    aria-invalid={isSelectedNameEmpty}
+                    aria-describedby={isSelectedNameEmpty ? 'org-unit-name-error' : undefined}
                     value={selectedNode.name}
-                    onChange={(e) => updateUnitNode(selectedNode.id, { name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                    onChange={(e) =>
+                      updateUnitNode(selectedNode.id, { name: e.target.value }, `unit_${selectedNode.id}_name`)
+                    }
+                    className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${
+                      isSelectedNameEmpty
+                        ? 'border-rose-500 focus:border-rose-400'
+                        : 'border-theme-border focus:border-theme-accent'
+                    }`}
                   />
+                  {isSelectedNameEmpty && (
+                    <p id="org-unit-name-error" className="mt-1 text-[11px] font-medium text-rose-400">
+                      El nombre de la unidad es obligatorio.
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -219,10 +370,23 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     <input
                       type="text"
                       disabled={!canEdit}
+                      aria-invalid={isSelectedCodeDuplicate}
+                      aria-describedby={isSelectedCodeDuplicate ? 'org-unit-code-error' : undefined}
                       value={selectedNode.code}
-                      onChange={(e) => updateUnitNode(selectedNode.id, { code: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-mono text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                      onChange={(e) =>
+                        updateUnitNode(selectedNode.id, { code: e.target.value }, `unit_${selectedNode.id}_code`)
+                      }
+                      className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs font-mono text-theme-text focus:outline-none disabled:opacity-60 ${
+                        isSelectedCodeDuplicate
+                          ? 'border-rose-500 focus:border-rose-400'
+                          : 'border-theme-border focus:border-theme-accent'
+                      }`}
                     />
+                    {isSelectedCodeDuplicate && (
+                      <p id="org-unit-code-error" className="mt-1 text-[10px] font-medium text-rose-400 leading-tight">
+                        Código duplicado en este organigrama.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="text-[10px] font-mono font-bold uppercase text-theme-text-muted block mb-1">
@@ -276,7 +440,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     type="text"
                     disabled={!canEdit}
                     value={selectedNode.roleTitle || ''}
-                    onChange={(e) => updateUnitNode(selectedNode.id, { roleTitle: e.target.value })}
+                    onChange={(e) =>
+                      updateUnitNode(selectedNode.id, { roleTitle: e.target.value }, `unit_${selectedNode.id}_role`)
+                    }
                     placeholder="Ej: Director Legal / Jefe de Mesa"
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
                   />
@@ -290,7 +456,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     type="text"
                     disabled={!canEdit}
                     value={selectedNode.holderName || ''}
-                    onChange={(e) => updateUnitNode(selectedNode.id, { holderName: e.target.value })}
+                    onChange={(e) =>
+                      updateUnitNode(selectedNode.id, { holderName: e.target.value }, `unit_${selectedNode.id}_holder`)
+                    }
                     placeholder="Nombre del responsable (opcional)"
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
                   />
@@ -309,7 +477,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     <option value="">(Nivel raíz / sin superior)</option>
                     {validParents.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.code} — {p.name}
+                        {formatParentOptionLabel(p)}
                       </option>
                     ))}
                   </select>
@@ -343,7 +511,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     rows={3}
                     disabled={!canEdit}
                     value={selectedNode.description || ''}
-                    onChange={(e) => updateUnitNode(selectedNode.id, { description: e.target.value })}
+                    onChange={(e) =>
+                      updateUnitNode(selectedNode.id, { description: e.target.value }, `unit_${selectedNode.id}_desc`)
+                    }
                     placeholder="Misión, funciones o alcance de esta oficina..."
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
                   />
@@ -356,19 +526,26 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   <select
                     disabled={!canEdit}
                     value={selectedNode.linkedOrgChartId || ''}
-                    onChange={(e) =>
-                      updateUnitNode(selectedNode.id, { linkedOrgChartId: e.target.value || undefined })
-                    }
+                    onChange={(e) => void handleSelectLinkedSubOrg(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
                   >
                     <option value="">Ninguno</option>
                     {orgChartList
                       .filter((o) => o.id !== currentOrgChart.id)
-                      .map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.code} — {o.title}
-                        </option>
-                      ))}
+                      .map((o) => {
+                        const simulatedNodes = currentOrgChart.nodes.map((n) =>
+                          n.id === selectedNode.id ? { ...n, linkedOrgChartId: o.id } : n
+                        );
+                        const circular = wouldCreateOrgChartCycle(currentOrgChart.id, o.id, {
+                          ...subOrgNodesMap,
+                          [currentOrgChart.id]: simulatedNodes
+                        });
+                        return (
+                          <option key={o.id} value={o.id} disabled={circular}>
+                            {o.code} — {o.title}{circular ? ' (referencia circular)' : ''}
+                          </option>
+                        );
+                      })}
                   </select>
                   {selectedNode.linkedOrgChartId && (
                     <button
@@ -395,10 +572,21 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
               <input
                 type="text"
                 disabled={!canEdit}
+                aria-invalid={!currentOrgChart.title.trim()}
+                aria-describedby={!currentOrgChart.title.trim() ? 'org-chart-title-error' : undefined}
                 value={currentOrgChart.title}
-                onChange={(e) => setCurrentOrgChart({ ...currentOrgChart, title: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
+                onChange={(e) => updateChartMeta({ title: e.target.value }, `chart_${currentOrgChart.id}_title`)}
+                className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${
+                  !currentOrgChart.title.trim()
+                    ? 'border-rose-500 focus:border-rose-400'
+                    : 'border-theme-border focus:border-theme-accent'
+                }`}
               />
+              {!currentOrgChart.title.trim() && (
+                <p id="org-chart-title-error" className="mt-1 text-[11px] font-medium text-rose-400">
+                  El título del organigrama es obligatorio.
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -410,7 +598,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   type="text"
                   disabled={!canEdit}
                   value={currentOrgChart.code}
-                  onChange={(e) => setCurrentOrgChart({ ...currentOrgChart, code: e.target.value })}
+                  onChange={(e) => updateChartMeta({ code: e.target.value }, `chart_${currentOrgChart.id}_code`)}
                   className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-mono text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
                 />
               </div>
@@ -422,7 +610,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   type="text"
                   disabled={!canEdit}
                   value={currentOrgChart.version}
-                  onChange={(e) => setCurrentOrgChart({ ...currentOrgChart, version: e.target.value })}
+                  onChange={(e) => updateChartMeta({ version: e.target.value }, `chart_${currentOrgChart.id}_version`)}
                   className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-mono text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
                 />
               </div>
@@ -436,7 +624,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 type="text"
                 disabled={!canEdit}
                 value={currentOrgChart.organizationName}
-                onChange={(e) => setCurrentOrgChart({ ...currentOrgChart, organizationName: e.target.value })}
+                onChange={(e) =>
+                  updateChartMeta({ organizationName: e.target.value }, `chart_${currentOrgChart.id}_org`)
+                }
                 className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
               />
             </div>
@@ -449,7 +639,9 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 type="text"
                 disabled={!canEdit}
                 value={currentOrgChart.scopeUnit}
-                onChange={(e) => setCurrentOrgChart({ ...currentOrgChart, scopeUnit: e.target.value })}
+                onChange={(e) =>
+                  updateChartMeta({ scopeUnit: e.target.value }, `chart_${currentOrgChart.id}_scope`)
+                }
                 className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
               />
             </div>
@@ -462,7 +654,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                 disabled={!canEdit}
                 value={currentOrgChart.status}
                 onChange={(e) =>
-                  setCurrentOrgChart({ ...currentOrgChart, status: e.target.value as OrgChartStatus })
+                  updateChartMeta({ status: e.target.value as OrgChartStatus }, `chart_${currentOrgChart.id}_status`)
                 }
                 className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:border-theme-accent disabled:opacity-60"
               >

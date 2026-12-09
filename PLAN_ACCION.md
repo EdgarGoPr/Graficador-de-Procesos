@@ -3352,3 +3352,160 @@ El usuario solicita invertir el foco para priorizar a la persona y su cargo dent
 1. `npm run build` (`tsc`, `tsc -p tsconfig.server.json`, `vite build`, `check-bundle.cjs` y Excel de historias) sin errores.
 2. `npm test` completo en verde.
 3. Validación visual en el editor de organigramas: la tarjeta muestra `[UO-01] [🏢 Nombre de la oficina / unidad]`, debajo el **nombre del titular en negro/negrita** y debajo su **cargo**.
+
+---
+
+## 41. Hoja de Ruta Técnica: Remediación Integral QA del Módulo de Organigramas (`P0` a `P3`, `PST-134` a `PST-137`)
+
+> **Estado:** ✅ Aprobado por el usuario (`P0 → P1 → P2 → P3`). **P0 (`V 3.7.0`, `PST-134`) implementado**; en curso `P1 → P3` en rama `fix/organigramas-qa`.
+> **Rama:** `fix/organigramas-qa` (1 commit por fase `P0 → P1 → P2 → P3`; en `P2` se agrega la migración `008_org_chart_governance.sql`, que debe aplicarse en Neon antes del merge final a `main`).
+> **Compatibilidad:** todos los organigramas ya guardados en Neon (`schemaVersion: '1.0.0'`) siguen abriendo sin pérdida de datos; los campos nuevos son opcionales y se hidratan con valores seguros al leer.
+
+### 41.1. Diagnóstico Resumido del Estado Actual
+
+- **Eliminación y selección:** `OrgChartPropertiesPanel.tsx` usa `window.confirm` solo si la unidad tiene hijos; al eliminar, `deleteUnitSubtree` selecciona automáticamente `laidOut[0]` (la raíz). `openOrgChart` también selecciona `nodes[0]` al abrir.
+- **Historial:** `useOrgChartStore.ts` no posee pila de Deshacer/Rehacer; el autoguardado (`900 ms`) dispara `saveCurrentOrgChart` sin historial.
+- **Validaciones y códigos:** no hay validación obligatoria de nombre ni `trim()` sistemático ni unicidad de código dentro del organigrama. `nextOrgUnitCode` toma `max + 1` sobre los nodos vivos, por lo que al borrar la última unidad se reutiliza su código.
+- **Reglas jerárquicas y Staff:** el botón **+ Staff** y **+ Subordinado** siguen visibles en nodos Staff; "Depende de" incluye Staff y Puestos; no hay avisos de jerarquía invertida ni de múltiples raíces ni detección de ciclos entre sub-organigramas.
+- **Layout Staff y orientación:** en `orgChartLayout.ts`, `placeTB` coloca los Staff entre el padre y la columna de hijos usando una banda horizontal donde las aristas `smoothstep` pueden cruzarse; cambiar de orientación recalcula desde cero y puede perder ajustes manuales; no hay `fitView` tras Auto-Ordenar/orientación/Nueva Raíz ni centrado en nodos nuevos.
+- **React Flow Dark Mode y UI:** `OrgChartEditor.tsx` usa `<Controls />` y `<MiniMap />` sin estilos de tema ni textos en español; la clase `.light` de React Flow genera contraste roto en controles y minimapa; el `VersionBadge` (`bottom-2 right-3 z-40`) queda tapado por el toast (`md:bottom-5 md:right-5 z-50`).
+- **Control documental ISO 9001/45001 (7.5):** faltan campos de control (`preparedBy`, `reviewedBy`, `approvedBy`, `approvedAt`, `effectiveDate`, `changeReason`), versionado automático `mayor.menor`, bloqueo de edición en `APPROVED`/`EFFECTIVE`, flujo *"Crear nueva revisión"*, tabla/historial de versiones y rol `APPROVER` (*Revisor/Aprobador*) en `org_chart_members`. `OrgChartMembersModal.tsx` desborda horizontalmente el botón "Agregar" y no cierra con `Escape`/clic afuera.
+- **Búsqueda, teclado, móvil y accesibilidad:** `CommandPaletteModal.tsx` no indexa organigramas; `OrgChartDashboard.tsx` no busca por titulares/unidades; falta `Delete`/`Escape`/flechas/drag-to-reparent en el lienzo, breadcrumbs de sub-organigramas, menú compacto en móvil (`< lg`) y `htmlFor`/`aria-label` completos.
+
+---
+
+### 41.2. Fase P0 · Integridad y Seguridad de los Datos (`PST-134`)
+
+1. **Modal accesible de eliminación (`src/components/orgchart/OrgChartDeleteModal.tsx`):**
+   - Reemplaza `window.confirm` al eliminar unidades desde el panel o con `Suprimir`/`Retroceso`.
+   - `role="dialog"`, `aria-modal="true"`, foco atrapado (`Tab`/`Shift+Tab`) y cierre con `Escape`.
+   - Pide confirmación **siempre** (con o sin dependientes), mostrando `code` y `name` de la unidad.
+   - Si tiene dependientes, muestra el conteo exacto de unidades afectadas y ofrece dos opciones:
+     - **(a) Eliminar toda la rama** (`unit + N dependientes`);
+     - **(b) Reasignar dependientes** a otra unidad elegida de un `<select>` válido (excluyendo la unidad eliminada y sus descendientes, o moviéndolos a nivel raíz).
+   - Al confirmar, deja `selectedNodeId: null` (el panel queda en `"Seleccioná una unidad…"`), nunca selecciona la raíz automáticamente.
+2. **Deshacer / Rehacer (`src/services/orgChartHistory.ts`, `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartEditor.tsx`):**
+   - Pila `past` / `future` en memoria de hasta **50 pasos** (`MAX_ORG_HISTORY = 50`).
+   - Captura snapshot antes de: crear unidad, editar propiedades (con coalescing de 600 ms para no saturar al tipear), mover nodo (`onNodeDragStart` / `onNodeDragStop`), reasignar superior, eliminar/reasignar, `Auto-Ordenar` y cambiar orientación.
+   - El autoguardado (`saveCurrentOrgChart`) no borra ni bloquea el historial.
+   - Atajos `Ctrl/Cmd+Z` y `Ctrl/Cmd+Shift+Z` / `Ctrl+Y` (cuando el foco no está editando texto en un `<input>`/`<textarea>`) + botones visibles **Deshacer** y **Rehacer** en la barra del editor.
+3. **Validaciones y códigos persistentes (`src/types/orgChart.ts`, `src/services/orgChartLayout.ts`, `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/orgchart/OrgUnitNode.tsx`, `server/routes/orgCharts.ts`):**
+   - **Nombre obligatorio:** validación en cliente (`aria-invalid` + mensaje inline en el campo y aviso visual en el nodo si viniera vacío) y rechazo en servidor (`400`) si alguna unidad tiene `name.trim() === ''`.
+   - **`trim()` sistemático:** se aplica `.trim()` a `title`, `organizationName`, `scopeUnit`, `changeReason`, y a `code`, `name`, `roleTitle`, `holderName`, `description` de cada nodo antes de guardar en cliente y en servidor.
+   - **Código único en el organigrama:** validación instantánea (case-insensitive) en el panel con `aria-invalid` y rechazo `400` en servidor si hay duplicados.
+   - **Contador persistente `codeCounters`:** nuevo campo opcional `codeCounters?: Record<string, number>` en `OrgChartFile` (ej. `{ UO: 5, STF: 2, CRG: 1 }`). Al generar un código nuevo se usa `Math.max(codeCounters[prefix], maxExistente) + 1`, se guarda en `codeCounters` y **nunca se reutilizan códigos eliminados**; los organigramas ya guardados inicializan el contador automáticamente sin alterar sus códigos actuales.
+4. **Reglas estructurales (`src/services/orgChartLayout.ts`, `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/orgchart/OrgUnitNode.tsx`, `server/routes/orgCharts.ts`):**
+   - **Staff sin subordinados de línea:** cuando la unidad es `STAFF` (`isStaff || unitKind === 'STAFF'`), se ocultan/deshabilitan **+ Subordinado** y **+ Par** tanto en la tarjeta como en el panel; el cargo por defecto de un Staff nuevo pasa a ser **`"Asesor/a"`**.
+   - **Filtro de superiores en "Depende jerárquicamente de":** excluye unidades `STAFF`, `POSITION` (*Puesto / Cargo*), la propia unidad y todos sus descendientes; cada opción se formatea como `"UO-10 — Datos · F. Martínez (Empleado)"`.
+   - **Avisos no bloqueantes en el panel:**
+     - más de una raíz (`nodes.filter(n => !n.parentId).length > 1`);
+     - unidad dependiente de otra de **igual o menor jerarquía** (`EXECUTIVE` > `MANAGEMENT` > `DEPARTMENT` > `OFFICE` > `POSITION`).
+   - **Sin referencias circulares en Sub-organigrama:** impide vincular un organigrama a sí mismo y recorre la cadena `linkedOrgChartId` (cliente + validación en `PUT /api/org-charts/:id`) para rechazar ciclos `A → B → A`.
+
+**Archivos P0:** `src/types/orgChart.ts`, `src/services/orgChartLayout.ts`, `src/services/orgChartHistory.ts` (nuevo), `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartDeleteModal.tsx` (nuevo), `src/components/orgchart/OrgUnitNode.tsx`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/orgchart/OrgChartEditor.tsx`, `server/routes/orgCharts.ts`, `tests-client/orgChartLayout.test.ts`, `tests-client/orgChartHistory.test.ts` (nuevo), `tests/org-charts.test.ts`.
+
+---
+
+### 41.3. Fase P1 · Diseño y Visualización (`PST-135`)
+
+1. **Disposición geométrica limpia del Staff (`src/services/orgChartLayout.ts`, `src/components/orgchart/OrgChartEditor.tsx`):**
+   - **Vertical (`TB`):** el Staff se ubica al **costado derecho** de su superior (separado horizontalmente del tronco central), a mitad de camino vertical entre la tarjeta del superior y el nivel de los hijos regulares (`y = parentY + ORG_NODE_HEIGHT + STAFF_MID_Y`), unido mediante una línea punteada horizontal/ortogonal desde el lateral del superior (`right` → `left`), garantizando que nunca se cruce ni tape la línea vertical hacia los hijos.
+   - **Horizontal (`LR`):** el Staff se ubica debajo de su superior, a mitad de camino horizontal entre el superior y la columna siguiente, unido con línea punteada limpia desde el borde inferior (`bottom` → `top` o `left`) sin cruzar conectores de línea.
+   - Al crear un Staff nuevo desde cualquier nodo, se aplica inmediatamente esta misma regla geométrica.
+2. **Orientación reversible, `fitView` y centrado inteligente (`src/types/orgChart.ts`, `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartEditor.tsx`):**
+   - Campo opcional `positionsByDirection?: Partial<Record<'TB' | 'LR', Record<string, { x: number; y: number }>>>` en `OrgChartFile`: cada orientación conserva sus posiciones manuales de forma independiente (o recalcula determinísticamente para nodos nuevos), de modo que alternar `TB → LR → TB` restaura exactamente el diseño previo.
+   - Tras cambiar orientación, `Auto-Ordenar` o `Nueva Raíz`, ejecutar `fitView({ padding: 0.15, duration: 300 })`.
+   - Al crear una unidad nueva, si su centro queda fuera del área visible actual del lienzo, centrar suavemente la vista sobre ella con `setCenter(..., { duration: 300 })`.
+3. **Tema oscuro de React Flow y controles en español (`src/components/orgchart/OrgChartEditor.tsx`, `src/styles/index.css`):**
+   - Configurar `colorMode={theme}` y estilos con variables `--theme-*` para `.ps-org-flow`:
+     - Controles propios/estilizados con `bg-theme-surface`, `border-theme-border`, `text-theme-text` y `title`/`aria-label` en español: **Acercar**, **Alejar**, **Ajustar vista**, **Bloquear edición** / **Desbloquear edición**.
+     - `<MiniMap>` con fondo oscuro/del tema (`bgColor`), `maskColor` semitransparente y `nodeColor` usando el `colorHex` de cada unidad.
+4. **Textos en tarjetas y encabezado (`src/components/orgchart/OrgUnitNode.tsx`, `src/components/layout/Header.tsx`):**
+   - Agregar `title` con el texto completo en cada campo truncado (oficina, titular, cargo).
+   - Permitir hasta **2 líneas** (`line-clamp-2`) en el nombre de la unidad/oficina y ajustar `ORG_NODE_HEIGHT` (`132 px`) para mantener holgura en el layout.
+   - En `Header.tsx`, ampliar el contenedor del título del organigrama (`max-w-md xl:max-w-xl`) y agregar `title={currentOrgChart.title}` para evitar cortes prematuros como `"Dir…"`.
+5. **Avisos emergentes sin tapar la versión (`src/App.tsx`):**
+   - Ajustar la posición del toast en escritorio de `md:bottom-5` a `md:bottom-12` para que quede siempre por encima de `VersionBadge` (`bottom-2 right-3`).
+
+**Archivos P1:** `src/types/orgChart.ts`, `src/services/orgChartLayout.ts`, `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgUnitNode.tsx`, `src/components/orgchart/OrgChartEditor.tsx`, `src/components/layout/Header.tsx`, `src/App.tsx`, `src/styles/index.css`, `tests-client/orgChartLayout.test.ts`.
+
+---
+
+### 41.4. Fase P2 · Control de Documentos ISO 9001 7.5 / ISO 45001 7.5 (`PST-136`)
+
+1. **Migración `db/migrations/008_org_chart_governance.sql` + `scripts/neon_schema.sql`:**
+   - Amplía el `CHECK` de `org_chart_members.permission_level` para permitir `'APPROVER'` (`Revisor/Aprobador`), manteniendo retrocompatibilidad con `'EDITOR'` y `'READ_ONLY'`.
+   - Crea la tabla `org_chart_revisions` (`id`, `org_chart_id`, `version`, `status`, `author_name`, `reviewed_by`, `approved_by`, `approved_at`, `effective_date`, `change_reason`, `snapshot JSONB`, `created_at`), con RLS y `GRANT SELECT, INSERT, UPDATE, DELETE TO processtudio_app`.
+   - Realiza *backfill* idempotente de una revisión inicial para los organigramas ya existentes que no tengan historial.
+2. **Ficha documental y versionado automático `mayor.menor` (`src/types/orgChart.ts`, `server/routes/orgCharts.ts`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/layout/Header.tsx`, `src/components/orgchart/OrgChartDashboard.tsx`):**
+   - Nuevos campos opcionales en `OrgChartFile`: `preparedBy` (*Elaborado por*), `reviewedBy` (*Revisado por*), `reviewedAt`, `approvedBy` (*Aprobado por*, usuario + fecha registrados por el servidor al aprobar), `approvedAt`, `effectiveDate` (*Fecha de vigencia*), `changeReason` (*Motivo del cambio*).
+   - **Versión de solo lectura** normalizada siempre a formato `mayor.menor` (`1.0`, `1.1`, `2.0`), mostrada unificadamente como `v1.0` en encabezado, dashboard y ficha.
+   - Regla automática en servidor (y reflejada en store):
+     - al guardar modificaciones de contenido en `DRAFT` o `IN_REVIEW`, sube la versión menor (`1.0 → 1.1`);
+     - al aprobar (`→ APPROVED`), sube la versión mayor (`1.x → 2.0`) y registra una entrada inmutable en `org_chart_revisions`.
+3. **Flujo de estados y bloqueo de solo lectura (`server/routes/orgCharts.ts`, `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartEditor.tsx`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`):**
+   - Transiciones controladas: `DRAFT` → `IN_REVIEW` → `APPROVED` → `EFFECTIVE`.
+   - En estado `APPROVED` o `EFFECTIVE`, el lienzo y el panel quedan en **solo lectura** (en UI y rechazado con `403` en `PUT /api/org-charts/:id`).
+   - Solo usuarios con rol `APPROVER` en `org_chart_members` o `ADMIN` pueden pasar a `APPROVED` / `EFFECTIVE` (registrando `approvedBy` + `approvedAt` desde la sesión del servidor).
+   - Botón **"Crear nueva revisión"** (`POST /api/org-charts/:id/revisions`): conserva la versión aprobada en `org_chart_revisions`, pasa el organigrama activo a `DRAFT` y sube la versión menor (`2.0 → 2.1`) para poder editar.
+4. **Historial de versiones (`src/components/orgchart/OrgChartPropertiesPanel.tsx` / `OrgChartHistoryModal.tsx`, `server/routes/orgCharts.ts`):**
+   - Endpoints `GET /api/org-charts/:id/revisions` y `POST /api/org-charts/:id/revisions/:revId/restore`.
+   - Lista de revisiones con fecha, versión, autor, revisor/aprobador, estado y motivo, con acciones **Ver** (vista previa de solo lectura) y **Restaurar** (con modal de confirmación, generando nueva revisión en `DRAFT` para no destruir el historial).
+5. **Modal de Editores y Revisores/Aprobadores (`src/components/orgchart/OrgChartMembersModal.tsx`):**
+   - Incorpora el rol **`APPROVER` ("Revisor/Aprobador")**.
+   - Corrige el desborde horizontal del formulario de alta (`min-w-0` y grid/flex adaptable para que el botón **Agregar** siempre entre completo).
+   - Cierra con `Escape` y clic afuera (sobre el backdrop).
+   - Al ser todos los organigramas visibles en lectura para la organización, el selector de alta ofrece **Editor** y **Revisor/Aprobador** (y quitar permiso revierte a lectura base), conservando compatibilidad de lectura si algún registro previo tenía `READ_ONLY`.
+
+**Archivos P2:** `db/migrations/008_org_chart_governance.sql` (nuevo), `scripts/neon_schema.sql`, `tests/helpers.ts`, `src/types/orgChart.ts`, `server/routes/orgCharts.ts`, `src/services/orgChartService.ts`, `src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/orgchart/OrgChartEditor.tsx`, `src/components/orgchart/OrgChartMembersModal.tsx`, `src/components/orgchart/OrgChartDashboard.tsx`, `src/components/layout/Header.tsx`, `tests/org-charts.test.ts`.
+
+---
+
+### 41.5. Fase P3 · Usabilidad, Búsqueda, Celular, Accesibilidad y Validación de Calidad (`PST-137`)
+
+1. **Búsqueda global y en listado (`server/routes/orgCharts.ts`, `src/services/orgChartService.ts`, `src/components/modals/CommandPaletteModal.tsx`, `src/components/orgchart/OrgChartDashboard.tsx`):**
+   - Nuevo endpoint `GET /api/org-charts/search-index` (devuelve `orgChartId`, `orgCode`, `orgTitle`, `nodeId`, `nodeCode`, `unitName`, `holderName`, `roleTitle`) y campo `searchText` en `GET /api/org-charts` para filtrar también por titular y unidad en `OrgChartDashboard.tsx`.
+   - En `CommandPaletteModal.tsx`, al elegir una unidad de organigrama, abre el organigrama, selecciona `nodeId` y centra el lienzo en ese nodo.
+2. **Interacción en el lienzo (`src/components/orgchart/OrgChartEditor.tsx`, `src/components/orgchart/OrgUnitNode.tsx`, `src/store/useOrgChartStore.ts`):**
+   - `Delete` / `Backspace` (fuera de inputs) abren `OrgChartDeleteModal` para el nodo seleccionado.
+   - `Escape` quita la selección (`selectNode(null)`).
+   - **Arrastrar sobre otro nodo para cambiar superior:** en `onNodeDragStop`, si la tarjeta cae sobre otro nodo válido (no Staff, no Puesto, no descendiente), abre confirmación accesible para reasignar `parentId`; si se cancela, vuelve a su posición. Además, se ocultan los puntos visuales engañosos de los handles (`opacity-0 pointer-events-none`) para que no parezcan conectables a mano.
+   - **Corrección de condición de carrera tras Subordinado / Par / Staff:** `addUnitNode` actualiza grafo y `selectedNodeId` atómicamente; `onNodesChange` ignora cambios de selección internos de React Flow para evitar que un re-render borre la selección recién creada.
+3. **Navegación en Sub-organigramas (`src/store/useOrgChartStore.ts`, `src/components/orgchart/OrgChartEditor.tsx`):**
+   - Pila `orgBreadcrumbs` en store + barra de ruta en el editor (`"ORG-0002 › UO-02 › ORG-0001"`) con clic a cualquier nivel y botón **"Volver al origen"**.
+   - Al abrir cualquier organigrama o sub-organigrama, `selectedNodeId` arranca en `null` (sin autoseleccionar la raíz).
+4. **Experiencia móvil y tablet (`< lg`, `360 / 390 / 768 px`) (`src/components/orgchart/OrgChartEditor.tsx`, `src/components/common/MobileDrawer.tsx`):**
+   - Por debajo de `lg`, panel lateral como `BottomSheet` (móvil) o `MobileDrawer` (tablet), abierto al seleccionar una unidad y con cierre por gesto o botón.
+   - Barra de acciones secundaria colapsada en un menú **"⋯"** en móvil/tablet; botones táctiles con mínimo `44×44 px` (`min-h-11 min-w-11`); lienzo al 100 % del ancho sin scroll horizontal.
+5. **Accesibilidad (`src/components/orgchart/OrgUnitNode.tsx`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/orgchart/OrgChartEditor.tsx`):**
+   - `aria-label` completo en cada tarjeta (`"UO-02, Infraestructura y Tecnología, Rodolfo Jabase, Director"`).
+   - `aria-label` en todos los botones de acción del panel y en cada muestra de color.
+   - `<label htmlFor="...">` + `id` en todos los campos de formulario del módulo.
+   - Navegación por teclado entre nodos con `Tab` y flechas (`ArrowUp` → superior, `ArrowDown` → primer hijo, `ArrowLeft`/`ArrowRight` → hermanos).
+6. **Ayuda de calidad de datos (`src/services/orgChartQuality.ts` nuevo, `src/components/orgchart/OrgChartQualityModal.tsx` nuevo, `tests-client/orgChartQuality.test.ts` nuevo):**
+   - Botón **"Validar organigrama"** con informe navegable (clic en un ítem → selecciona y centra el nodo) detectando:
+     - unidades sin titular o sin dotación;
+     - nombres duplicados o con espacios múltiples/en extremos;
+     - errores frecuentes de ortografía/abreviaturas en cargos en español;
+     - Staff con subordinados;
+     - niveles jerárquicos invertidos/iguales;
+     - más de una raíz;
+     - ciclos entre sub-organigramas.
+
+**Archivos P3:** `server/routes/orgCharts.ts`, `src/services/orgChartService.ts`, `src/services/orgChartQuality.ts` (nuevo), `src/store/useOrgChartStore.ts`, `src/components/modals/CommandPaletteModal.tsx`, `src/components/orgchart/OrgChartDashboard.tsx`, `src/components/orgchart/OrgChartEditor.tsx`, `src/components/orgchart/OrgUnitNode.tsx`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/orgchart/OrgChartQualityModal.tsx` (nuevo), `tests-client/orgChartQuality.test.ts` (nuevo).
+
+---
+
+### 41.6. Evaluación de Diseño Futura (Solo para Evaluar — No Incluida en Implementación)
+
+> **Propuesta conceptual ISO 9001 7.2 (no se implementa sin confirmación explícita):**
+> Actualmente cada tarjeta `OrgChartNode` combina la **Unidad organizativa** (área, dotación, dependencias) con el **Puesto/Titular** (cargo, persona). A futuro, separar **`OrgUnit` (Unidad/Oficina)** como contenedor de **`OrgPosition` (Puesto/Cargo, persona, perfil y competencias ISO 9001 7.2)** evitaría repetir el nombre del área cuando una misma oficina tiene varios cargos o puestos vacantes, y permitiría vincular procesos tanto a una oficina completa como a un puesto específico dentro de ella. Si te interesa, lo planificamos aparte después de cerrar P0–P3.
+
+---
+
+### 41.7. Versionado SemVer Propuesto por Fase
+
+- `P0` (`PST-134`): **`3.7.0`** (`MINOR`: agrega Undo/Redo, modal de reasignación, contadores persistentes y validaciones).
+- `P1` (`PST-135`): **`3.8.0`** (`MINOR`: nuevo layout lateral de Staff, posiciones por orientación y soporte dark mode).
+- `P2` (`PST-136`): **`3.9.0`** (`MINOR`: flujo documental ISO 9001/45001, historial de revisiones, rol Aprobador y migración `008`).
+- `P3` (`PST-137`): **`3.10.0`** (`MINOR`: búsqueda global, drag-to-reparent, breadcrumbs, móvil 44 px, teclado y validador de calidad).

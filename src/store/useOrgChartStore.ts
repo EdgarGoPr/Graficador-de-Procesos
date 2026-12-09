@@ -1,10 +1,20 @@
 import { create } from 'zustand';
 import { OrgChartService } from '../services/orgChartService';
 import {
+  bumpCodeCounters,
+  canBeParentUnit,
+  getDescendantIds,
   layoutOrgChartNodes,
   nextOrgUnitCode,
+  seedCodeCounters,
+  validateOrgChartUnits,
   wouldCreateCycle
 } from '../services/orgChartLayout';
+import {
+  createOrgSnapshot,
+  pushOrgHistory,
+  type OrgChartSnapshot
+} from '../services/orgChartHistory';
 import { apiErrorMessage } from '../services/apiClient';
 import { useUiStore } from './useUiStore';
 import type {
@@ -18,18 +28,48 @@ import type {
 } from '../types/orgChart';
 
 let orgAutoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let lastBurstKey = '';
+let lastBurstAt = 0;
+
+export function trimOrgChartFields(chart: OrgChartFile): OrgChartFile {
+  return {
+    ...chart,
+    code: (chart.code || '').trim(),
+    title: (chart.title || '').trim(),
+    organizationName: (chart.organizationName || '').trim(),
+    scopeUnit: (chart.scopeUnit || '').trim(),
+    version: (chart.version || '1.0').trim(),
+    authorName: (chart.authorName || '').trim(),
+    nodes: chart.nodes.map((n) => ({
+      ...n,
+      code: (n.code || '').trim(),
+      name: (n.name || '').trim(),
+      roleTitle: n.roleTitle !== undefined ? n.roleTitle.trim() : undefined,
+      holderName: n.holderName !== undefined ? n.holderName.trim() : undefined,
+      description: n.description !== undefined ? n.description.trim() : undefined
+    }))
+  };
+}
 
 interface OrgChartStoreState {
   orgChartList: OrgChartSummary[];
   currentOrgChart: OrgChartFile | null;
+  nodesCacheByChartId: Record<string, OrgChartNode[]>;
   currentPermission: OrgChartPermission;
   isOwner: boolean;
   selectedNodeId: string | null;
+  pendingDeleteNodeId: string | null;
   linkedProjects: OrgChartLinkedProjectRef[];
   isLoading: boolean;
   isSaving: boolean;
   hasUnsavedChanges: boolean;
   lastSavedAt: string | null;
+
+  // Historial Undo / Redo (mínimo 50 pasos)
+  past: OrgChartSnapshot[];
+  future: OrgChartSnapshot[];
+  canUndo: boolean;
+  canRedo: boolean;
 
   loadOrgChartList: () => Promise<void>;
   openOrgChart: (id: string) => Promise<boolean>;
@@ -38,15 +78,23 @@ interface OrgChartStoreState {
   duplicateOrgChart: (id: string, title?: string) => Promise<string | null>;
   deleteOrgChart: (id: string) => Promise<boolean>;
   refreshLinkedProjects: (id?: string) => Promise<void>;
-  setCurrentOrgChart: (chart: OrgChartFile, skipSave?: boolean) => void;
+  setCurrentOrgChart: (chart: OrgChartFile, skipSave?: boolean, snapshotDesc?: string, burstKey?: string) => void;
   clearCurrentOrgChart: () => void;
   selectNode: (nodeId: string | null) => void;
+  requestDeleteNode: (nodeId: string | null) => void;
+
+  // Historial
+  pushHistorySnapshot: (description?: string, burstKey?: string) => void;
+  undo: () => boolean;
+  redo: () => boolean;
+  clearHistory: () => void;
 
   // Edición de unidades del árbol
   addUnitNode: (parentId: string | null, unitKind?: OrgUnitKind, isStaff?: boolean) => string | null;
-  updateUnitNode: (nodeId: string, updates: Partial<OrgChartNode>) => void;
+  updateUnitNode: (nodeId: string, updates: Partial<OrgChartNode>, burstKey?: string) => void;
+  moveUnitPosition: (nodeId: string, position: { x: number; y: number }, pushUndo?: boolean) => void;
   reparentUnitNode: (nodeId: string, newParentId: string | null) => boolean;
-  deleteUnitSubtree: (nodeId: string) => void;
+  deleteUnitNode: (nodeId: string, mode: 'subtree' | 'reassign', reassignParentId?: string | null) => void;
   applyAutoLayout: (direction?: OrgChartLayoutDirection) => void;
 }
 
@@ -54,17 +102,30 @@ function notifyErr(err: unknown, fallback: string) {
   useUiStore.getState().showNotification(apiErrorMessage(err, fallback), 'error');
 }
 
+function scheduleAutoSave(saveFn: () => Promise<boolean>) {
+  if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
+  orgAutoSaveTimer = setTimeout(() => {
+    saveFn();
+  }, 900);
+}
+
 export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   orgChartList: [],
   currentOrgChart: null,
+  nodesCacheByChartId: {},
   currentPermission: 'READ_ONLY',
   isOwner: false,
   selectedNodeId: null,
+  pendingDeleteNodeId: null,
   linkedProjects: [],
   isLoading: false,
   isSaving: false,
   hasUnsavedChanges: false,
   lastSavedAt: null,
+  past: [],
+  future: [],
+  canUndo: false,
+  canRedo: false,
 
   loadOrgChartList: async () => {
     try {
@@ -79,15 +140,25 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     set({ isLoading: true });
     try {
       const res = await OrgChartService.get(id);
-      const chart = res.orgChart;
-      set({
+      const rawChart = res.orgChart;
+      const chart: OrgChartFile = {
+        ...rawChart,
+        codeCounters: seedCodeCounters(rawChart.nodes, rawChart.codeCounters)
+      };
+      set((s) => ({
         currentOrgChart: chart,
+        nodesCacheByChartId: { ...s.nodesCacheByChartId, [chart.id]: chart.nodes },
         currentPermission: res.access.permission,
         isOwner: res.access.isOwner,
         selectedNodeId: chart.nodes[0]?.id || null,
+        pendingDeleteNodeId: null,
         hasUnsavedChanges: false,
-        isLoading: false
-      });
+        isLoading: false,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false
+      }));
       get().refreshLinkedProjects(id);
       return true;
     } catch (err) {
@@ -100,18 +171,28 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   createOrgChart: async (payload: Partial<OrgChartFile>) => {
     set({ isSaving: true });
     try {
-      const res = await OrgChartService.create(payload);
+      const initialNodes = payload.nodes || [];
+      const res = await OrgChartService.create({
+        ...payload,
+        codeCounters: seedCodeCounters(initialNodes, payload.codeCounters)
+      });
       await get().loadOrgChartList();
-      set({
+      set((s) => ({
         currentOrgChart: res.orgChart,
+        nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
         currentPermission: 'EDITOR',
         isOwner: true,
         selectedNodeId: res.orgChart.nodes[0]?.id || null,
+        pendingDeleteNodeId: null,
         linkedProjects: [],
         hasUnsavedChanges: false,
         lastSavedAt: new Date().toISOString(),
-        isSaving: false
-      });
+        isSaving: false,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false
+      }));
       if (res.codeReassignedFrom) {
         useUiStore
           .getState()
@@ -131,14 +212,40 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
   saveCurrentOrgChart: async () => {
     const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart || currentPermission !== 'EDITOR') return false;
+
+    const trimmed = trimOrgChartFields(currentOrgChart);
+    if (!trimmed.title) {
+      useUiStore.getState().showNotification('El título del organigrama no puede estar vacío.', 'warning');
+      return false;
+    }
+    const { emptyNameIds, duplicateCodeIds } = validateOrgChartUnits(trimmed.nodes);
+    if (emptyNameIds.length > 0) {
+      useUiStore
+        .getState()
+        .showNotification('Completá el nombre de todas las unidades antes de guardar.', 'warning');
+      return false;
+    }
+    if (duplicateCodeIds.length > 0) {
+      useUiStore
+        .getState()
+        .showNotification('Hay códigos de unidad repetidos. Corregilos antes de guardar.', 'warning');
+      return false;
+    }
+
     set({ isSaving: true });
     try {
-      const res = await OrgChartService.save(currentOrgChart.id, currentOrgChart);
-      set({
-        currentOrgChart: res.orgChart,
-        hasUnsavedChanges: false,
-        lastSavedAt: new Date().toISOString(),
-        isSaving: false
+      const res = await OrgChartService.save(trimmed.id, trimmed);
+      // Importante: nunca borrar past/future al autoguardar (PST-134)
+      set((s) => {
+        const latest = s.currentOrgChart;
+        const stillMatches = latest && latest.id === res.orgChart.id && !s.hasUnsavedChanges;
+        return {
+          currentOrgChart: stillMatches ? res.orgChart : latest,
+          nodesCacheByChartId: { ...s.nodesCacheByChartId, [res.orgChart.id]: res.orgChart.nodes },
+          hasUnsavedChanges: false,
+          lastSavedAt: new Date().toISOString(),
+          isSaving: false
+        };
       });
       await get().loadOrgChartList();
       return true;
@@ -166,7 +273,16 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       await OrgChartService.remove(id);
       const { currentOrgChart } = get();
       if (currentOrgChart?.id === id) {
-        set({ currentOrgChart: null, selectedNodeId: null, linkedProjects: [] });
+        set({
+          currentOrgChart: null,
+          selectedNodeId: null,
+          pendingDeleteNodeId: null,
+          linkedProjects: [],
+          past: [],
+          future: [],
+          canUndo: false,
+          canRedo: false
+        });
       }
       await get().loadOrgChartList();
       useUiStore.getState().showNotification('Organigrama eliminado.', 'info');
@@ -191,39 +307,134 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     }
   },
 
-  setCurrentOrgChart: (chart: OrgChartFile, skipSave = false) => {
-    const canEdit = get().currentPermission === 'EDITOR';
-    set({ currentOrgChart: chart, hasUnsavedChanges: canEdit && !skipSave });
-    if (skipSave || !canEdit) return;
+  pushHistorySnapshot: (description = 'Cambio en organigrama', burstKey?: string) => {
+    const { currentOrgChart, currentPermission, past } = get();
+    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
+    const now = Date.now();
+    if (burstKey && burstKey === lastBurstKey && now - lastBurstAt < 800) {
+      lastBurstAt = now;
+      return;
+    }
+    lastBurstKey = burstKey || '';
+    lastBurstAt = now;
+    const nextPast = pushOrgHistory(past, createOrgSnapshot(currentOrgChart, description));
+    set({
+      past: nextPast,
+      future: [],
+      canUndo: nextPast.length > 0,
+      canRedo: false
+    });
+  },
 
-    if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
-    orgAutoSaveTimer = setTimeout(() => {
-      get().saveCurrentOrgChart();
-    }, 900);
+  undo: () => {
+    const { past, future, currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || currentPermission !== 'EDITOR' || past.length === 0) return false;
+    const prev = past[past.length - 1];
+    const nextPast = past.slice(0, -1);
+    const nextFuture = [createOrgSnapshot(currentOrgChart, prev.description), ...future].slice(0, 50);
+    lastBurstKey = '';
+    set((s) => ({
+      currentOrgChart: prev.chart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [prev.chart.id]: prev.chart.nodes },
+      selectedNodeId:
+        s.selectedNodeId && prev.chart.nodes.some((n) => n.id === s.selectedNodeId) ? s.selectedNodeId : null,
+      past: nextPast,
+      future: nextFuture,
+      canUndo: nextPast.length > 0,
+      canRedo: nextFuture.length > 0,
+      hasUnsavedChanges: true
+    }));
+    scheduleAutoSave(get().saveCurrentOrgChart);
+    return true;
+  },
+
+  redo: () => {
+    const { past, future, currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || currentPermission !== 'EDITOR' || future.length === 0) return false;
+    const nextSnap = future[0];
+    const nextFuture = future.slice(1);
+    const nextPast = pushOrgHistory(past, createOrgSnapshot(currentOrgChart, nextSnap.description));
+    lastBurstKey = '';
+    set((s) => ({
+      currentOrgChart: nextSnap.chart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextSnap.chart.id]: nextSnap.chart.nodes },
+      selectedNodeId:
+        s.selectedNodeId && nextSnap.chart.nodes.some((n) => n.id === s.selectedNodeId) ? s.selectedNodeId : null,
+      past: nextPast,
+      future: nextFuture,
+      canUndo: nextPast.length > 0,
+      canRedo: nextFuture.length > 0,
+      hasUnsavedChanges: true
+    }));
+    scheduleAutoSave(get().saveCurrentOrgChart);
+    return true;
+  },
+
+  clearHistory: () => {
+    lastBurstKey = '';
+    set({ past: [], future: [], canUndo: false, canRedo: false });
+  },
+
+  setCurrentOrgChart: (chart: OrgChartFile, skipSave = false, snapshotDesc?: string, burstKey?: string) => {
+    const canEdit = get().currentPermission === 'EDITOR';
+    if (canEdit && !skipSave && snapshotDesc) {
+      get().pushHistorySnapshot(snapshotDesc, burstKey);
+    }
+    set((s) => ({
+      currentOrgChart: chart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [chart.id]: chart.nodes },
+      hasUnsavedChanges: canEdit && !skipSave
+    }));
+    if (skipSave || !canEdit) return;
+    scheduleAutoSave(get().saveCurrentOrgChart);
   },
 
   clearCurrentOrgChart: () => {
     if (orgAutoSaveTimer) clearTimeout(orgAutoSaveTimer);
+    lastBurstKey = '';
     set({
       orgChartList: [],
       currentOrgChart: null,
+      nodesCacheByChartId: {},
       currentPermission: 'READ_ONLY',
       isOwner: false,
       selectedNodeId: null,
+      pendingDeleteNodeId: null,
       linkedProjects: [],
-      hasUnsavedChanges: false
+      hasUnsavedChanges: false,
+      past: [],
+      future: [],
+      canUndo: false,
+      canRedo: false
     });
   },
 
   selectNode: (nodeId: string | null) => set({ selectedNodeId: nodeId }),
 
+  requestDeleteNode: (nodeId: string | null) => set({ pendingDeleteNodeId: nodeId }),
+
   addUnitNode: (parentId: string | null, unitKind: OrgUnitKind = 'DEPARTMENT', isStaff = false) => {
-    const { currentOrgChart, currentPermission, setCurrentOrgChart } = get();
+    const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart || currentPermission !== 'EDITOR') return null;
+
+    if (parentId) {
+      const parent = currentOrgChart.nodes.find((n) => n.id === parentId);
+      if (parent && !canBeParentUnit(parent)) {
+        useUiStore
+          .getState()
+          .showNotification('Una unidad Staff o Puesto no puede tener subordinados de línea.', 'warning');
+        return null;
+      }
+    }
+
+    get().pushHistorySnapshot(isStaff ? 'Agregar unidad Staff' : 'Agregar unidad');
 
     const effectiveKind: OrgUnitKind = isStaff ? 'STAFF' : unitKind;
     const id = `org_unit_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    const code = nextOrgUnitCode(currentOrgChart.nodes, effectiveKind, isStaff);
+    const seeded = seedCodeCounters(currentOrgChart.nodes, currentOrgChart.codeCounters);
+    const code = nextOrgUnitCode(currentOrgChart.nodes, effectiveKind, isStaff, seeded);
+    const nextCounters = bumpCodeCounters(currentOrgChart.nodes, code, seeded);
+
     const defaultName = isStaff
       ? 'Nueva Asesoría / Staff'
       : effectiveKind === 'POSITION'
@@ -238,7 +449,11 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       id,
       code,
       name: defaultName,
-      roleTitle: effectiveKind === 'POSITION' ? defaultName : 'Responsable de Unidad',
+      roleTitle: isStaff
+        ? 'Asesor/a'
+        : effectiveKind === 'POSITION'
+        ? defaultName
+        : 'Responsable de Unidad',
       unitKind: effectiveKind,
       isStaff,
       parentId,
@@ -248,26 +463,72 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
     };
 
     const laidOut = layoutOrgChartNodes([...currentOrgChart.nodes, newNode], currentOrgChart.layoutDirection);
-    setCurrentOrgChart({ ...currentOrgChart, nodes: laidOut });
-    set({ selectedNodeId: id });
+    const nextChart: OrgChartFile = {
+      ...currentOrgChart,
+      codeCounters: nextCounters,
+      nodes: laidOut
+    };
+
+    lastBurstKey = '';
+    set((s) => ({
+      currentOrgChart: nextChart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
+      selectedNodeId: id,
+      hasUnsavedChanges: true
+    }));
+    scheduleAutoSave(get().saveCurrentOrgChart);
     return id;
   },
 
-  updateUnitNode: (nodeId: string, updates: Partial<OrgChartNode>) => {
-    const { currentOrgChart, currentPermission, setCurrentOrgChart } = get();
+  updateUnitNode: (nodeId: string, updates: Partial<OrgChartNode>, burstKey?: string) => {
+    const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart || currentPermission !== 'EDITOR') return;
 
-    const updatedNodes = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, ...updates } : n));
-    const needsRelayout = updates.isStaff !== undefined || updates.unitKind !== undefined || updates.parentId !== undefined;
-    const finalNodes = needsRelayout
-      ? layoutOrgChartNodes(updatedNodes, currentOrgChart.layoutDirection)
-      : updatedNodes;
+    get().pushHistorySnapshot('Editar unidad', burstKey);
 
-    setCurrentOrgChart({ ...currentOrgChart, nodes: finalNodes });
+    let updatedNodes = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, ...updates } : n));
+    const needsRelayout = updates.isStaff !== undefined || updates.unitKind !== undefined || updates.parentId !== undefined;
+    if (needsRelayout) {
+      updatedNodes = layoutOrgChartNodes(updatedNodes, currentOrgChart.layoutDirection);
+    }
+
+    const nextCounters =
+      updates.code !== undefined
+        ? bumpCodeCounters(updatedNodes, updates.code, currentOrgChart.codeCounters)
+        : currentOrgChart.codeCounters;
+
+    const nextChart: OrgChartFile = {
+      ...currentOrgChart,
+      codeCounters: nextCounters,
+      nodes: updatedNodes
+    };
+
+    set((s) => ({
+      currentOrgChart: nextChart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
+      hasUnsavedChanges: true
+    }));
+    scheduleAutoSave(get().saveCurrentOrgChart);
+  },
+
+  moveUnitPosition: (nodeId: string, position: { x: number; y: number }, pushUndo = false) => {
+    const { currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
+    if (pushUndo) {
+      get().pushHistorySnapshot('Mover unidad');
+    }
+    const nextNodes = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, position } : n));
+    const nextChart: OrgChartFile = { ...currentOrgChart, nodes: nextNodes };
+    set((s) => ({
+      currentOrgChart: nextChart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
+      hasUnsavedChanges: true
+    }));
+    scheduleAutoSave(get().saveCurrentOrgChart);
   },
 
   reparentUnitNode: (nodeId: string, newParentId: string | null) => {
-    const { currentOrgChart, currentPermission, setCurrentOrgChart } = get();
+    const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart || currentPermission !== 'EDITOR') return false;
     if (wouldCreateCycle(currentOrgChart.nodes, nodeId, newParentId)) {
       useUiStore
@@ -275,46 +536,90 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
         .showNotification('No podés mover una unidad debajo de sí misma ni de sus subordinadas.', 'warning');
       return false;
     }
-
-    const updated = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, parentId: newParentId } : n));
-    const laidOut = layoutOrgChartNodes(updated, currentOrgChart.layoutDirection);
-    setCurrentOrgChart({ ...currentOrgChart, nodes: laidOut });
-    return true;
-  },
-
-  deleteUnitSubtree: (nodeId: string) => {
-    const { currentOrgChart, currentPermission, selectedNodeId, setCurrentOrgChart } = get();
-    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
-
-    const toDelete = new Set<string>([nodeId]);
-    let added = true;
-    while (added) {
-      added = false;
-      for (const n of currentOrgChart.nodes) {
-        if (n.parentId && toDelete.has(n.parentId) && !toDelete.has(n.id)) {
-          toDelete.add(n.id);
-          added = true;
-        }
+    if (newParentId) {
+      const targetParent = currentOrgChart.nodes.find((n) => n.id === newParentId);
+      if (targetParent && !canBeParentUnit(targetParent)) {
+        useUiStore
+          .getState()
+          .showNotification('Una unidad Staff o Puesto / Cargo no puede tener subordinados.', 'warning');
+        return false;
       }
     }
 
-    const remaining = currentOrgChart.nodes.filter((n) => !toDelete.has(n.id));
-    const laidOut = layoutOrgChartNodes(remaining, currentOrgChart.layoutDirection);
-    setCurrentOrgChart({ ...currentOrgChart, nodes: laidOut });
-    if (selectedNodeId && toDelete.has(selectedNodeId)) {
-      set({ selectedNodeId: laidOut[0]?.id || null });
+    get().pushHistorySnapshot('Cambiar superior jerárquico');
+    const updated = currentOrgChart.nodes.map((n) => (n.id === nodeId ? { ...n, parentId: newParentId } : n));
+    const laidOut = layoutOrgChartNodes(updated, currentOrgChart.layoutDirection);
+    const nextChart: OrgChartFile = { ...currentOrgChart, nodes: laidOut };
+    lastBurstKey = '';
+    set((s) => ({
+      currentOrgChart: nextChart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
+      hasUnsavedChanges: true
+    }));
+    scheduleAutoSave(get().saveCurrentOrgChart);
+    return true;
+  },
+
+  deleteUnitNode: (nodeId: string, mode: 'subtree' | 'reassign', reassignParentId: string | null = null) => {
+    const { currentOrgChart, currentPermission } = get();
+    if (!currentOrgChart || currentPermission !== 'EDITOR') return;
+
+    const target = currentOrgChart.nodes.find((n) => n.id === nodeId);
+    if (!target) return;
+
+    const seeded = seedCodeCounters(currentOrgChart.nodes, currentOrgChart.codeCounters);
+    get().pushHistorySnapshot(mode === 'subtree' ? `Eliminar rama ${target.code}` : `Eliminar ${target.code}`);
+
+    let remaining: OrgChartNode[];
+    if (mode === 'subtree') {
+      const descendants = getDescendantIds(currentOrgChart.nodes, nodeId);
+      descendants.add(nodeId);
+      remaining = currentOrgChart.nodes.filter((n) => !descendants.has(n.id));
+    } else {
+      const safeTarget = reassignParentId && reassignParentId !== nodeId ? reassignParentId : null;
+      remaining = currentOrgChart.nodes
+        .filter((n) => n.id !== nodeId)
+        .map((n) => (n.parentId === nodeId ? { ...n, parentId: safeTarget } : n));
     }
+
+    const laidOut = layoutOrgChartNodes(remaining, currentOrgChart.layoutDirection);
+    const nextChart: OrgChartFile = {
+      ...currentOrgChart,
+      codeCounters: seeded,
+      nodes: laidOut
+    };
+
+    lastBurstKey = '';
+    set((s) => ({
+      currentOrgChart: nextChart,
+      nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
+      // Nunca seleccionar automáticamente otro nodo ni la raíz después de eliminar (PST-134)
+      selectedNodeId: null,
+      pendingDeleteNodeId: null,
+      hasUnsavedChanges: true
+    }));
+    scheduleAutoSave(get().saveCurrentOrgChart);
   },
 
   applyAutoLayout: (direction?: OrgChartLayoutDirection) => {
-    const { currentOrgChart, currentPermission, setCurrentOrgChart } = get();
+    const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart) return;
     const nextDir = direction || currentOrgChart.layoutDirection;
-    const laidOut = layoutOrgChartNodes(currentOrgChart.nodes, nextDir);
     if (currentPermission === 'EDITOR') {
-      setCurrentOrgChart({ ...currentOrgChart, layoutDirection: nextDir, nodes: laidOut });
+      get().pushHistorySnapshot(direction ? `Cambiar orientación a ${nextDir}` : 'Auto-ordenar organigrama');
+    }
+    const laidOut = layoutOrgChartNodes(currentOrgChart.nodes, nextDir);
+    const nextChart: OrgChartFile = { ...currentOrgChart, layoutDirection: nextDir, nodes: laidOut };
+    lastBurstKey = '';
+    if (currentPermission === 'EDITOR') {
+      set((s) => ({
+        currentOrgChart: nextChart,
+        nodesCacheByChartId: { ...s.nodesCacheByChartId, [nextChart.id]: nextChart.nodes },
+        hasUnsavedChanges: true
+      }));
+      scheduleAutoSave(get().saveCurrentOrgChart);
     } else {
-      set({ currentOrgChart: { ...currentOrgChart, layoutDirection: nextDir, nodes: laidOut } });
+      set({ currentOrgChart: nextChart });
     }
   }
 }));

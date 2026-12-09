@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   Controls,
@@ -17,8 +17,10 @@ import {
   Download,
   FileJson,
   Plus,
+  Redo2,
   SlidersHorizontal,
   Sparkles,
+  Undo2,
   Users
 } from 'lucide-react';
 import { useIsMobile } from '../../hooks/useBreakpoint';
@@ -34,6 +36,7 @@ import { computeSafeScale, expandToIntegerRect, EXPORT_MARGIN, unionRects } from
 import { setPngDpi } from '../../utils/pngMetadata';
 import type { SheetSnap } from '../../utils/bottomSheetSnap';
 import { BottomSheet } from '../common/BottomSheet';
+import { OrgChartDeleteModal } from './OrgChartDeleteModal';
 import { OrgChartMembersModal } from './OrgChartMembersModal';
 import { OrgChartPropertiesPanel } from './OrgChartPropertiesPanel';
 import { OrgUnitNode, type OrgUnitFlowNodeData } from './OrgUnitNode';
@@ -47,10 +50,18 @@ const OrgChartEditorInner: React.FC = () => {
     currentPermission,
     isOwner,
     selectedNodeId,
+    pendingDeleteNodeId,
     linkedProjects,
+    canUndo,
+    canRedo,
     selectNode,
     addUnitNode,
-    setCurrentOrgChart,
+    moveUnitPosition,
+    pushHistorySnapshot,
+    undo,
+    redo,
+    requestDeleteNode,
+    deleteUnitNode,
     applyAutoLayout,
     openOrgChart
   } = useOrgChartStore();
@@ -65,6 +76,39 @@ const OrgChartEditorInner: React.FC = () => {
 
   const canEdit = currentPermission === 'EDITOR';
   const canManageMembers = currentUser?.role === 'ADMIN' || isOwner;
+
+  const pendingDeleteUnit = useMemo(
+    () =>
+      pendingDeleteNodeId && currentOrgChart
+        ? currentOrgChart.nodes.find((n) => n.id === pendingDeleteNodeId) || null
+        : null,
+    [currentOrgChart, pendingDeleteNodeId]
+  );
+
+  // Atajos de teclado globales para Undo / Redo en el editor de Organigramas
+  useEffect(() => {
+    if (!currentOrgChart || !canEdit) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (pendingDeleteNodeId || isMembersOpen) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentOrgChart?.id, canEdit, pendingDeleteNodeId, isMembersOpen, undo, redo]);
 
   const linkedCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -140,23 +184,10 @@ const OrgChartEditorInner: React.FC = () => {
 
   const handleNodesChange = (changes: NodeChange[]) => {
     if (!canEdit) return;
-    let moved = false;
-    const posMap = new Map(currentOrgChart.nodes.map((n) => [n.id, n.position]));
     for (const ch of changes) {
-      if (ch.type === 'position' && ch.position && ch.dragging === false) {
-        posMap.set(ch.id, ch.position);
-        moved = true;
-      } else if (ch.type === 'position' && ch.position) {
-        posMap.set(ch.id, ch.position);
-        moved = true;
+      if (ch.type === 'position' && ch.position) {
+        moveUnitPosition(ch.id, ch.position, false);
       }
-    }
-    if (moved) {
-      const nextNodes = currentOrgChart.nodes.map((n) => ({
-        ...n,
-        position: posMap.get(n.id) || n.position
-      }));
-      setCurrentOrgChart({ ...currentOrgChart, nodes: nextNodes });
     }
   };
 
@@ -247,14 +278,41 @@ const OrgChartEditorInner: React.FC = () => {
           </button>
 
           {canEdit && (
-            <button
-              type="button"
-              onClick={() => addUnitNode(null, 'EXECUTIVE', false)}
-              className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nueva Raíz</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => addUnitNode(null, 'EXECUTIVE', false)}
+                className="flex items-center gap-1 px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nueva Raíz</span>
+              </button>
+
+              <div className="flex items-center gap-1 border-l border-theme-border pl-1.5">
+                <button
+                  type="button"
+                  onClick={() => undo()}
+                  disabled={!canUndo}
+                  title="Deshacer (Ctrl/Cmd+Z)"
+                  aria-label="Deshacer"
+                  className="flex items-center gap-1 px-2 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">Deshacer</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => redo()}
+                  disabled={!canRedo}
+                  title="Rehacer (Ctrl/Cmd+Shift+Z)"
+                  aria-label="Rehacer"
+                  className="flex items-center gap-1 px-2 py-1.5 min-h-10 md:min-h-0 rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">Rehacer</span>
+                </button>
+              </div>
+            </>
           )}
         </div>
 
@@ -344,6 +402,9 @@ const OrgChartEditorInner: React.FC = () => {
             edges={flowEdges}
             nodeTypes={ORG_NODE_TYPES}
             onNodesChange={handleNodesChange}
+            onNodeDragStart={(_, node) => {
+              if (canEdit) pushHistorySnapshot(`Mover unidad ${node.id}`);
+            }}
             onNodeClick={(_, n) => {
               selectNode(n.id);
               if (isMobile) {
@@ -389,6 +450,17 @@ const OrgChartEditorInner: React.FC = () => {
         orgChartId={currentOrgChart.id}
         orgChartTitle={`${currentOrgChart.code} — ${currentOrgChart.title}`}
         isOwner={isOwner}
+      />
+
+      <OrgChartDeleteModal
+        isOpen={Boolean(pendingDeleteUnit)}
+        unit={pendingDeleteUnit}
+        allNodes={currentOrgChart.nodes}
+        onClose={() => requestDeleteNode(null)}
+        onConfirmDelete={(mode, reassignParentId) => {
+          if (!pendingDeleteUnit) return;
+          deleteUnitNode(pendingDeleteUnit.id, mode, reassignParentId);
+        }}
       />
     </div>
   );

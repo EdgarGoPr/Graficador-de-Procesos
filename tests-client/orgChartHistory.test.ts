@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_ORG_HISTORY, createOrgSnapshot, pushOrgHistory } from '../src/services/orgChartHistory';
+import type { OrgChartFile } from '../src/types/orgChart';
+
+vi.mock('../src/services/orgChartService', () => ({
+  OrgChartService: {
+    list: vi.fn(async () => []),
+    get: vi.fn(),
+    create: vi.fn(),
+    save: vi.fn(async (_id: string, chart: OrgChartFile) => ({
+      id: chart.id,
+      code: chart.code,
+      orgChart: { ...chart, updatedAt: '2026-12-09T12:00:00.000Z' }
+    })),
+    duplicate: vi.fn(),
+    remove: vi.fn(),
+    listMembers: vi.fn(),
+    setMemberPermission: vi.fn(),
+    removeMember: vi.fn(),
+    listLinkedProjects: vi.fn(async () => [])
+  }
+}));
+
+vi.mock('../src/store/useUiStore', () => ({
+  useUiStore: {
+    getState: () => ({
+      showNotification: vi.fn()
+    })
+  }
+}));
+
+import { useOrgChartStore } from '../src/store/useOrgChartStore';
+
+function makeChart(): OrgChartFile {
+  return {
+    schemaVersion: '1.0.0',
+    id: 'chart-1',
+    code: 'ORG-0001',
+    title: 'Organigrama QA',
+    organizationName: 'Organización Test',
+    scopeUnit: 'General',
+    layoutDirection: 'TB',
+    version: '1.0',
+    status: 'DRAFT',
+    authorName: 'QA',
+    codeCounters: { UO: 1, STF: 0, CRG: 0 },
+    createdAt: '2026-12-09T10:00:00.000Z',
+    updatedAt: '2026-12-09T10:00:00.000Z',
+    nodes: [
+      {
+        id: 'org_root',
+        code: 'UO-01',
+        name: 'Dirección General',
+        roleTitle: 'Director/a',
+        holderName: 'R. Jabase',
+        unitKind: 'EXECUTIVE',
+        parentId: null,
+        colorHex: '#0284C7',
+        position: { x: 0, y: 0 }
+      }
+    ]
+  };
+}
+
+describe('Historial Undo/Redo y Reglas de Store en Organigramas (PST-134)', () => {
+  beforeEach(() => {
+    const initial = makeChart();
+    useOrgChartStore.setState({
+      currentOrgChart: initial,
+      nodesCacheByChartId: { [initial.id]: initial.nodes },
+      currentPermission: 'EDITOR',
+      isOwner: true,
+      selectedNodeId: 'org_root',
+      pendingDeleteNodeId: null,
+      past: [],
+      future: [],
+      canUndo: false,
+      canRedo: false,
+      hasUnsavedChanges: false
+    });
+  });
+
+  it('conserva al menos 50 pasos clonados de forma inmutable en orgChartHistory', () => {
+    let history: ReturnType<typeof pushOrgHistory> = [];
+    const base = makeChart();
+    for (let i = 1; i <= 55; i++) {
+      history = pushOrgHistory(history, createOrgSnapshot({ ...base, title: `Paso ${i}` }, `Paso ${i}`));
+    }
+    expect(history).toHaveLength(MAX_ORG_HISTORY);
+    expect(MAX_ORG_HISTORY).toBeGreaterThanOrEqual(50);
+    expect(history[0].chart.title).toBe('Paso 6');
+    expect(history[history.length - 1].chart.title).toBe('Paso 55');
+  });
+
+  it('cubre crear, editar, mover, reparentar, eliminar, orientación y no pierde undo tras guardar', async () => {
+    const store = useOrgChartStore.getState();
+
+    // 1. Crear unidad subordinada UO-02 y Staff STF-01 (con cargo "Asesor/a")
+    const deptId = store.addUnitNode('org_root', 'DEPARTMENT', false);
+    expect(deptId).toBeTruthy();
+    const dept = useOrgChartStore.getState().currentOrgChart!.nodes.find((n) => n.id === deptId);
+    expect(dept?.code).toBe('UO-02');
+
+    const staffId = useOrgChartStore.getState().addUnitNode('org_root', 'STAFF', true);
+    expect(staffId).toBeTruthy();
+    const staff = useOrgChartStore.getState().currentOrgChart!.nodes.find((n) => n.id === staffId);
+    expect(staff?.code).toBe('STF-01');
+    expect(staff?.roleTitle).toBe('Asesor/a');
+
+    // Regla: Staff no puede tener subordinados ni usarse como superior
+    expect(useOrgChartStore.getState().addUnitNode(staff!.id, 'DEPARTMENT', false)).toBeNull();
+    expect(useOrgChartStore.getState().reparentUnitNode(dept!.id, staff!.id)).toBe(false);
+
+    // 2. Editar, mover, cambiar orientación
+    useOrgChartStore.getState().updateUnitNode(dept!.id, { name: 'Gerencia de Datos' }, 'edit-dept');
+    useOrgChartStore.getState().moveUnitPosition(dept!.id, { x: 420, y: 260 }, true);
+    useOrgChartStore.getState().applyAutoLayout('LR');
+    expect(useOrgChartStore.getState().currentOrgChart!.layoutDirection).toBe('LR');
+
+    // 3. Guardado automático NO debe limpiar historial de Undo
+    const saved = await useOrgChartStore.getState().saveCurrentOrgChart();
+    expect(saved).toBe(true);
+    expect(useOrgChartStore.getState().canUndo).toBe(true);
+
+    // 4. Eliminar rama/nodo SIEMPRE deja selectedNodeId en null y no reutiliza UO-02
+    useOrgChartStore.getState().selectNode(dept!.id);
+    useOrgChartStore.getState().deleteUnitNode(dept!.id, 'subtree');
+    expect(useOrgChartStore.getState().selectedNodeId).toBeNull();
+    expect(useOrgChartStore.getState().currentOrgChart!.nodes.some((n) => n.id === dept!.id)).toBe(false);
+
+    const nextDeptId = useOrgChartStore.getState().addUnitNode('org_root', 'DEPARTMENT', false);
+    const nextDept = useOrgChartStore.getState().currentOrgChart!.nodes.find((n) => n.id === nextDeptId);
+    expect(nextDept?.code).toBe('UO-03');
+
+    // 5. Deshacer recupera el estado previo paso a paso
+    expect(useOrgChartStore.getState().undo()).toBe(true); // quita UO-03
+    expect(useOrgChartStore.getState().undo()).toBe(true); // restaura UO-02 eliminada
+    expect(useOrgChartStore.getState().currentOrgChart!.nodes.some((n) => n.id === dept!.id)).toBe(true);
+    expect(useOrgChartStore.getState().redo()).toBe(true); // vuelve a eliminar UO-02
+  });
+});

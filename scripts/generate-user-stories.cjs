@@ -1194,6 +1194,15 @@ function generateExcel() {
       criteriosAceptacion: '1. OrgUnitNode.tsx muestra node.name en la cabecera junto al código de unidad.\n2. El texto principal en negrita negra renderiza node.holderName (con fallback "Sin titular").\n3. La línea inferior muestra node.roleTitle (con fallback al tipo de unidad) y la dotación.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-134',
+      modulo: 'Organigramas Organizacionales (QA P0 · Integridad)',
+      titulo: 'Modal accesible de eliminación, Undo/Redo 50 pasos, validaciones, contadores sin reutilización y reglas jerárquicas',
+      historiaUsuario: 'Como responsable de diseño organizacional, quiero contar con confirmación accesible al eliminar, deshacer/rehacer completo, validaciones de nombre/código único sin reutilización y reglas estructurales, para mantener la integridad del organigrama sin pérdidas accidentales.',
+      criteriosAceptacion: '1. OrgChartDeleteModal.tsx reemplaza window.confirm, confirma siempre, permite eliminar rama o reasignar hijos y deja la selección vacía.\n2. Historial de 50 pasos en orgChartHistory.ts / useOrgChartStore.ts con atajos y botones en barra sin limpiarse al autoguardar.\n3. Validación de nombre obligatorio, códigos únicos, trim() en cliente/servidor y codeCounters persistentes.\n4. Staff sin subordinados/pares, cargo "Asesor/a", exclusión de superiores inválidos, avisos de estructura y prevención de ciclos A->B->A.\n5. Tests en orgChartHistory.test.ts, orgChartLayout.test.ts y tests/org-charts.test.ts.',
+      fechaImplementacion: '2026-12-09',
+      estado: 'Implementado / En desarrollo (fix/organigramas-qa)'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

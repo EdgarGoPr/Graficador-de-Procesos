@@ -81,11 +81,13 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
               {node.code || 'UO'}
             </span>
             <span
-              title={node.name || ''}
-              className="text-[10px] font-mono text-theme-text-muted truncate flex items-center gap-1"
+              title={node.name || 'Sin nombre'}
+              className={`text-[10px] font-mono truncate flex items-center gap-1 ${
+                !node.name?.trim() ? 'text-rose-500 font-bold' : 'text-theme-text-muted'
+              }`}
             >
               {isStaff ? <ShieldCheck className="w-3 h-3 text-purple-400 shrink-0" /> : <Building2 className="w-3 h-3 shrink-0" />}
-              <span className="truncate">{node.name || 'Sin oficina'}</span>
+              <span className="truncate">{node.name?.trim() || '⚠ Nombre obligatorio'}</span>
             </span>
           </div>
 
@@ -136,7 +138,7 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
       </div>
 
       {/* Quick Add Buttons when selected */}
-      {selected && d.canEdit && (
+      {selected && d.canEdit && !isStaff && (
         <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 ps-export-hide">
           <button
             type="button"

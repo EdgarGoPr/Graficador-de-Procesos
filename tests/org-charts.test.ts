@@ -206,4 +206,104 @@ describe('Módulo independiente de Organigramas (PST-128)', () => {
     expect(created.status).toBe(200);
     expect(created.json.code).toBe('ORG-0001');
   });
+
+  it('aplica trim(), rechaza nombres vacíos, códigos duplicados y ciclos entre sub-organigramas (PST-134)', async () => {
+    const app = await createTestApp();
+    const aliceCookie = await app.cookieFor(IDS.alice);
+
+    // 1. Nombre vacío en unidad -> 400
+    const badEmptyName = await app.call('POST', '/org-charts', {
+      cookie: aliceCookie,
+      body: {
+        orgChart: sampleOrgChart('   Organigrama con espacios   ', {
+          nodes: [
+            { id: 'n1', code: 'UO-01', name: '   ', unitKind: 'EXECUTIVE', parentId: null, position: { x: 0, y: 0 } }
+          ]
+        })
+      }
+    });
+    expect(badEmptyName.status).toBe(400);
+
+    // 2. Código duplicado de unidad -> 400
+    const badDupCode = await app.call('POST', '/org-charts', {
+      cookie: aliceCookie,
+      body: {
+        orgChart: sampleOrgChart('Códigos duplicados', {
+          nodes: [
+            { id: 'n1', code: 'UO-01', name: 'Raíz', unitKind: 'EXECUTIVE', parentId: null, position: { x: 0, y: 0 } },
+            { id: 'n2', code: 'uo-01', name: 'Área', unitKind: 'DEPARTMENT', parentId: 'n1', position: { x: 0, y: 180 } }
+          ]
+        })
+      }
+    });
+    expect(badDupCode.status).toBe(400);
+
+    // 3. Crear A y B con trim aplicado
+    const orgA = await app.call('POST', '/org-charts', {
+      cookie: aliceCookie,
+      body: {
+        orgChart: sampleOrgChart('  Organigrama A  ', {
+          nodes: [
+            {
+              id: 'a1',
+              code: ' UO-01 ',
+              name: '  Dirección A  ',
+              roleTitle: '  Titular  ',
+              holderName: '  Ana  ',
+              unitKind: 'EXECUTIVE',
+              parentId: null,
+              position: { x: 0, y: 0 }
+            }
+          ]
+        })
+      }
+    });
+    expect(orgA.status).toBe(200);
+    expect(orgA.json.orgChart.title).toBe('Organigrama A');
+    expect(orgA.json.orgChart.nodes[0].name).toBe('Dirección A');
+    expect(orgA.json.orgChart.nodes[0].code).toBe('UO-01');
+    expect(orgA.json.orgChart.nodes[0].holderName).toBe('Ana');
+
+    const orgB = await app.call('POST', '/org-charts', {
+      cookie: aliceCookie,
+      body: { orgChart: sampleOrgChart('Organigrama B') }
+    });
+    expect(orgB.status).toBe(200);
+
+    // A -> B permitido
+    const linkAB = await app.call('PUT', `/org-charts/${orgA.json.id}`, {
+      cookie: aliceCookie,
+      body: {
+        orgChart: {
+          ...orgA.json.orgChart,
+          nodes: [{ ...orgA.json.orgChart.nodes[0], linkedOrgChartId: orgB.json.id }]
+        }
+      }
+    });
+    expect(linkAB.status).toBe(200);
+
+    // B -> B (auto-referencia) -> 400
+    const selfRef = await app.call('PUT', `/org-charts/${orgB.json.id}`, {
+      cookie: aliceCookie,
+      body: {
+        orgChart: {
+          ...orgB.json.orgChart,
+          nodes: [{ ...orgB.json.orgChart.nodes[0], linkedOrgChartId: orgB.json.id }, orgB.json.orgChart.nodes[1]]
+        }
+      }
+    });
+    expect(selfRef.status).toBe(400);
+
+    // B -> A (ciclo A -> B -> A) -> 400
+    const cycleBA = await app.call('PUT', `/org-charts/${orgB.json.id}`, {
+      cookie: aliceCookie,
+      body: {
+        orgChart: {
+          ...orgB.json.orgChart,
+          nodes: [{ ...orgB.json.orgChart.nodes[0], linkedOrgChartId: orgA.json.id }, orgB.json.orgChart.nodes[1]]
+        }
+      }
+    });
+    expect(cycleBA.status).toBe(400);
+  });
 });
