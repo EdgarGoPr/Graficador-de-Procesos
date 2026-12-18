@@ -1275,6 +1275,15 @@ function generateExcel() {
       criteriosAceptacion: '1. ExportStage monta ReactFlow con defaultNodes y defaultEdges para que ResizeObserver aplique los cambios dimensions y dispare nodesInitialized.\n2. document.fonts.ready cuenta con espera acotada de seguridad.\n3. prepareGraphForExport excluye descendientes de nodos ocultos y limpia parentId huérfanos.\n4. Cubierto con tests automatizados en tests-client/exportGraph.test.ts y versión V 03.14.01.',
       fechaImplementacion: '2026-12-18',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-143',
+      modulo: 'Centro de Exportación (PNG)',
+      titulo: 'Anclaje exacto de conectores en compuertas rotadas y re-medición limpia en exportación PNG',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que al descargar la imagen PNG todas las líneas queden perfectamente conectadas al borde de tarjetas, eventos y rombos de decisión igual que en pantalla, sin tramos flotando ni superpuestos.',
+      criteriosAceptacion: '1. snapToNodeBorder ajusta compuertas rotadas 45° a las caras exactas del rombo (cx ± 16√2, cy ± 16√2).\n2. prepareGraphForExport reinicia measured previo para evitar desfases entre el tamaño guardado y el renderizado en ExportStage.\n3. SequenceFlowEdge respalda toBox con n.width / n.height.\n4. Cubierto por tests en edgeAnchors.test.ts y exportGraph.test.ts y versión V 03.14.02.',
+      fechaImplementacion: '2026-12-18',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -3701,3 +3701,38 @@ Al analizar `@xyflow/react` y `ExportStage.tsx` se identificó la causa exacta:
 - `src/utils/exportGraph.ts`
 - `tests-client/exportGraph.test.ts` (y nuevo test de componente/montaje para `ExportStage`)
 - `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md`, `scripts/generate-user-stories.cjs`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`, `PLAN_ACCION.md`.
+
+---
+
+## 45. Alineación Exacta de Conectores y Compuertas en Exportación PNG (`PST-143` · `V 3.14.2`)
+
+> **Estado:** ✅ Aprobado ("vamos") e implementado en `main` (`PST-143` · `V 3.14.2`). Sin migraciones SQL requeridas.
+
+### 45.1. Diagnóstico raíz del problema
+Al comparar la imagen PNG descargada (*Tratamiento de Emplazamientos*) contra la captura en vivo del lienzo y el acercamiento de `GTW-01`, se detectaron tres causas geométricas y de sincronización:
+1. **Compuertas (`ExclusiveGateway` / `ParallelGateway`) sin ajuste al borde en `src/utils/edgeAnchors.ts`:**
+   - `snapToNodeBorder` omitía explícitamente las compuertas (`if (box.type?.includes('Gateway')) return point;`).
+   - Como `GatewayNode` dibuja un rombo `w-16 h-16` (`64×64` px) rotado `45°` con `<Handle>` en `left: -7px` / `right: -7px` y `-rotate-45`, al ocultar los handles con `opacity: 0` en `.ps-export-stage`, React Flow dejaba los extremos de las aristas en el borde exterior del rectángulo del handle (~`10–17 px` flotando fuera del rombo, como se observa en `GTW-01` y `GTW-02`).
+2. **Desfasaje por `measured` desactualizado o ausente en `ExportStage.tsx` / `SequenceFlowEdge.tsx`:**
+   - Si los nodos ingresan con un `measured` previo desactualizado respecto del renderizado de exportación, `useNodesInitialized()` se marca `true` antes de que `ResizeObserver` aplique las dimensiones reales de la tarjeta, haciendo que `snapToNodeBorder` dibuje líneas por dentro o desconectadas de la tarjeta (`toBox` usaba solo `n.measured?.width ?? 0` sin fallback a `n.width` / estilo ni esperaba remediación).
+3. **Handles ocultos vs. uniones continuas en exportación (`PST-117`):**
+   - Al mantenerse ocultos los círculos de handle en la exportación PNG (criterio de `PST-117`), tanto los nodos rectangulares/circulares (`TaskNode`, `StartEventNode`, `EndEventNode`, `SubProcessNode`) como las compuertas rotadas deben anclar el trazo exactamente en el borde visible donde apoya cada handle en pantalla.
+
+### 45.2. Hoja de Ruta Técnica (`PST-143` · `V 3.14.2` — incremento PATCH)
+1. **Anclaje geométrico de compuertas rotadas en `src/utils/edgeAnchors.ts`:**
+   - Calcular para `ExclusiveGateway` y `ParallelGateway` el centro del rombo `64×64` (`cx = box.x + box.width / 2`, `cy = box.y + 32`) y los puntos medios reales de sus aristas rotadas (`± 16 * Math.SQRT2`), apoyando el conector exactamente sobre la cara superior-izquierda (`Left`) e inferior-derecha (`Right`) del rombo igual que las uniones mostradas en el acercamiento de pantalla.
+2. **Re-medición limpia garantizada en `src/components/export/ExportStage.tsx` y respaldo en `SequenceFlowEdge.tsx`:**
+   - Limpiar cualquier `measured` previo heredado al preparar `defaultNodes` en `ExportStage.tsx`, forzando a React Flow a medir con `ResizeObserver` los anchos y altos reales antes de disparar `onReady`.
+   - En `SequenceFlowEdge.tsx` (`toBox`), agregar fallback seguro a `n.width` / `n.height` cuando `n.measured` aún esté pendiente.
+3. **Verificación visual en Chrome y tests unitarios (`tests-client/edgeAnchors.test.ts`, `tests-client/exportGraph.test.ts`):**
+   - Agregar tests para `snapToNodeBorder` en `ExclusiveGateway` / `ParallelGateway` (`left`, `right`, `top`, `bottom`) y verificar en navegador que no queden espacios ni superposiciones en ningún conector del diagrama.
+4. **Versionado y publicación (`AGENTS.md`):**
+   - Sincronizar versión **PATCH `3.14.2`** (`V 03.14.02`) en `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md` y `scripts/generate-user-stories.cjs` (`PST-143`).
+   - Ejecutar `npm test`, `npm run build` (actualiza `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`), commit, push a `main` y verificación en producción (`graficador-de-procesos.vercel.app`).
+
+### 45.3. Archivos a modificar
+- `src/utils/edgeAnchors.ts`
+- `src/components/export/ExportStage.tsx`
+- `src/components/canvas/custom-edges/SequenceFlowEdge.tsx`
+- `tests-client/edgeAnchors.test.ts`, `tests-client/exportGraph.test.ts`
+- `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md`, `scripts/generate-user-stories.cjs`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`, `PLAN_ACCION.md`.

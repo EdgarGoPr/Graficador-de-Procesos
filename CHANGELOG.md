@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.14.2 – Alineación Exacta de Conectores y Compuertas en Exportación PNG (2026-12-18) · `PST-143`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por ajuste geométrico de conectores sobre compuertas y re-medición limpia en la exportación PNG (`fix`).
+
+**Qué cambió**
+- **Anclaje sobre caras del rombo en compuertas (`edgeAnchors.ts`):** `snapToNodeBorder` ahora calcula los puntos medios exactos de las aristas rotadas `45°` de `ExclusiveGateway` y `ParallelGateway` (`cx ± 16√2, cy ± 16√2`) en lugar de omitir las compuertas, eliminando el espacio flotante afuera del rombo al ocultar los handles en la exportación.
+- **Re-medición limpia garantizada (`exportGraph.ts`, `SequenceFlowEdge.tsx`):** `prepareGraphForExport` limpia cualquier `measured` previo desactualizado para que `ExportStage` mida con `ResizeObserver` las dimensiones reales de cada tarjeta y `toBox` usa fallback seguro (`n.measured?.width ?? n.width ?? 0`).
+- **Tests y verificación visual (`edgeAnchors.test.ts`, `exportGraph.test.ts`):** cobertura de anclaje en compuertas rotadas y limpieza de `measured`, verificada además con captura PNG real en Chrome.
+
 ## 3.14.1 – Corrección de Timeout en Exportación PNG (`ExportStage`) (2026-12-18) · `PST-142`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por corrección de error en exportación PNG para diagramas con nodos sin dimensiones pre-medidas (`fix`).

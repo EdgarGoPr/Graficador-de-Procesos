@@ -31,6 +31,8 @@ export function prepareGraphForExport(
       .filter((n) => !excluded.has(n.id))
       .map((n) => ({
         ...n,
+        // Forzar re-medición real en ExportStage para evitar desfases con medidas previas (PST-143)
+        measured: undefined,
         // Limpiar parentId huérfano si refiere a un nodo inexistente
         ...(n.parentId && !candidateIds.has(n.parentId) ? { parentId: undefined } : {}),
         selected: false,

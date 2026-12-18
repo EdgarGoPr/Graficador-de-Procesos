@@ -11,9 +11,26 @@ describe('snapToNodeBorder (PST-117)', () => {
     expect(snapToNodeBorder({ x: 200, y: 185 }, 'bottom', task)).toEqual({ x: 200, y: 170 });
   });
 
-  it('no modifica compuertas, nodos sin medir ni lados desconocidos', () => {
+  it('apoya el extremo sobre las caras del rombo rotado en compuertas (PST-143)', () => {
+    const gtw = { x: 790, y: 95, width: 108, height: 112, type: 'ExclusiveGateway' };
+    const cx = 790 + 108 / 2;
+    const cy = 95 + 32;
+    const off = Math.round(16 * Math.SQRT2 * 100) / 100;
+
+    const leftSnap = snapToNodeBorder({ x: 808, y: 98 }, 'left', gtw);
+    const rightSnap = snapToNodeBorder({ x: 884, y: 150 }, 'right', gtw);
+
+    expect(leftSnap.x).toBeCloseTo(cx - off, 1);
+    expect(leftSnap.y).toBeCloseTo(cy - off, 1);
+    expect(rightSnap.x).toBeCloseTo(cx + off, 1);
+    expect(rightSnap.y).toBeCloseTo(cy + off, 1);
+
+    const parSnap = snapToNodeBorder({ x: 884, y: 150 }, 'right', { ...gtw, type: 'ParallelGateway' });
+    expect(parSnap).toEqual(rightSnap);
+  });
+
+  it('no modifica nodos sin medir ni lados desconocidos', () => {
     const p = { x: 10, y: 20 };
-    expect(snapToNodeBorder(p, 'left', { ...task, type: 'ExclusiveGateway' })).toBe(p);
     expect(snapToNodeBorder(p, 'left', { ...task, width: 0 })).toBe(p);
     expect(snapToNodeBorder(p, 'left', null)).toBe(p);
     expect(snapToNodeBorder(p, undefined, task)).toBe(p);

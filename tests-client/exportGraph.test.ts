@@ -65,12 +65,12 @@ describe('prepareGraphForExport (PST-117)', () => {
     expect(edges[0].selected).toBe(true);
   });
 
-  it('excluye hijos de nodos hidden y limpia parentId huérfanos para no trabar la inicialización (PST-142)', () => {
+  it('excluye hijos de nodos hidden, limpia measured previo y parentId huérfanos (PST-142 / PST-143)', () => {
     const dirtyNodes: Node[] = [
       node('hiddenLane', 'PoolLane', { hidden: true }),
       node('childOfHidden', 'UserTask', { parentId: 'hiddenLane' }),
-      node('orphanTask', 'UserTask', { parentId: 'missing-parent-id' }),
-      node('validTask', 'UserTask')
+      node('orphanTask', 'UserTask', { parentId: 'missing-parent-id', measured: { width: 210, height: 120 } }),
+      node('validTask', 'UserTask', { measured: { width: 210, height: 120 } })
     ];
     const dirtyEdges: Edge[] = [
       edge('e1', 'childOfHidden', 'validTask'),
@@ -80,6 +80,8 @@ describe('prepareGraphForExport (PST-117)', () => {
     const out = prepareGraphForExport(dirtyNodes, dirtyEdges);
     expect(out.nodes.map((n) => n.id)).toEqual(['orphanTask', 'validTask']);
     expect(out.nodes[0].parentId).toBeUndefined();
+    expect(out.nodes[0].measured).toBeUndefined();
+    expect(out.nodes[1].measured).toBeUndefined();
     expect(out.edges.map((e) => e.id)).toEqual(['e2']);
   });
 

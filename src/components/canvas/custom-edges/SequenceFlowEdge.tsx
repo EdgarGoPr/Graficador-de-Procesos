@@ -46,8 +46,8 @@ export const SequenceFlowEdge = memo(({
       ? {
           x: n.internals.positionAbsolute.x,
           y: n.internals.positionAbsolute.y,
-          width: n.measured?.width ?? 0,
-          height: n.measured?.height ?? 0,
+          width: n.measured?.width ?? n.width ?? 0,
+          height: n.measured?.height ?? n.height ?? 0,
           type: n.type
         }
       : null;
