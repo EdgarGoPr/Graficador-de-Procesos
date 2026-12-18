@@ -28,7 +28,8 @@ import {
 } from '../src/utils/edgeControlPoints';
 import { computeOrthogonalEdgeLayoutHints, getPointOnSvgPath, getSmartEdgePath } from '../src/utils/smartRouting';
 import { generateProcessSvg } from '../src/services/imageExportService';
-import { calculateAutoFrames, generateFrameSvg } from '../src/services/pdfDiagramExportService';
+import { calculateAutoFrames } from '../src/services/pdfDiagramExportService';
+import { prepareGraphForExport } from '../src/utils/exportGraph';
 import { autoLayoutProcessCanvas } from '../src/utils/layoutGeometry';
 import { useCanvasStore, validateBpmnConnection } from '../src/store/useCanvasStore';
 import { useProjectStore } from '../src/store/useProjectStore';
@@ -510,7 +511,19 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
     expect(Math.abs(hA!.channelOffsetPx - hB!.channelOffsetPx)).toBeLessThanOrEqual(12);
   });
 
-  it('las exportaciones SVG y Láminas PDF respetan el estilo del proyecto (curvo vs ortogonal) y excepciones', () => {
+  it('normaliza conectores smartStep heredados a sequenceFlow al migrar el proyecto (PST-144)', () => {
+    const proj = makeProject();
+    delete proj.edgeStyle;
+    delete proj.defaultRoutingMode;
+    proj.edges = proj.edges.map((e) => ({ ...e, type: 'smartStep' }));
+
+    const migrated = migrateProjectEdgeControlPoints(proj);
+    expect(migrated.edgeStyle).toBe('curved');
+    expect(migrated.edges.every((e) => e.type === 'sequenceFlow')).toBe(true);
+    expect(migrateProjectEdgeControlPoints(migrated)).toBe(migrated);
+  });
+
+  it('las exportaciones SVG y el cálculo de láminas PDF respetan el estilo del proyecto (curvo vs ortogonal) y excepciones', () => {
     const extractEdgePaths = (svg: string) =>
       svg.match(/<path d="[^"]+" fill="none" stroke="[^"]+"[^>]*marker-end="url\(#arrow[^"]*\)"/g) || [];
 
@@ -523,9 +536,8 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
     expect(svgCurvedEdges.every((p) => /d="M[^"]*C/.test(p) && !/d="M[^"]*L/.test(p))).toBe(true);
 
     const framesCurved = calculateAutoFrames(curvedProj);
-    const pdfCurvedEdges = extractEdgePaths(generateFrameSvg(curvedProj, framesCurved[0], 'light'));
-    expect(pdfCurvedEdges).toHaveLength(2);
-    expect(pdfCurvedEdges.every((p) => /d="M[^"]*C/.test(p) && !/d="M[^"]*L/.test(p))).toBe(true);
+    expect(framesCurved.length).toBeGreaterThanOrEqual(1);
+    expect(prepareGraphForExport(curvedProj.nodes, curvedProj.edges).edges.every((e) => e.type === 'sequenceFlow')).toBe(true);
 
     const orthoProj = applyEdgeStyleToProject(makeProject(), 'orthogonal');
     // Mover n2 ligeramente en Y para obligar un quiebre ortogonal visible con L y Q
@@ -543,10 +555,7 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
     expect(svgMixedEdges[1]).not.toMatch(/d="M[^"]*L/);
 
     const framesOrtho = calculateAutoFrames(orthoProj);
-    const pdfMixedEdges = extractEdgePaths(generateFrameSvg(orthoProj, framesOrtho[0], 'light'));
-    expect(pdfMixedEdges).toHaveLength(2);
-    expect(pdfMixedEdges[0]).toMatch(/d="M[^"]*L/);
-    expect(pdfMixedEdges[1]).toMatch(/d="M[^"]*C/);
-    expect(pdfMixedEdges[1]).not.toMatch(/d="M[^"]*L/);
+    expect(framesOrtho.length).toBeGreaterThanOrEqual(1);
+    expect(resolveProjectDefaultRoutingMode(orthoProj)).toBe('ORTHOGONAL');
   });
 });

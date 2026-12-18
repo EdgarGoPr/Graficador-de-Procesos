@@ -1,8 +1,10 @@
 import React, { useState, useRef } from 'react';
 import { ViewportPortal, Panel, useReactFlow } from '@xyflow/react';
 import { useProjectStore } from '../../store/useProjectStore';
-import { useCanvasStore } from '../../store/useCanvasStore';
+import { useCanvasStore, getGraphForPath } from '../../store/useCanvasStore';
 import { useUiStore } from '../../store/useUiStore';
+import { PRESET_THEMES } from '../../types/theme';
+import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../../utils/edgeControlPoints';
 import { PrintFrame, PageFormat, getFrameAspectRatio } from '../../types/printFrame';
 import { exportMultiPageDiagramPdf } from '../../services/pdfDiagramExportService';
 import {
@@ -38,7 +40,8 @@ export const PrintFrameOverlay: React.FC = () => {
     deletePrintFrame,
     autoLayoutPrintFrames
   } = useCanvasStore();
-  const { showNotification } = useUiStore();
+  const subProcessPath = useCanvasStore((s) => s.subProcessPath);
+  const { showNotification, currentThemeId, customThemeColors } = useUiStore();
   const { getZoom } = useReactFlow();
 
   const [isExporting, setIsExporting] = useState(false);
@@ -167,9 +170,20 @@ export const PrintFrameOverlay: React.FC = () => {
     if (!currentProject) return;
     try {
       setIsExporting(true);
+      const activeColors =
+        currentThemeId === 'custom'
+          ? customThemeColors
+          : (PRESET_THEMES[currentThemeId]?.colors || PRESET_THEMES['antigravity-dark'].colors);
+      const graph = getGraphForPath(currentProject, subProcessPath);
       const fileName = await exportMultiPageDiagramPdf(currentProject, frames, {
-        themeMode: 'light',
+        splitMode: frames.length > 0 ? 'frames' : 'poster',
         includeHeaderFooter: true,
+        includeCropMarks: true,
+        canvasBg: activeColors.canvasBg,
+        dotGridColor: activeColors.dotGridColor,
+        edgeStyle: routingModeToEdgeStyle(resolveProjectDefaultRoutingMode(currentProject)),
+        scale: 2,
+        graph
       });
       showNotification(`PDF generado exitosamente: ${fileName}`, 'success');
     } catch (error) {

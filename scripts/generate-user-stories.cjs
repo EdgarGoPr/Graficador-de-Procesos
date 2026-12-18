@@ -1284,6 +1284,24 @@ function generateExcel() {
       criteriosAceptacion: '1. snapToNodeBorder ajusta compuertas rotadas 45° a las caras exactas del rombo (cx ± 16√2, cy ± 16√2).\n2. prepareGraphForExport reinicia measured previo para evitar desfases entre el tamaño guardado y el renderizado en ExportStage.\n3. SequenceFlowEdge respalda toBox con n.width / n.height.\n4. Cubierto por tests en edgeAnchors.test.ts y exportGraph.test.ts y versión V 03.14.02.',
       fechaImplementacion: '2026-12-18',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-144',
+      modulo: 'Lienzo y Exportación PNG',
+      titulo: 'Soporte retrocompatible y normalización de conectores smartStep hacia SequenceFlowEdge',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que los diagramas generados con Texto a BPMN usen SequenceFlowEdge tanto en el lienzo como en la exportación PNG y PDF para que todas las líneas anclen al 0 px de tarjetas, eventos y compuertas.',
+      criteriosAceptacion: '1. EDGE_TYPES (flowTypes.ts y ProcessPresentationModal.tsx) registra smartStep: SequenceFlowEdge.\n2. textToBpmn/build.ts emite type: "sequenceFlow".\n3. prepareGraphForExport y migrateProjectEdgeControlPoints normalizan aristas heredadas "smartStep" a "sequenceFlow" sin alterar edgeStyle ni trayectorias.\n4. Validado con tests en exportGraph.test.ts y edgeControlPoints.test.ts.',
+      fechaImplementacion: '2026-12-18',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-145',
+      modulo: 'Centro de Exportación (PDF Multi-Hoja)',
+      titulo: 'Exportación PDF multi-hoja fiel como mosaico/póster de la imagen PNG para imprimir y unir',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero descargar el PDF dividido en varias hojas usando exactamente la misma imagen fiel del diagrama con escala uniforme y marcas de corte para imprimirlas y juntarlas borde con borde.',
+      criteriosAceptacion: '1. pngExportService expone renderDiagramToCanvas como fuente única para PNG y PDF.\n2. computePosterTiles divide la imagen en columnas x filas sin superposición ni estiramiento de hojas parciales y con escala mm/px uniforme.\n3. ExportCenterModal permite elegir papel, cantidad de hojas o división automática, membrete y guías de unión.\n4. Validado con pdfPosterTiling.test.ts y verificación visual en Chrome (V 03.15.00).',
+      fechaImplementacion: '2026-12-18',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

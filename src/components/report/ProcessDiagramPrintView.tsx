@@ -13,6 +13,7 @@ import { useCanvasStore } from '../../store/useCanvasStore';
 import { useUiStore } from '../../store/useUiStore';
 import { PRESET_THEMES } from '../../types/theme';
 import { exportMultiPageDiagramPdf } from '../../services/pdfDiagramExportService';
+import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../../utils/edgeControlPoints';
 
 import { NODE_TYPES, EDGE_TYPES, sortNodesByHierarchy } from '../canvas/flowTypes';
 import { PrintFrameOverlay } from '../canvas/PrintFrameOverlay';
@@ -48,8 +49,13 @@ const ProcessDiagramRenderer: React.FC = () => {
     try {
       setIsExporting(true);
       const fileName = await exportMultiPageDiagramPdf(currentProject, frames, {
-        themeMode: 'light',
+        splitMode: frames.length > 0 ? 'frames' : 'poster',
         includeHeaderFooter: true,
+        includeCropMarks: true,
+        canvasBg: activeColors.canvasBg,
+        dotGridColor: activeColors.dotGridColor,
+        edgeStyle: routingModeToEdgeStyle(resolveProjectDefaultRoutingMode(currentProject)),
+        scale: 2
       });
       showNotification(`Documento PDF generado exitosamente: ${fileName}`, 'success');
     } catch (error) {

@@ -1,5 +1,20 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.0 – PDF Multi-Hoja Fiel como Mosaico / Póster y Soporte de Conectores `smartStep` (2026-12-18) · `PST-144` · `PST-145`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** retrocompatible por el nuevo motor de exportación PDF en mosaico/póster basado en la imagen real del PNG y la corrección/normalización de aristas `smartStep` heredadas (`feat` / `fix`).
+
+**Qué cambió**
+- **Normalización y soporte de conectores `smartStep` (`flowTypes.ts`, `ProcessPresentationModal.tsx`, `textToBpmn/build.ts`, `exportGraph.ts`, `edgeControlPoints.ts` · `PST-144`):**
+  - El generador Texto-a-BPMN emitía aristas con `type: 'smartStep'` que no estaban registradas en `EDGE_TYPES`, haciendo que React Flow cayera en `BezierEdge` nativo y omitiera `SequenceFlowEdge` + `snapToNodeBorder` al exportar PNG.
+  - Se registró `smartStep: SequenceFlowEdge` en `EDGE_TYPES`, se corrigió `build.ts` para emitir `type: 'sequenceFlow'`, y se normaliza `'smartStep'` → `'sequenceFlow'` en `prepareGraphForExport` y `migrateProjectEdgeControlPoints` conservando intacto `edgeStyle` (`'curved'` en proyectos previos) y trayectorias existentes.
+- **Renderizado unificado PNG + PDF Multi-Hoja en Mosaico (`pngExportService.ts`, `pdfDiagramExportService.ts`, `pdfPosterTiling.ts` · `PST-145`):**
+  - Se extrajo `renderDiagramToCanvas` para reutilizar exactamente la misma imagen rasterizada fiel (`ExportStage` + `html-to-image`) tanto en PNG HD como en PDF multi-hoja, reemplazando el SVG artesanal inexacto (`generateFrameSvg`).
+  - Nuevo algoritmo `computePosterTiles` que divide el diagrama completo en hojas continuas a escala física uniforme (`mm/px` idéntica en todas las páginas, sin estirar la última hoja ni perder/duplicar píxeles), con recortes PNG sin pérdida, marcas de corte y guías de unión borde-a-borde (`<- Unir con H1` / `Unir con H2 ->`), y soporte fiel para recuadros manuales (`PrintFrameOverlay`).
+- **Opciones en el Centro de Exportación y Vistas (`ExportCenterModal.tsx`, `PrintFrameOverlay.tsx`, `ProcessDiagramPrintView.tsx`):**
+  - Selectores de papel (`A4 Horizontal`, `A4 Vertical`, `A3 Horizontal`, `Carta Horizontal`), división (`Automática (mosaico para unir)`, `2`/`3`/`4` hojas de ancho o recuadros manuales), membrete técnico y guías de unión, respetando siempre el tema y `edgeStyle` activos.
+- **Tests (`exportGraph.test.ts`, `edgeControlPoints.test.ts`, `pdfPosterTiling.test.ts`):** cobertura sobre normalización `smartStep`, `EDGE_TYPES`, teselado multi-hoja uniforme y verificación visual en Chrome.
+
 ## 3.14.2 – Alineación Exacta de Conectores y Compuertas en Exportación PNG (2026-12-18) · `PST-143`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por ajuste geométrico de conectores sobre compuertas y re-medición limpia en la exportación PNG (`fix`).

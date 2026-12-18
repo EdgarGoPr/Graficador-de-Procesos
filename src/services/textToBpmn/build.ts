@@ -66,7 +66,7 @@ export function draftToDiagram(draft: DraftDiagram): TextToBpmnResult {
       id,
       source: e.source,
       target: e.target,
-      type: 'smartStep',
+      type: 'sequenceFlow',
       data: {
         id,
         source: e.source,

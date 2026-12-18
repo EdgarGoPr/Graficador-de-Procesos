@@ -412,8 +412,14 @@ export function migrateGraphEdgesControlPoints(
   let changed = false;
 
   const nextEdges = edges.map((edge) => {
+    const normalizedType = !edge.type || edge.type === 'smartStep' ? 'sequenceFlow' : edge.type;
+    const typeChanged = normalizedType !== edge.type;
+    if (typeChanged) changed = true;
+
     const data = edge.data;
-    if (!data) return edge;
+    if (!data) {
+      return typeChanged ? { ...edge, type: normalizedType } : edge;
+    }
 
     const alreadyRelative =
       Array.isArray(data.relativeControlPoints) && data.relativeControlPoints.length > 0;
@@ -424,17 +430,22 @@ export function migrateGraphEdgesControlPoints(
         ? [data.controlPoint]
         : [];
 
-    if (alreadyRelative || legacyAbs.length === 0) return edge;
+    if (alreadyRelative || legacyAbs.length === 0) {
+      return typeChanged ? { ...edge, type: normalizedType } : edge;
+    }
 
     const endpoints = estimateEdgeEndpointsFromNodes(edge, nodes);
     const sNode = nodes.find((n) => n.id === edge.source);
     const tNode = nodes.find((n) => n.id === edge.target);
-    if (!endpoints || !sNode || !tNode) return edge;
+    if (!endpoints || !sNode || !tNode) {
+      return typeChanged ? { ...edge, type: normalizedType } : edge;
+    }
 
     const rels = toRelativeControlPoints(legacyAbs, endpoints.source, endpoints.target);
     changed = true;
     return {
       ...edge,
+      type: normalizedType,
       data: {
         ...data,
         controlPointsCount: Math.max(1, Math.min(4, data.controlPointsCount || rels.length)),

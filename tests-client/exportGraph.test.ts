@@ -5,6 +5,7 @@ import { applyNodeChanges, type Edge, type Node } from '@xyflow/react';
 import { adoptUserNodes } from '@xyflow/system';
 import { prepareGraphForExport } from '../src/utils/exportGraph';
 import { getHierarchyLevel, sortNodesByHierarchy } from '../src/utils/flowHierarchy';
+import { buildDiagramFromText } from '../src/services/textToBpmn';
 
 const node = (id: string, type: string, extra: Partial<Node> = {}): Node => ({
   id,
@@ -113,5 +114,30 @@ describe('prepareGraphForExport (PST-117)', () => {
     );
     expect(stageSource).toContain('defaultNodes={nodes}');
     expect(stageSource).toContain('defaultEdges={edges}');
+  });
+
+  it('normaliza aristas smartStep heredadas a sequenceFlow y EDGE_TYPES soporta smartStep (PST-144)', () => {
+    const legacyOut = prepareGraphForExport(
+      [node('n1', 'UserTask'), node('n2', 'ExclusiveGateway')],
+      [edge('e_smart', 'n1', 'n2', { type: 'smartStep' })]
+    );
+    expect(legacyOut.edges[0].type).toBe('sequenceFlow');
+
+    const flowTypesSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/canvas/flowTypes.ts'),
+      'utf8'
+    );
+    expect(flowTypesSource).toContain('smartStep: SequenceFlowEdge');
+
+    const presentationSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/presentation/ProcessPresentationModal.tsx'),
+      'utf8'
+    );
+    expect(presentationSource).toContain('smartStep: SequenceFlowEdge');
+
+    const built = buildDiagramFromText('1. Inicio: Solicitud.\n2. Analista revisa.\n3. Fin: Listo.');
+    expect(built).not.toBeNull();
+    expect(built!.edges.length).toBeGreaterThan(0);
+    expect(built!.edges.every((e) => e.type === 'sequenceFlow')).toBe(true);
   });
 });

@@ -35,4 +35,5 @@ export const NODE_TYPES: any = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const EDGE_TYPES: any = {
   sequenceFlow: SequenceFlowEdge,
+  smartStep: SequenceFlowEdge,
 };

@@ -3736,3 +3736,87 @@ Al comparar la imagen PNG descargada (*Tratamiento de Emplazamientos*) contra la
 - `src/components/canvas/custom-edges/SequenceFlowEdge.tsx`
 - `tests-client/edgeAnchors.test.ts`, `tests-client/exportGraph.test.ts`
 - `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md`, `scripts/generate-user-stories.cjs`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`, `PLAN_ACCION.md`.
+
+---
+
+## 46. Soporte y Normalización de Conectores `smartStep` (Texto-a-BPMN) para Exportación PNG y Lienzo (`PST-144` · `V 3.15.0`)
+
+> **Estado:** ✅ Aprobado e implementado en `main` (`PST-144` · `V 3.15.0`). Sin migraciones SQL requeridas.
+
+### 46.1. Diagnóstico raíz del problema
+Al reproducir en Chrome headless el caso real de **"Tratamiento de Emplazamientos"** tras publicar `V 03.14.02`, se comprobó por qué las líneas seguían apareciendo desconectadas (`~13 px` fuera de las tarjetas/eventos y `~3 px` fuera de las compuertas):
+
+1. **Tipo de conector huérfano (`type: 'smartStep'`) generado por Texto-a-BPMN:**
+   - El generador en `src/services/textToBpmn/build.ts` (línea 69, introducido en `PST-123`) emitía todas las aristas con `type: 'smartStep'`.
+   - Sin embargo, el registro `EDGE_TYPES` de `src/components/canvas/flowTypes.ts` (compartido por `ProcessCanvas.tsx`, `ExportStage.tsx` y `ProcessDiagramPrintView.tsx`) y el de `src/components/presentation/ProcessPresentationModal.tsx` solo registran `sequenceFlow: SequenceFlowEdge` (no existe `smartStep`).
+   - A su vez, `prepareGraphForExport` (`src/utils/exportGraph.ts`) conservaba `e.type || 'sequenceFlow'`, manteniendo `smartStep` intacto.
+2. **Consecuencia en pantalla y en exportación PNG:**
+   - Al no encontrar `'smartStep'` en `EDGE_TYPES`, React Flow hacía *fallback* silencioso a su conector nativo **`BezierEdge`** (`stroke: rgb(177, 177, 183)`, `1px`, sin `SequenceFlowEdge`).
+   - Por ese motivo, en la pantalla en vivo se veían curvas grises finas tocando los círculos de `<Handle>`, mientras que en el PNG exportado (`.ps-export-stage .react-flow__handle { opacity: 0 }`) **`SequenceFlowEdge` ni `snapToNodeBorder` llegaban a ejecutarse nunca** sobre diagramas creados con Texto-a-BPMN.
+   - Al renderizar el mismo diagrama con `SequenceFlowEdge`, tanto el lienzo como el PNG muestran el trazado correcto del conector (respetando `edgeStyle: 'curved'` en proyectos existentes, `strokeColor`, `strokeWidth`, etiquetas condicionales y uniones con `0 px` de separación en tarjetas, eventos y rombos de compuerta).
+
+### 46.2. Hoja de Ruta Técnica (`PST-144` · `V 3.14.3` — incremento PATCH)
+1. **Alias retrocompatible en `EDGE_TYPES`:**
+   - En `src/components/canvas/flowTypes.ts` y `src/components/presentation/ProcessPresentationModal.tsx`, mapear `smartStep: SequenceFlowEdge` junto a `sequenceFlow: SequenceFlowEdge` para que ninguna arista existente vuelva a caer en el `BezierEdge` nativo.
+2. **Emisión canónica y normalización segura de proyectos existentes:**
+   - En `src/services/textToBpmn/build.ts`, corregir la generación nueva a `type: 'sequenceFlow'`.
+   - En `src/utils/exportGraph.ts` (`prepareGraphForExport`), normalizar `(!e.type || e.type === 'smartStep') ? 'sequenceFlow' : e.type` al preparar la exportación.
+   - En `src/utils/edgeControlPoints.ts` (`migrateProjectEdgeControlPoints`), normalizar `'smartStep'` (y tipo vacío) a `'sequenceFlow'` al abrir proyectos existentes, conservando intactos `edgeStyle: 'curved'`, colores, etiquetas y puntos de control existentes.
+3. **Verificación y tests automatizados:**
+   - Agregar tests en `tests-client/exportGraph.test.ts`, `tests-client/edgeControlPoints.test.ts` y `tests-client/textToBpmn.test.ts` validando que `build.ts` emite `'sequenceFlow'` y que tanto `prepareGraphForExport` como `migrateProjectEdgeControlPoints` normalizan aristas legadas `'smartStep'`.
+   - Verificar visualmente en Chrome headless con el grafo de prueba que todos los conectores anclan a `0 px` del borde de tarjetas, eventos y compuertas.
+4. **Versionado y publicación (`AGENTS.md`):**
+   - Sincronizar versión **PATCH `3.14.3`** (`V 03.14.03`) en `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md` y `scripts/generate-user-stories.cjs` (`PST-144`).
+   - Ejecutar `npm test` y `npm run build` (actualiza `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`), commit, push a `main` y verificación en producción (`graficador-de-procesos.vercel.app`).
+
+### 46.3. Archivos a modificar
+- `src/components/canvas/flowTypes.ts`
+- `src/components/presentation/ProcessPresentationModal.tsx`
+- `src/services/textToBpmn/build.ts`
+- `src/utils/exportGraph.ts`
+- `src/utils/edgeControlPoints.ts`
+- `tests-client/exportGraph.test.ts`, `tests-client/edgeControlPoints.test.ts`, `tests-client/textToBpmn.test.ts`
+- `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md`, `scripts/generate-user-stories.cjs`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`, `PLAN_ACCION.md`.
+
+---
+
+## 47. PDF Multi-Hoja Fiel como Mosaico / Póster de la Imagen PNG para Imprimir y Unir (`PST-145` · `V 3.15.0`)
+
+> **Estado:** ✅ Aprobado e implementado en `main` (`PST-145` · `V 3.15.0`, junto con Sección 46). Sin migraciones SQL requeridas.
+
+### 47.1. Diagnóstico del PDF actual (`pdfDiagramExportService.ts`)
+Al revisar el código de [pdfDiagramExportService.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/pdfDiagramExportService.ts) y compararlo con la captura de **Tratamiento de Emplazamientos** (`HOJA 1 DE 3`):
+1. **Motor duplicado e inexacto (`generateFrameSvg`):** el PDF no usaba `ExportStage` (la imagen fiel de pantalla/PNG), sino un SVG artesanal aparte que dibuja tarjetas simplificadas, trunca textos (*"Entregar copia d forma"*, *"al"*), ignora dimensiones reales de nodos/compuertas y desincroniza trazos de conectores.
+2. **Encuadre y unión entre hojas:** `calculateAutoFrames` aplica un solape fijo arbitrario (`actualFrameWidth - 40`) y `pdf.addImage` estira cada cuadro al tamaño total del área imprimible, dificultando imprimir varias hojas a escala idéntica para recortar y pegarlas borde con borde.
+3. **Compresión con pérdida:** rasterizaba el SVG como JPEG `0.95` en vez de recortes PNG sin pérdida desde el canvas de alta resolución.
+
+### 47.2. Hoja de Ruta Técnica (`PST-145` · `V 3.15.0` — incremento MINOR)
+1. **Reutilizar el motor fiel del PNG en [pngExportService.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/pngExportService.ts):**
+   - Extraer `renderDiagramToCanvas(graph, options)` para obtener el `HTMLCanvasElement` exacto del diagrama (`ExportStage` + `html-to-image`, con conectores `smartStep` ya corregidos por Sección 46, fuentes embebidas, fondo del lienzo o con grilla, y escala `2×`/`3×` segura frente a límites del navegador).
+   - Mantener `exportDiagramPng` como consumidor directo de `renderDiagramToCanvas` sin duplicar lógica.
+2. **Motor de teselado / póster exacto y testeable (`computePosterTiles` en [pdfDiagramExportService.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/pdfDiagramExportService.ts)):**
+   - **Modo Mosaico Automático (por defecto):** divide la imagen rasterizada única en una grilla exacta de `cols × rows` hojas (`A4`, `Carta`, `A3` en horizontal o vertical) con **escala física uniforme (`px/mm` idéntica en todas las páginas)** y corte limpio borde-a-borde (`0 px` perdidos ni deformados).
+   - Permite fijar **cantidad de hojas de ancho** (`Automático`, `2`, `3`, `4`, `5`) o dejar que `Automático` calcule las columnas y filas óptimas manteniendo texto legible (por ejemplo, un diagrama horizontal tipo *Tratamiento de Emplazamientos* queda en `3 × 1` hojas continuas).
+   - **La última columna o fila parcial no se estira**: se dibuja a su ancho/alto proporcional exacto para que al unir las hojas en papel las líneas de carriles, conectores y tarjetas coincidan al milímetro.
+   - **Marcas de corte y guía de unión opcionales** en los márgenes de la lámina (`Hoja X de Y · Fila F, Col C`), más recorte sin pérdida en PNG por cada hoja desde el canvas fuente.
+   - **Compatibilidad con recuadros manuales (`printFrames`):** si el usuario elige usar sus recuadros personalizados de [PrintFrameOverlay.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/canvas/PrintFrameOverlay.tsx), cada frame también se recorta desde el **mismo canvas fiel** (`ExportStage`) mapeando coordenadas de flujo a píxeles del canvas (sin `generateFrameSvg`).
+3. **Opciones claras en [ExportCenterModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/export/ExportCenterModal.tsx) y callers (`PrintFrameOverlay.tsx`, `ProcessDiagramPrintView.tsx`):**
+   - En la tarjeta **"Láminas del Diagrama en PDF (Multi-Hoja)"** del Centro de Exportación, incorporar selectores compactos en español rioplatense:
+     - **Tamaño / orientación:** `A4 Horizontal`, `A4 Vertical`, `A3 Horizontal`, `Carta Horizontal`.
+     - **División:** `Automática (Póster)`, `2 hojas de ancho`, `3 hojas de ancho`, `4 hojas de ancho` (y opción `Recuadros manuales` si hay frames guardados).
+     - **Guías y membrete:** opciones compactas para `Membrete técnico` y `Marcas de corte para unir`.
+   - Pasar el grafo del nivel activo (`getGraphForPath`), colores activos del tema (`activeColors.canvasBg`, `dotGridColor`) y `edgeStyle` del proyecto desde los 3 puntos de disparo (`ExportCenterModal`, `ProcessDiagramPrintView`, `PrintFrameOverlay`).
+4. **Tests y verificación:**
+   - Tests unitarios en `tests-client/pdfPosterTiling.test.ts` verificando: escala uniforme entre todas las teselas, suma exacta de recortes igual a `(pixelWidth, pixelHeight)` sin solapes ni huecos, cálculo de `cols × rows` en diagramas apaisados y altos, y mapeo de `printFrames` manuales.
+   - Verificación en Chrome headless generando un PDF multi-hoja real sobre el diagrama *Tratamiento de Emplazamientos* y comprobando que la reconstrucción de sus páginas coincide pixel a pixel con la imagen PNG completa.
+5. **Versionado y publicación (`AGENTS.md`):**
+   - Implementar junto con la Sección 46 (`PST-144` + `PST-145`), sincronizando versión **MINOR `3.15.0`** (`V 03.15.00`) en `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md` y `scripts/generate-user-stories.cjs`.
+   - Ejecutar `npm test` y `npm run build` (actualiza `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`), commit, push a `main` y verificación en producción.
+
+### 47.3. Archivos a modificar / crear
+- `src/services/pngExportService.ts` (extraer `renderDiagramToCanvas`)
+- `src/services/pdfDiagramExportService.ts` (`computePosterTiles`, slicing PNG fiel y marcas de corte)
+- `src/components/export/ExportCenterModal.tsx` (controles de formato, columnas/división, membrete y marcas de corte)
+- `src/components/report/ProcessDiagramPrintView.tsx` y `src/components/canvas/PrintFrameOverlay.tsx` (pasar tema activo y `edgeStyle`)
+- `tests-client/pdfPosterTiling.test.ts`
+- (Junto con Sección 46): `src/components/canvas/flowTypes.ts`, `src/components/presentation/ProcessPresentationModal.tsx`, `src/services/textToBpmn/build.ts`, `src/utils/exportGraph.ts`, `src/utils/edgeControlPoints.ts`, `tests-client/exportGraph.test.ts`, `tests-client/edgeControlPoints.test.ts`, y archivos de versión/documentación (`3.15.0`).

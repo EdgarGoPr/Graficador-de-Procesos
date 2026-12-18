@@ -44,6 +44,16 @@ export interface PngExportResult {
   dpi: number;
 }
 
+export interface RenderedDiagramCanvas {
+  canvas: HTMLCanvasElement;
+  bounds: Rect;
+  scale: number;
+  requestedScale: number;
+  scaleReduced: boolean;
+  pixelWidth: number;
+  pixelHeight: number;
+}
+
 const DOT_GAP = 24;
 const DOT_SIZE = 1.5;
 const READY_TIMEOUT_MS = 20000;
@@ -88,7 +98,12 @@ function measureDiagramBounds(viewport: HTMLElement): Rect | null {
 let cachedFontCss: string | null = null;
 
 /** Fondo y grilla debajo del diagrama ya capturado (destination-over: se pinta detrás). */
-function paintBackground(canvas: HTMLCanvasElement, bounds: Rect, scale: number, options: PngExportOptions): void {
+function paintBackground(
+  canvas: HTMLCanvasElement,
+  bounds: Rect,
+  scale: number,
+  options: Pick<PngExportOptions, 'background' | 'canvasBg' | 'dotGridColor'>
+): void {
   if (options.background === 'transparent') return;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('No se pudo inicializar el canvas 2D.');
@@ -187,16 +202,15 @@ async function withExportStage<T>(
 }
 
 /**
- * Genera y descarga el PNG del nivel activo del diagrama. Devuelve las
- * dimensiones reales para informarlas al usuario.
+ * Renderiza el nivel activo del diagrama exactamente igual que en pantalla y
+ * devuelve el `<canvas>` de alta resolución listo para exportar a PNG o dividir en PDF.
  */
-export async function exportDiagramPng(
+export async function renderDiagramToCanvas(
   graph: { nodes: ReadonlyArray<Node>; edges: ReadonlyArray<Edge> },
-  options: PngExportOptions
-): Promise<PngExportResult> {
+  options: Omit<PngExportOptions, 'fileBaseName' | 'dpi'>
+): Promise<RenderedDiagramCanvas> {
   const { nodes, edges } = prepareGraphForExport(graph.nodes, graph.edges);
   if (nodes.length === 0) throw new Error('El diagrama está vacío: no hay elementos para exportar.');
-  const dpi = options.dpi ?? 300;
 
   return withExportStage(nodes, edges, options.canvasBg, options.edgeStyle, async (viewport) => {
     const measured = measureDiagramBounds(viewport);
@@ -225,19 +239,41 @@ export async function exportDiagramPng(
 
     paintBackground(canvas, bounds, safe.scale, options);
 
-    const raw = new Uint8Array(await (await canvasToBlob(canvas)).arrayBuffer());
-    const withDpi = setPngDpi(raw, dpi);
-    const fileName = `${options.fileBaseName}.png`;
-    triggerDownload(new Blob([withDpi], { type: 'image/png' }), fileName);
-
     return {
-      fileName,
-      pixelWidth: canvas.width,
-      pixelHeight: canvas.height,
+      canvas,
+      bounds,
       scale: safe.scale,
       requestedScale: options.scale,
       scaleReduced: safe.reduced,
-      dpi
+      pixelWidth: canvas.width,
+      pixelHeight: canvas.height
     };
   });
+}
+
+/**
+ * Genera y descarga el PNG del nivel activo del diagrama. Devuelve las
+ * dimensiones reales para informarlas al usuario.
+ */
+export async function exportDiagramPng(
+  graph: { nodes: ReadonlyArray<Node>; edges: ReadonlyArray<Edge> },
+  options: PngExportOptions
+): Promise<PngExportResult> {
+  const dpi = options.dpi ?? 300;
+  const rendered = await renderDiagramToCanvas(graph, options);
+
+  const raw = new Uint8Array(await (await canvasToBlob(rendered.canvas)).arrayBuffer());
+  const withDpi = setPngDpi(raw, dpi);
+  const fileName = `${options.fileBaseName}.png`;
+  triggerDownload(new Blob([withDpi], { type: 'image/png' }), fileName);
+
+  return {
+    fileName,
+    pixelWidth: rendered.pixelWidth,
+    pixelHeight: rendered.pixelHeight,
+    scale: rendered.scale,
+    requestedScale: rendered.requestedScale,
+    scaleReduced: rendered.scaleReduced,
+    dpi
+  };
 }

@@ -46,7 +46,13 @@ export function prepareGraphForExport(
   const keptIds = new Set(keptNodes.map((n) => n.id));
   const keptEdges = edges
     .filter((e) => keptIds.has(e.source) && keptIds.has(e.target) && !e.hidden)
-    .map((e) => ({ ...e, selected: false, selectable: false, focusable: false, type: e.type || 'sequenceFlow' }));
+    .map((e) => ({
+      ...e,
+      selected: false,
+      selectable: false,
+      focusable: false,
+      type: !e.type || e.type === 'smartStep' ? 'sequenceFlow' : e.type
+    }));
 
   return { nodes: keptNodes, edges: keptEdges };
 }
