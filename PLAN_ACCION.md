@@ -3667,3 +3667,37 @@ El usuario solicita invertir el foco para priorizar a la persona y su cargo dent
 
 ### 43.4. Estado de Ejecución (2026-12-09)
 > **Estado:** ✅ Aprobado ("vamos") e implementado en `fix/conectores-edge-style` (`PST-141` · `V 3.14.0`). Sin migraciones SQL requeridas.
+
+---
+
+## 44. Corrección de Timeout en Exportación PNG (`PST-142` · `V 3.14.1`)
+
+> **Estado:** ✅ Aprobado ("Vamos!") e implementado en `main` (`PST-142` · `V 3.14.1`). Sin migraciones SQL requeridas.
+
+### 44.1. Diagnóstico raíz del error
+El mensaje *"Error al generar imagen PNG: Error: El diagrama tardó demasiado en prepararse para exportar"* (`READY_TIMEOUT_MS = 20000` en `src/services/pngExportService.ts`) se dispara cuando `ReadySignal` dentro de `src/components/export/ExportStage.tsx` nunca invoca `onReady(viewport)`.
+
+Al analizar `@xyflow/react` y `ExportStage.tsx` se identificó la causa exacta:
+1. `<ExportStage>` monta `<ReactFlow nodes={nodes} edges={edges} ... />` en **modo controlado pero sin pasar `onNodesChange`** (ni `defaultNodes`/`defaultEdges`).
+2. Cuando un diagrama contiene **cualquier nodo sin `measured: { width, height }`** (por ejemplo: diagramas guardados antes de que React Flow persistiera `measured`, proyectos generados por *Texto a BPMN*, importados desde JSON, o subprocesos que todavía no se abrieron en el lienzo — como en *Tratamiento de Emplazamientos*), `adoptUserNodes` marca `nodesInitialized = false` en el store interno de React Flow.
+3. A continuación `ResizeObserver` mide cada nodo del DOM y dispara cambios de tipo `dimensions` mediante `triggerNodeChanges`, pero como `hasDefaultNodes === false` y `onNodesChange` es `undefined`, React Flow descarta esos cambios de medición. En consecuencia, `useNodesInitialized()` queda trabado en **`false` de forma indefinida** hasta cumplirse los 20 segundos.
+4. De forma complementaria, `prepareGraphForExport` (`src/utils/exportGraph.ts`) no limpia referencias `parentId` huérfanas ni descarta hijos de padres `hidden: true`, y `document.fonts?.ready` en `ExportStage.tsx` no tiene tope de tiempo propio.
+
+### 44.2. Hoja de Ruta Técnica (`PST-142` · `V 3.14.1` — incremento PATCH)
+1. **Habilitar medición interna real en `src/components/export/ExportStage.tsx`:**
+   - Pasar `defaultNodes={nodes}` y `defaultEdges={edges}` (modo no controlado, dado que cada exportación monta y desmonta una instancia nueva de `ExportStage`) o manejar `useNodesState` con `onNodesChange`, permitiendo que React Flow aplique los cambios `dimensions` de `ResizeObserver` y actualice `nodesInitialized = true`.
+   - Agregar límite de espera seguro (~3 s) sobre `document.fonts?.ready` para que fuentes lentas nunca bloqueen el `ReadySignal`.
+2. **Saneamiento de padres ocultos o huérfanos en `src/utils/exportGraph.ts`:**
+   - En `prepareGraphForExport`, excluir también hijos de nodos `hidden: true` y quitar `parentId` huérfano si el padre no existe entre los nodos retenidos, evitando que React Flow omita la inicialización de nodos hijos.
+3. **Tests automatizados en `tests-client/exportStage.test.ts` (o `exportGraph.test.ts`):**
+   - Verificar que `prepareGraphForExport` limpia hijos de nodos ocultos y `parentId` huérfanos.
+   - Montar `ExportStage` en JSDOM (con mock de `ResizeObserver` disparando medidas reales) usando nodos **sin `measured`** (caso *Tratamiento de Emplazamientos*) y comprobar que `onReady` se dispara sin esperar al timeout.
+4. **Versionado y publicación (`AGENTS.md`):**
+   - Sincronizar versión **PATCH `3.14.1`** (`V 03.14.01`) en `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md` y `scripts/generate-user-stories.cjs` (`PST-142`).
+   - Ejecutar `npm test`, `npm run build` (actualiza `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`), commit, merge/push a `main` y verificación en producción (`graficador-de-procesos.vercel.app`).
+
+### 44.3. Archivos a modificar
+- `src/components/export/ExportStage.tsx`
+- `src/utils/exportGraph.ts`
+- `tests-client/exportGraph.test.ts` (y nuevo test de componente/montaje para `ExportStage`)
+- `src/constants/version.ts`, `package.json`, `package-lock.json`, `CHANGELOG.md`, `scripts/generate-user-stories.cjs`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`, `PLAN_ACCION.md`.

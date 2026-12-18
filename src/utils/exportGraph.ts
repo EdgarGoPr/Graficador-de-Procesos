@@ -10,8 +10,10 @@ export function prepareGraphForExport(
   nodes: ReadonlyArray<Node>,
   edges: ReadonlyArray<Edge>
 ): { nodes: Node[]; edges: Edge[] } {
-  const excluded = new Set(nodes.filter((n) => n.type === 'StickyNote').map((n) => n.id));
-  // Los hijos de un nodo excluido también se excluyen (React Flow falla sin su padre).
+  const excluded = new Set(
+    nodes.filter((n) => n.type === 'StickyNote' || n.hidden).map((n) => n.id)
+  );
+  // Los hijos de un nodo excluido u oculto también se excluyen (React Flow falla sin su padre).
   let changed = true;
   while (changed) {
     changed = false;
@@ -23,11 +25,14 @@ export function prepareGraphForExport(
     }
   }
 
+  const candidateIds = new Set(nodes.filter((n) => !excluded.has(n.id)).map((n) => n.id));
   const keptNodes = sortNodesByHierarchy(
     nodes
-      .filter((n) => !excluded.has(n.id) && !n.hidden)
+      .filter((n) => !excluded.has(n.id))
       .map((n) => ({
         ...n,
+        // Limpiar parentId huérfano si refiere a un nodo inexistente
+        ...(n.parentId && !candidateIds.has(n.parentId) ? { parentId: undefined } : {}),
         selected: false,
         dragging: false,
         draggable: false,

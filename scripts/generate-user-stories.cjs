@@ -1266,6 +1266,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Proyectos previos a v03.13 sin edgeStyle migran a edgeStyle="curved" conservando sus puntos de control con 0 px de desvío en pantalla; proyectos nuevos arrancan en "orthogonal".\n2. Editar Ficha y Panel de Propiedades permiten alternar el estilo, mostrar "Hereda del proyecto (Curvo/Ortogonal)", usar "Volver al del proyecto" y ejecutar "Aplicar estilo a todos los conectores" con confirmación y Undo.\n3. En modo Ortogonal se reparten múltiples salidas/entradas por lado del nodo y se separan corredores compartidos entre 8 y 12 px.\n4. Abrir o crear un proyecto vacía la selección previa.\n5. PNG, Manual PDF completo y Láminas del Manual PDF respetan el estilo del proyecto y las excepciones por conector.',
       fechaImplementacion: '2026-12-09',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-142',
+      modulo: 'Centro de Exportación (PNG)',
+      titulo: 'Inicialización no controlada de ExportStage para nodos sin measured y saneamiento de jerarquía',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero poder descargar la imagen PNG de cualquier proceso (incluidos diagramas sin medidas guardadas o con subprocesos sin abrir) sin que falle con el timeout "El diagrama tardó demasiado en prepararse para exportar".',
+      criteriosAceptacion: '1. ExportStage monta ReactFlow con defaultNodes y defaultEdges para que ResizeObserver aplique los cambios dimensions y dispare nodesInitialized.\n2. document.fonts.ready cuenta con espera acotada de seguridad.\n3. prepareGraphForExport excluye descendientes de nodos ocultos y limpia parentId huérfanos.\n4. Cubierto con tests automatizados en tests-client/exportGraph.test.ts y versión V 03.14.01.',
+      fechaImplementacion: '2026-12-18',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

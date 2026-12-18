@@ -20,6 +20,14 @@ export interface ExportStageProps {
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
+async function waitForFontsSafe(timeoutMs = 3000): Promise<void> {
+  if (!document.fonts?.ready) return;
+  await Promise.race([
+    document.fonts.ready.then(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))
+  ]);
+}
+
 /** Espera a que React Flow mida todos los nodos, a que carguen las fuentes y a que se asiente el pintado. */
 const ReadySignal: React.FC<{ containerRef: React.RefObject<HTMLDivElement>; nodeCount: number } & Pick<ExportStageProps, 'onReady' | 'onError'>> = ({
   containerRef,
@@ -36,7 +44,7 @@ const ReadySignal: React.FC<{ containerRef: React.RefObject<HTMLDivElement>; nod
     firedRef.current = true;
     (async () => {
       try {
-        if (document.fonts?.ready) await document.fonts.ready;
+        await waitForFontsSafe();
         // Dos cuadros: el primero aplica las posiciones de los handles medidos,
         // el segundo pinta conectores y etiquetas en su lugar final.
         await nextFrame();
@@ -65,9 +73,11 @@ export const ExportStage: React.FC<ExportStageProps> = ({ nodes, edges, canvasBg
     <ExportRenderContext.Provider value={{ isExport: true, edgeStyle }}>
       <ReactFlowProvider>
         <div ref={containerRef} className="ps-export-stage" style={{ width: '100%', height: '100%', ['--ps-export-label-bg' as string]: canvasBg } as React.CSSProperties}>
+          {/* Usar defaultNodes/defaultEdges habilita el modo no controlado para que ResizeObserver
+              aplique las mediciones (dimensions) aunque los nodos no traigan `measured` previo. */}
           <ReactFlow
-            nodes={nodes}
-            edges={edges}
+            defaultNodes={nodes}
+            defaultEdges={edges}
             nodeTypes={NODE_TYPES}
             edgeTypes={EDGE_TYPES}
             defaultViewport={{ x: 0, y: 0, zoom: 1 }}

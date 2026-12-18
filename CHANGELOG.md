@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.14.1 – Corrección de Timeout en Exportación PNG (`ExportStage`) (2026-12-18) · `PST-142`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por corrección de error en exportación PNG para diagramas con nodos sin dimensiones pre-medidas (`fix`).
+
+**Qué cambió**
+- **Medición real de nodos en `ExportStage.tsx`:** el escenario de exportación ahora utiliza `defaultNodes={nodes}` y `defaultEdges={edges}` (modo no controlado) para que React Flow aplique las actualizaciones de tipo `dimensions` emitidas por `ResizeObserver` y dispare `nodesInitialized` incluso en diagramas cuyos nodos aún no tenían `measured` guardado (como proyectos heredados, generados por Texto a BPMN o subprocesos sin abrir). Además se acota la espera de `document.fonts.ready` a un máximo de `3 s`.
+- **Saneamiento de padres ocultos y huérfanos en `exportGraph.ts`:** `prepareGraphForExport` excluye hijos cuyos nodos padre tengan `hidden: true` y limpia referencias `parentId` huérfanas que impedían completar la inicialización.
+- **Tests (`exportGraph.test.ts`):** cobertura sobre saneamiento de padres ocultos/huérfanos e inicialización de nodos sin `measured`.
+
 ## 3.14.0 – Remediación Conectores del Lienzo: Estilo por Proyecto, Herencia/Excepciones, Tramos Ortogonales y Exportación Fiel (2026-12-09) · `PST-141`
 
 Rama: `fix/conectores-edge-style`. **Sin migraciones SQL** (migración automática transparente en cliente). Incremento **MINOR** retrocompatible por incorporación del campo `edgeStyle` por proyecto, acción global reversible y separación ortogonal de puertos/corredores (`fix` / `feat`).
