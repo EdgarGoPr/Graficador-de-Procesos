@@ -41,7 +41,7 @@ interface AuthStoreState {
   // Concurrency & Locks
   acquireCanvasLock: (
     projectFileName: string,
-    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string } | null
+    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string; isFrozenVersion?: boolean } | null
   ) => Promise<{ allowed: boolean; permission: CanvasPermission; message?: string }>;
   releaseCanvasLock: (projectFileName: string) => Promise<void>;
   dismissConcurrencyNotice: () => void;
@@ -186,14 +186,13 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   acquireCanvasLock: async (
     projectFileName: string,
-    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string } | null
+    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string; isFrozenVersion?: boolean } | null
   ) => {
     const user = get().currentUser;
     // Obtener permiso asignado al usuario
     const permission = await PermissionService.getEffectivePermission(user, projectFileName, projectInfo);
-    PresenceService.setLockEligibility(permission === 'EDITOR');
-
     if (!permission) {
+      PresenceService.setLockEligibility(false);
       return {
         allowed: false,
         permission: 'READ_ONLY',
@@ -201,9 +200,12 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       };
     }
 
-    if (permission === 'READ_ONLY' || permission === 'COMMENTS') {
-      set({ currentCanvasPermission: permission, activeCanvasLock: null, concurrencyConflictNotice: null });
-      return { allowed: true, permission };
+    const effectivePermission: CanvasPermission = projectInfo?.isFrozenVersion ? 'READ_ONLY' : permission;
+    PresenceService.setLockEligibility(effectivePermission === 'EDITOR');
+
+    if (effectivePermission === 'READ_ONLY' || effectivePermission === 'COMMENTS') {
+      set({ currentCanvasPermission: effectivePermission, activeCanvasLock: null, concurrencyConflictNotice: null });
+      return { allowed: true, permission: effectivePermission };
     }
 
     // Si tiene permiso 'EDITOR', intentar adquirir candado exclusivo

@@ -333,8 +333,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             { key: 'edit', label: 'Editar ficha del proceso', description: 'Título, código, autor y unidad', icon: Pencil, iconClass: 'text-amber-400', onClick: () => setIsEditModalOpen(true) }
           ]
           : []),
-        ...(currentProject && canAccessCanvas
-          ? [{ key: 'revision', label: 'Guardar nueva versión', description: 'Versión inmutable del proyecto', icon: GitCommit, onClick: () => setIsRevisionModalOpen(true) }]
+        ...(currentProject && canAccessCanvas && !currentProject.isFrozenVersion
+          ? [{ key: 'revision', label: 'Guardar nueva versión', description: 'Versión congelada e inmutable del proceso', icon: GitCommit, onClick: () => setIsRevisionModalOpen(true) }]
           : []),
         ...(canCreateProjects
           ? [{ key: 'new', label: 'Nuevo proyecto', icon: Plus, onClick: onOpenNewProjectModal }]
@@ -492,6 +492,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   <span className="text-theme-accent font-semibold">{currentProject.documentControl.documentCode}</span>
                   <span>&bull;</span>
                   <span className="text-[#F59E0B] font-semibold">v{currentProject.documentControl.version}</span>
+                  {currentProject.isFrozenVersion ? (
+                    <span className="px-1.5 py-0.2 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">
+                      Congelada
+                    </span>
+                  ) : currentProject.isWorkingDraft ? (
+                    <span className="px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold">
+                      Borrador
+                    </span>
+                  ) : null}
                   {canAccessReport && (
                     <>
                       <span>&bull;</span>

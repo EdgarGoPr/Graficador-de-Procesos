@@ -21,6 +21,7 @@ function notifyError(err: unknown, fallback: string): void {
 
 /** Guardado automático: si el servidor lo rechaza se avisa y los cambios quedan como pendientes. */
 async function persistSilently(project: ProcessProjectFile): Promise<boolean> {
+  if (project.isFrozenVersion === true) return false;
   // En modo solo lectura no hay nada que guardar (el servidor lo rechazaría igual).
   if (useAuthStore.getState().currentCanvasPermission === 'READ_ONLY') return false;
   try {
@@ -114,6 +115,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const rawProject = await StorageService.loadProject(fileName);
     if (rawProject) {
       const project = migrateProjectEdgeControlPoints(rawProject);
+      if (project.isFrozenVersion === true) {
+        useAuthStore.setState({
+          currentCanvasPermission: 'READ_ONLY',
+          activeCanvasLock: null,
+          concurrencyConflictNotice: null
+        });
+      }
       useCanvasStore.getState().clearSelection();
       set({
         currentProject: project,
@@ -198,6 +206,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   saveCurrentProject: async () => {
     const { currentProject } = get();
     if (!currentProject) return false;
+    if (currentProject.isFrozenVersion === true) {
+      useUiStore.getState().showNotification('Esta versión quedó congelada y no se puede modificar.', 'warning');
+      return false;
+    }
 
     set({ isSaving: true });
     let savedFileName: string;
@@ -221,6 +233,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   saveProjectAsNewRevision: async (options?: SaveRevisionOptions) => {
     const { currentProject } = get();
     if (!currentProject) return null;
+    if (currentProject.isFrozenVersion === true) {
+      useUiStore.getState().showNotification('Abrí el borrador activo para guardar una nueva versión.', 'warning');
+      return null;
+    }
 
     const reasonValidation = validateRevisionReason(options?.changeDescription);
     if (!reasonValidation.valid) {
@@ -228,8 +244,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       return null;
     }
 
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+      autoSaveTimeout = null;
+    }
+
     set({ isSaving: true });
     const now = new Date().toISOString();
+    const draftUpdatedAt = new Date(Date.now() + 10).toISOString();
     const bumpType = options?.bumpType || 'minor';
     const newVersion = bumpVersion(currentProject.documentControl.version || '1.0', bumpType);
     const changeDesc = reasonValidation.trimmed;
@@ -249,22 +271,45 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       newVersion,
       options?.customTag
     );
+    const safeFrozenFileName =
+      newFileName === currentProject.fileName
+        ? newFileName.replace(/\.json$/i, '-snapshot.json')
+        : newFileName;
 
-    const updatedProject: ProcessProjectFile = {
-      ...currentProject,
+    const clonedBase = JSON.parse(JSON.stringify(currentProject)) as ProcessProjectFile;
+    const frozenSnapshot: ProcessProjectFile = {
+      ...clonedBase,
+      isFrozenVersion: true,
+      isWorkingDraft: false,
       documentControl: {
-        ...currentProject.documentControl,
+        ...clonedBase.documentControl,
         version: newVersion,
         updatedAt: now,
         revisionHistory: updatedRevisions
       },
-      fileName: newFileName
+      fileName: safeFrozenFileName
+    };
+
+    const updatedDraft: ProcessProjectFile = {
+      ...currentProject,
+      isFrozenVersion: false,
+      isWorkingDraft: true,
+      documentControl: {
+        ...currentProject.documentControl,
+        version: newVersion,
+        status: 'DRAFT',
+        updatedAt: draftUpdatedAt,
+        revisionHistory: updatedRevisions
+      }
     };
 
     try {
-      // Nueva versión: el servidor exige permiso de editor sobre el archivo de origen
-      // y traslada los participantes a la nueva versión.
-      await StorageService.saveProject(updatedProject, { sourceFileName: currentProject.fileName });
+      // 1) Guardar instantánea congelada independiente en el servidor.
+      await StorageService.saveProject(frozenSnapshot, { sourceFileName: currentProject.fileName });
+      // 2) Sincronizar el borrador activo manteniendo al usuario editando sobre el borrador.
+      if (updatedDraft.fileName) {
+        await StorageService.saveProject(updatedDraft);
+      }
     } catch (err) {
       set({ isSaving: false });
       notifyError(err, 'No se pudo guardar la nueva versión.');
@@ -272,14 +317,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
 
     set({
-      currentProject: updatedProject,
-      lastSavedAt: now,
+      currentProject: updatedDraft,
+      lastSavedAt: draftUpdatedAt,
       hasUnsavedChanges: false,
       isSaving: false
     });
 
     await get().refreshProjectList();
-    return newFileName;
+    return safeFrozenFileName;
   },
 
   duplicateProject: async (fileName: string) => {
@@ -337,6 +382,12 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   },
 
   setProjectData: (project: ProcessProjectFile) => {
+    if (get().currentProject?.isFrozenVersion === true) {
+      useUiStore
+        .getState()
+        .showNotification('Esta versión quedó congelada y es de solo lectura. Editá desde el borrador activo.', 'warning');
+      return;
+    }
     set({ currentProject: project, hasUnsavedChanges: true });
 
     if (autoSaveTimeout) {

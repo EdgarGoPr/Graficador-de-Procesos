@@ -1410,6 +1410,15 @@ function generateExcel() {
       criteriosAceptacion: '1. NewRevisionModal elimina Origen/Equipo (PC Casa, PC Trabajo, Personalizado) y toda alusión a Multi-Equipo o Git.\n2. Tanto el modal como saveProjectAsNewRevision impiden guardar si falta motivo o solo hay espacios.\n3. El motivo recortado queda registrado en revisionHistory y aparece en el control de cambios del manual sin afectar el historial previo ni los incrementos.\n4. Validado con tests-client/revisionReasonA4.test.ts (V 03.15.12).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-158',
+      modulo: 'Control Documental & Comparador de Versiones (A5)',
+      titulo: 'Versiones guardadas congeladas frente al autoguardado y comparador con conectores, etiquetas, carriles y RACI',
+      historiaUsuario: 'Como responsable de calidad, quiero que toda nueva versión guardada quede congelada mientras continúo editando un borrador identificado como tal, y que el comparador muestre conectores, etiquetas, carriles y RACI además de tareas.',
+      criteriosAceptacion: '1. Guardar nueva versión congela la instantánea (isFrozenVersion) con rechazo HTTP 409 ante sobrescritura y conserva la edición sobre el borrador (isWorkingDraft).\n2. Encabezado, historial de tarjetas y selector de comparación identifican Borrador y Congelada.\n3. VersionDiffModal y compareProjects detectan y muestran conectores agregados/eliminados/modificados, etiquetas, carriles y RACI.\n4. Validado en frozenVersionsDiffA5.test.ts y project-identity.test.ts (V 03.15.13).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -239,11 +239,19 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
                     <div className="min-w-0 flex-1 pr-2">
                       <div className="flex items-center space-x-1.5 font-medium text-theme-text">
                         <span className="font-mono font-bold text-theme-accent">v{ver.version}</span>
-                        {isLatest && (
+                        {ver.isFrozenVersion ? (
+                          <span className="text-[9px] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1 py-0.2 rounded">
+                            CONGELADA
+                          </span>
+                        ) : ver.isWorkingDraft ? (
+                          <span className="text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1 py-0.2 rounded">
+                            BORRADOR
+                          </span>
+                        ) : isLatest ? (
                           <span className="text-[9px] font-bold text-emerald-400 bg-emerald-500/10 px-1 py-0.2 rounded">
                             MÁS RECIENTE
                           </span>
-                        )}
+                        ) : null}
                         <span className="text-[10px] text-theme-text-muted truncate">({verDate})</span>
                       </div>
                       <div className="text-[10px] text-theme-text-muted font-mono truncate" title={ver.fileName}>

@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.13 – Versiones Guardadas Congeladas, Edición sobre Borrador y Comparador Completo (`A5` · 2026-12-21) · `PST-158`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 4** (`fix`) para inmovilizar cada versión guardada, mantener la edición activa sobre el borrador e incorporar conectores, etiquetas, carriles y RACI en el comparador.
+
+**Qué cambió**
+- **Versiones congeladas y borrador identificado (`src/types/project.ts`, `src/store/useProjectStore.ts`, `src/store/useAuthStore.ts`):** `saveProjectAsNewRevision` genera una instantánea independiente con `isFrozenVersion: true` y mantiene la edición en el archivo **borrador** (`isWorkingDraft: true`). Abrir una versión congelada la deja en Solo Lectura y bloquea `setProjectData`/`saveCurrentProject`.
+- **Respaldo en servidor (`server/routes/projects.ts`):** `PUT /api/projects/:fileName` rechaza con `409 Conflict` cualquier intento de sobrescribir una fila con `isFrozenVersion === true`, y `GET /api/projects` expone `isFrozenVersion` e `isWorkingDraft` desde `graph_data` sin cambios de esquema SQL ni alteración de versiones previas.
+- **Indicadores visuales (`Header.tsx`, `ProjectCard.tsx`, `ProcessCanvas.tsx`):** distintivos **Borrador** y **Congelada** en encabezado, historial de versiones y barra inferior.
+- **Comparador completo (`src/types/diff.ts`, `src/services/projectDiffService.ts`, `src/components/diff/VersionDiffModal.tsx`):** `compareProjects` compara conectores (agregados, eliminados y cambios de etiqueta `conditionText`, origen/destino o tipo), carriles y asignaciones RACI (`computeRaciMatrix`), y `VersionDiffModal` renderiza las 4 secciones con totales globales.
+- **Tests (`tests-client/frozenVersionsDiffA5.test.ts`, `tests/project-identity.test.ts`):** flujo completo de congelado/borrador, bloqueo `409` en servidor y comparación de conectores, etiquetas, carriles y RACI.
+
 ## 3.15.12 – Motivo Obligatorio de Cambio y Eliminación de Referencias a Equipos/Git al Guardar Versión (`A4` · 2026-12-21) · `PST-157`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 4** (`fix`) para exigir motivo explícito al registrar una nueva versión y quitar referencias a equipos personales y a Git.

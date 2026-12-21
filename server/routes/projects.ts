@@ -115,7 +115,9 @@ function rowToSummary(r: any, user: DbUser) {
     totalLeadTimeHours: Math.round((minutes / 60) * 10) / 10,
     totalLeadTimeBusinessDays: minutes > 0 ? Math.ceil(minutes / (60 * 8)) : 0,
     riskCount: Number(r.risk_count) || 0,
-    checkpointCount: Number(r.checkpoint_count) || 0
+    checkpointCount: Number(r.checkpoint_count) || 0,
+    isFrozenVersion: Boolean(r.is_frozen_version),
+    isWorkingDraft: Boolean(r.is_working_draft)
   };
 }
 
@@ -265,6 +267,8 @@ export function registerProjectRoutes(router: Router): void {
     const rows = await ctx.db.query(
       `SELECT p.file_name, p.project_id::text AS project_id, p.document_code, p.document_title, p.version, p.author_name,
               p.organization_unit, p.node_count, p.total_lead_time_minutes, p.risk_count, p.checkpoint_count, p.updated_at,
+              COALESCE((p.graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen_version,
+              COALESCE((p.graph_data ->> 'isWorkingDraft')::boolean, false) AS is_working_draft,
               pr.owner_user_id::text AS owner_user_id, m.permission_level
          FROM process_projects p
          JOIN projects pr ON pr.project_id = p.project_id
@@ -331,6 +335,9 @@ export function registerProjectRoutes(router: Router): void {
       const projectId = access.projectId as string;
       const projectRow = (await getProjectById(ctx, projectId))!;
       const stored = (await loadStoredProject(ctx, fileName)) || {};
+      if (stored.isFrozenVersion === true) {
+        throw conflict('Esta versión quedó congelada como registro histórico y no se puede sobrescribir.');
+      }
       let next = access.permission === 'COMMENTS' ? mergeCommentsOnly(stored, incoming) : { ...incoming };
 
       // Cambio de código documental: único entre proyectos y aplicado a todas las versiones.

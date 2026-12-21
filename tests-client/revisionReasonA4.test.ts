@@ -77,7 +77,7 @@ describe('A4 — Motivo obligatorio al guardar versión, sin referencias a equip
       changeDescription: '  Se actualizó la validación de firma  '
     });
     expect(saved).toContain('-v1.1.json');
-    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy).toHaveBeenCalledTimes(2); // 1: versión congelada; 2: sincronización del borrador activo
 
     const updated = useProjectStore.getState().currentProject!;
     expect(updated.documentControl.version).toBe('1.1');

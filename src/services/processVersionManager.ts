@@ -115,11 +115,14 @@ export function groupProjectsByProcess(projectList: ProjectSummary[]): ProcessGr
   const groups: ProcessGroupSummary[] = [];
 
   for (const [groupKey, versions] of map.entries()) {
-    // Sort versions by updatedAt descending, with fallback to semver
+    // Borrador activo y actualizaciones más recientes primero; congeladas detrás si empatan en fecha
     versions.sort((a, b) => {
       const timeDiff = new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
       if (!isNaN(timeDiff) && timeDiff !== 0) {
         return timeDiff;
+      }
+      if (Boolean(a.isFrozenVersion) !== Boolean(b.isFrozenVersion)) {
+        return a.isFrozenVersion ? 1 : -1;
       }
       return compareVersions(b.version, a.version);
     });

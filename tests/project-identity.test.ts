@@ -216,3 +216,52 @@ describe('Papelera con identidad de proyecto', () => {
     expect(bob.json.access.permission).toBe('COMMENTS');
   });
 });
+
+describe('Versiones congeladas e inmutables (A5)', () => {
+  it('impide sobrescribir con PUT una versión congelada (409) y la distingue del borrador activo', async () => {
+    const app = await createTestApp();
+    const alice = await app.cookieFor(IDS.alice);
+    const frozenName = '2026-12-21_1200_proc-alice-v1.1.json';
+    const frozenPayload = {
+      ...sampleProject('Proyecto de Alice', { version: '1.1', documentCode: 'PRC-1000' }),
+      fileName: frozenName,
+      isFrozenVersion: true,
+      isWorkingDraft: false
+    };
+
+    const createFrozen = await app.call('PUT', `/projects/${frozenName}`, {
+      cookie: alice,
+      body: { project: frozenPayload, sourceFileName: PROJECT_A }
+    });
+    expect(createFrozen.status).toBe(200);
+    expect(createFrozen.json.created).toBe(true);
+
+    // Intentar modificarla (como haría el autoguardado) falla con 409 Conflict
+    const overwrite = await app.call('PUT', `/projects/${frozenName}`, {
+      cookie: alice,
+      body: { project: { ...frozenPayload, documentControl: { ...frozenPayload.documentControl, documentTitle: 'Alterado' } } }
+    });
+    expect(overwrite.status).toBe(409);
+
+    // Guardar el borrador activo sí funciona normalmente
+    const draftPayload = {
+      ...sampleProject('Proyecto de Alice (Borrador editado)', { version: '1.1', documentCode: 'PRC-1000' }),
+      fileName: PROJECT_A,
+      isFrozenVersion: false,
+      isWorkingDraft: true
+    };
+    const updateDraft = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: alice,
+      body: { project: draftPayload }
+    });
+    expect(updateDraft.status).toBe(200);
+
+    const listRes = await app.call('GET', '/projects', { cookie: alice });
+    expect(listRes.status).toBe(200);
+    const listedFrozen = listRes.json.projects.find((p: any) => p.fileName === frozenName);
+    const listedDraft = listRes.json.projects.find((p: any) => p.fileName === PROJECT_A);
+    expect(listedFrozen.isFrozenVersion).toBe(true);
+    expect(listedDraft.isWorkingDraft).toBe(true);
+    expect(listedDraft.isFrozenVersion).toBe(false);
+  });
+});

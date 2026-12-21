@@ -95,6 +95,10 @@ export interface ProcessProjectFile {
   edgeStyle?: ProjectEdgeStyle;
   /** Alias interno sincronizado con edgeStyle (PST-138). */
   defaultRoutingMode?: EdgeRoutingMode;
+  /** Versión congelada/inmutable guardada manualmente: no admite ediciones ni autoguardado (A5). */
+  isFrozenVersion?: boolean;
+  /** Marca el borrador editable activo vinculado a versiones congeladas (A5). */
+  isWorkingDraft?: boolean;
   fileName?: string; // e.g. "2026-09-01_proc-tribunal-faltas-v1.json"
 }
 
@@ -118,6 +122,8 @@ export interface ProjectSummary {
   totalLeadTimeBusinessDays: number;
   riskCount: number;
   checkpointCount: number;
+  isFrozenVersion?: boolean;
+  isWorkingDraft?: boolean;
 }
 
 export interface ProcessGroupSummary {

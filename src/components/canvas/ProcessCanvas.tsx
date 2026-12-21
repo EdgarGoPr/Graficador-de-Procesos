@@ -612,7 +612,11 @@ const ProcessCanvasInternal: React.FC = () => {
       {/* Permission Mode Pill Indicator */}
       {!concurrencyConflictNotice && isReadOnly && (
         <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 bg-sky-600/90 text-white text-[11px] font-semibold px-3 py-1 rounded-full shadow-lg border border-sky-400/40 backdrop-blur-md flex items-center space-x-1.5 pointer-events-none">
-          <span>👁️ Modo Solo Lectura (Inspección y Exportación)</span>
+          <span>
+            {currentProject.isFrozenVersion
+              ? `🔒 Versión v${currentProject.documentControl.version} congelada (Solo Lectura)`
+              : '👁️ Modo Solo Lectura (Inspección y Exportación)'}
+          </span>
         </div>
       )}
       {!concurrencyConflictNotice && isComments && (
@@ -716,61 +720,61 @@ const ProcessCanvasInternal: React.FC = () => {
         />
         {/* Por debajo de escritorio el minimapa se oculta por defecto y se muestra desde la barra (PST-120) */}
         {(!isCompact || isMinimapVisible) && (
-        <MiniMap
-          style={isCompact ? { width: 140, height: 100 } : undefined}
-          pannable={true}
-          zoomable={true}
-          onClick={handleMiniMapClick}
-          onNodeClick={handleMiniMapNodeClick}
-          nodeComponent={CustomMiniMapNode}
-          nodeColor={(node) => {
-            // 1. Jerarquía base: Carril / Sección (Fondo traslúcido suave con borde distintivo para no tapar los elementos de encima)
-            if (node.type === 'PoolLane') {
-              const laneColor = (node.data as any)?.customBorderColor || '#38BDF8';
-              return hexToRgba(laneColor, 18);
-            }
-            // 2. Eventos Iniciales y Calidad (Verde Esmeralda)
-            if (node.type === 'StartEvent') return '#10B981';
-            if (node.type === 'QualityCheckpointEvent') return '#059669';
-            
-            // 3. Eventos Finales (Rojo Carmesí)
-            if (node.type === 'EndEvent') return '#EF4444';
-            
-            // 4. Compuertas y Decisiones (Ámbar / Dorado)
-            if (node.type === 'ExclusiveGateway' || node.type === 'ParallelGateway') return '#F59E0B';
-            
-            // 5. Eventos Temporizadores (Naranja Cálido)
-            if (node.type === 'TimerBoundaryEvent') return '#F97316';
-            
-            // 6. Subprocesos (Púrpura / Violeta)
-            if (node.type === 'SubProcess') return '#A855F7';
+          <MiniMap
+            style={isCompact ? { width: 140, height: 100 } : undefined}
+            pannable={true}
+            zoomable={true}
+            onClick={handleMiniMapClick}
+            onNodeClick={handleMiniMapNodeClick}
+            nodeComponent={CustomMiniMapNode}
+            nodeColor={(node) => {
+              // 1. Jerarquía base: Carril / Sección (Fondo traslúcido suave con borde distintivo para no tapar los elementos de encima)
+              if (node.type === 'PoolLane') {
+                const laneColor = (node.data as any)?.customBorderColor || '#38BDF8';
+                return hexToRgba(laneColor, 18);
+              }
+              // 2. Eventos Iniciales y Calidad (Verde Esmeralda)
+              if (node.type === 'StartEvent') return '#10B981';
+              if (node.type === 'QualityCheckpointEvent') return '#059669';
 
-            // 7. Tareas por tipo
-            if (node.type === 'UserTask') return '#38BDF8';     // Azul Cielo (Usuario)
-            if (node.type === 'ServiceTask') return '#06B6D4';  // Cian (Sistema/Servicio)
-            if (node.type === 'ManualTask') return '#F59E0B';   // Ámbar (Manual)
+              // 3. Eventos Finales (Rojo Carmesí)
+              if (node.type === 'EndEvent') return '#EF4444';
 
-            return '#3B82F6';
-          }}
-          nodeStrokeColor={(node) => {
-            if (node.type === 'PoolLane') {
-              return (node.data as any)?.customBorderColor || '#38BDF8';
-            }
-            if (node.type === 'StartEvent' || node.type === 'QualityCheckpointEvent') return '#047857';
-            if (node.type === 'EndEvent') return '#B91C1C';
-            if (node.type === 'ExclusiveGateway' || node.type === 'ParallelGateway' || node.type === 'ManualTask') return '#B45309';
-            if (node.type === 'TimerBoundaryEvent') return '#C2410C';
-            if (node.type === 'SubProcess') return '#7E22CE';
-            if (node.type === 'ServiceTask') return '#0891B2';
-            return '#0284C7';
-          }}
-          nodeStrokeWidth={1.5}
-          nodeBorderRadius={4}
-          className="!bg-theme-surface/90 !border-theme-border !rounded-xl shadow-2xl backdrop-blur-md cursor-pointer"
-          maskColor={activeColors.isDark ? 'rgba(15, 23, 42, 0.70)' : 'rgba(241, 245, 249, 0.70)'}
-          maskStrokeColor={activeColors.accent}
-          maskStrokeWidth={1.5}
-        />
+              // 4. Compuertas y Decisiones (Ámbar / Dorado)
+              if (node.type === 'ExclusiveGateway' || node.type === 'ParallelGateway') return '#F59E0B';
+
+              // 5. Eventos Temporizadores (Naranja Cálido)
+              if (node.type === 'TimerBoundaryEvent') return '#F97316';
+
+              // 6. Subprocesos (Púrpura / Violeta)
+              if (node.type === 'SubProcess') return '#A855F7';
+
+              // 7. Tareas por tipo
+              if (node.type === 'UserTask') return '#38BDF8';     // Azul Cielo (Usuario)
+              if (node.type === 'ServiceTask') return '#06B6D4';  // Cian (Sistema/Servicio)
+              if (node.type === 'ManualTask') return '#F59E0B';   // Ámbar (Manual)
+
+              return '#3B82F6';
+            }}
+            nodeStrokeColor={(node) => {
+              if (node.type === 'PoolLane') {
+                return (node.data as any)?.customBorderColor || '#38BDF8';
+              }
+              if (node.type === 'StartEvent' || node.type === 'QualityCheckpointEvent') return '#047857';
+              if (node.type === 'EndEvent') return '#B91C1C';
+              if (node.type === 'ExclusiveGateway' || node.type === 'ParallelGateway' || node.type === 'ManualTask') return '#B45309';
+              if (node.type === 'TimerBoundaryEvent') return '#C2410C';
+              if (node.type === 'SubProcess') return '#7E22CE';
+              if (node.type === 'ServiceTask') return '#0891B2';
+              return '#0284C7';
+            }}
+            nodeStrokeWidth={1.5}
+            nodeBorderRadius={4}
+            className="!bg-theme-surface/90 !border-theme-border !rounded-xl shadow-2xl backdrop-blur-md cursor-pointer"
+            maskColor={activeColors.isDark ? 'rgba(15, 23, 42, 0.70)' : 'rgba(241, 245, 249, 0.70)'}
+            maskStrokeColor={activeColors.accent}
+            maskStrokeWidth={1.5}
+          />
         )}
         <Background
           variant={BackgroundVariant.Dots}
