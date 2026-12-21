@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.10 – Aviso Explícito y Reintento en Vista Previa ante Error 503 del Servicio de IA (`A10` · 2026-12-21) · `PST-155`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 3** (`fix`) para informar explícitamente cuando `/api/ai/generate` falla o devuelve `503` y ofrecer un botón de reintento conservando el texto.
+
+**Qué cambió**
+- **Detalle HTTP en `generateDraftWithAi` (`src/services/textToBpmn/ai.ts`):** conserva el código HTTP (`503`, `429`, `502`) cuando el backend rechaza o satura la llamada a `gemini-3.5-flash` (falta de `GEMINI_API_KEY` o doble fallo `429`/`503` tras el reintento en `server/routes/misc.ts`).
+- **Banner visible y reintento (`src/components/modals/TextToDiagramModal.tsx`):** agrega `AiFallbackBanner` en Paso 2 con el texto *"La IA no respondió. Se usó el analizador local."*, detalle del error y botón **"Reintentar con IA"** preservando `inputText` intacto y manteniendo el respaldo automático del analizador local.
+- **Tests (`tests-client/textToBpmnAi.test.ts`):** simulación de `ApiError(503)`, verificación de respaldo local con el texto preservado y renderizado del banner con botón de reintento.
+
 ## 3.15.9 – Vinculación con Organigrama en Alta Rápida de Carriles, Generación por Nombre Exacto y Sugerencias en Responsable (`A1` · 2026-12-21) · `PST-154`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 3** (`fix`) para unificar la vinculación a unidades de organigrama en ambos formularios y en Texto → BPMN y sugerir titulares/cargos en Responsable.

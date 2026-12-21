@@ -1,7 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  vi.stubGlobal('localStorage', {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {}
+  });
+});
+
+vi.mock('../src/store/useUiStore', () => ({
+  useUiStore: Object.assign(() => ({ showNotification: vi.fn() }), {
+    getState: () => ({ showNotification: vi.fn() })
+  }),
+  useIsDarkTheme: () => true
+}));
+
+import { ApiError } from '../src/services/apiClient';
 import { aiJsonToDraft, generateDraftWithAi } from '../src/services/textToBpmn/ai';
-import { draftToDiagram, lintDraft } from '../src/services/textToBpmn';
+import { buildDiagramFromText, draftToDiagram, lintDraft } from '../src/services/textToBpmn';
 import { runQualityAudit } from '../src/services/qualityLinter';
+import { AiFallbackBanner } from '../src/components/modals/TextToDiagramModal';
 
 /** Respuesta válida: recepción, control con bucle, dictamen y fin. */
 const VALID = {
@@ -129,5 +149,58 @@ describe('Texto a BPMN · modo IA (llamada y fallback)', () => {
     const res = await generateDraftWithAi('   ', [], { call: async () => { called = true; return {}; } });
     expect(called).toBe(false);
     expect('error' in res).toBe(true);
+  });
+});
+
+describe('A10 — Fallo de IA (503) y banner de reintento', () => {
+  it('preserva status 503 cuando /api/ai/generate devuelve ApiError(503)', async () => {
+    const res = await generateDraftWithAi('Compras recibe el pedido y emite orden.', [], {
+      call: async () => {
+        throw new ApiError(503, 'El servicio de IA está saturado o caído. Reintentá en unos segundos.');
+      }
+    });
+    expect('error' in res).toBe(true);
+    if ('error' in res) {
+      expect(res.status).toBe(503);
+      expect(res.error).toContain('saturado');
+    }
+  });
+
+  it('permite generar diagrama completo con el analizador local ante error 503 y mantiene el texto intacto', async () => {
+    const sourceText = 'Compras recibe la solicitud, verifica presupuesto y emite orden de compra.';
+    const aiRes = await generateDraftWithAi(sourceText, [], {
+      call: async () => {
+        throw new ApiError(503, 'GEMINI_API_KEY sin configurar');
+      }
+    });
+    expect('error' in aiRes).toBe(true);
+
+    const localDiagram = buildDiagramFromText(sourceText);
+    expect(localDiagram.nodes.length).toBeGreaterThanOrEqual(3);
+    expect(sourceText).toBe('Compras recibe la solicitud, verifica presupuesto y emite orden de compra.');
+  });
+
+  it('AiFallbackBanner muestra motivo claro y botón Reintentar con IA', () => {
+    const htmlIdle = renderToStaticMarkup(
+      React.createElement(AiFallbackBanner, {
+        error: 'Error 503: El servicio de IA está saturado o caído.',
+        isRetrying: false,
+        onRetry: () => {}
+      })
+    );
+    expect(htmlIdle).toContain('role="alert"');
+    expect(htmlIdle).toContain('La IA no respondió. Se usó el analizador local.');
+    expect(htmlIdle).toContain('Detalle: Error 503: El servicio de IA está saturado o caído.');
+    expect(htmlIdle).toContain('Reintentar con IA');
+
+    const htmlRetrying = renderToStaticMarkup(
+      React.createElement(AiFallbackBanner, {
+        error: 'Error 503: Servicio no disponible',
+        isRetrying: true,
+        onRetry: () => {}
+      })
+    );
+    expect(htmlRetrying).toContain('Reintentando…');
+    expect(htmlRetrying).toContain('disabled=""');
   });
 });

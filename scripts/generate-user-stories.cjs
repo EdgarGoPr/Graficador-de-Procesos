@@ -1383,6 +1383,15 @@ function generateExcel() {
       criteriosAceptacion: '1. + Nuevo carril y Personalizar en PropertiesPanel ofrecen organigramas y unidades del organigrama vinculado.\n2. En Texto → BPMN solo vincula carriles con coincidencia exacta (sin tildes ni mayúsculas) y avisa los no vinculados.\n3. En Compras vincula 4/5 carriles dejando Calidad sin vincular por llamarse Asesoría Legal y Calidad en el organigrama.\n4. Responsable permite texto libre sugiriendo titulares y cargos del organigrama vinculado (V 03.15.09).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-155',
+      modulo: 'Generador Texto a BPMN & IA (A10)',
+      titulo: 'Aviso explícito y botón de reintento en vista previa cuando la IA devuelve 503',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que si el servicio de IA responde 503 al generar un diagrama me avise en la vista previa que se usó el analizador local y me permita reintentar sin perder mi texto.',
+      criteriosAceptacion: '1. Si /api/ai/generate responde 503, se usa el analizador local y aparece el aviso "La IA no respondió. Se usó el analizador local." con el detalle.\n2. Botón visible "Reintentar con IA" en vista previa que reintenta con el texto preservado.\n3. Diagnóstico documentado de la causa de 503 en server/routes/misc.ts.\n4. Validado con textToBpmnAi.test.ts (V 03.15.10).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

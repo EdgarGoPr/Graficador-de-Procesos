@@ -8,6 +8,7 @@
  * se devuelve { error } y el modal usa el analizador local.
  */
 import type { BpmnNodeType, IsoDuration } from '../../types/process';
+import { ApiError } from '../apiClient';
 import { GEMINI_MAX_OUTPUT_TOKENS, callGemini, extractGeminiText, parseJsonObject } from '../aiRecommendationService';
 import { PREFIX, type DraftDiagram, type DraftEdge, type DraftLane, type DraftNode, type DraftWarning } from './flow';
 import { lintDraft } from './lint';
@@ -254,7 +255,7 @@ export async function generateDraftWithAi(
   text: string,
   catalog: RoleCatalogEntry[] = [],
   { call = callGemini, timeoutMs = AI_TIMEOUT_MS }: AiGenerateOptions = {}
-): Promise<{ draft: DraftDiagram } | { error: string }> {
+): Promise<{ draft: DraftDiagram } | { error: string; status?: number }> {
   if (!text.trim()) return { error: 'el texto está vacío' };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -283,7 +284,20 @@ export async function generateDraftWithAi(
     }
     return aiJsonToDraft(parsed, catalog);
   } catch (err) {
-    return { error: controller.signal.aborted ? 'tiempo de espera agotado' : err instanceof Error ? err.message : 'error desconocido' };
+    if (controller.signal.aborted) {
+      return { error: 'tiempo de espera agotado' };
+    }
+    const status =
+      err instanceof ApiError
+        ? err.status
+        : typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : undefined;
+    const rawMsg = err instanceof Error ? err.message : 'error desconocido';
+    return {
+      error: status && !rawMsg.includes(String(status)) ? `Error ${status}: ${rawMsg}` : rawMsg,
+      status
+    };
   } finally {
     clearTimeout(timer);
   }

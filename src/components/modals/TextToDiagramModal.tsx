@@ -78,6 +78,36 @@ function typeLabel(n: DraftNode): string {
 
 const isTaskLike = (n: DraftNode) => /Task|SubProcess|QualityCheckpoint/.test(n.type);
 
+export interface AiFallbackBannerProps {
+  error: string;
+  isRetrying: boolean;
+  onRetry: () => void;
+}
+
+export const AiFallbackBanner: React.FC<AiFallbackBannerProps> = ({ error, isRetrying, onRetry }) => (
+  <div
+    role="alert"
+    className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+  >
+    <div className="flex items-start gap-2 text-xs text-amber-200">
+      <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" />
+      <div>
+        <p className="font-bold text-amber-100">La IA no respondió. Se usó el analizador local.</p>
+        <p className="text-[11px] text-amber-200/85 mt-0.5">Detalle: {error}</p>
+      </div>
+    </div>
+    <button
+      type="button"
+      onClick={onRetry}
+      disabled={isRetrying}
+      className="self-start sm:self-center shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+    >
+      <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
+      <span>{isRetrying ? 'Reintentando…' : 'Reintentar con IA'}</span>
+    </button>
+  </div>
+);
+
 export const TextToDiagramModal: React.FC = () => {
   const { isTextToDiagramModalOpen, setTextToDiagramModalOpen, showNotification, setActiveView } = useUiStore();
   const { currentProject, setProjectData, pushSnapshot } = useProjectStore();
@@ -93,6 +123,7 @@ export const TextToDiagramModal: React.FC = () => {
   const [useAi, setUseAi] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [draftSource, setDraftSource] = useState<'ai' | 'local'>('local');
+  const [aiFallbackError, setAiFallbackError] = useState<string | null>(null);
   const aiAvailable = TEXT_TO_BPMN_AI_ENABLED && hasGeminiAccess();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -111,6 +142,7 @@ export const TextToDiagramModal: React.FC = () => {
   const close = () => {
     setTextToDiagramModalOpen(false);
     setDraft(null);
+    setAiFallbackError(null);
     setShowCommandsGuide(false);
     setConfirmReplace(false);
   };
@@ -154,8 +186,7 @@ export const TextToDiagramModal: React.FC = () => {
     }
   };
 
-  const handleAnalyze = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runAnalysis = async (retryAi = false) => {
     if (isAnalyzing) return;
     if (!currentProject) {
       showNotification('Abre o crea primero un proyecto para generar el diagrama en el lienzo.', 'warning');
@@ -189,17 +220,26 @@ export const TextToDiagramModal: React.FC = () => {
       catalogRoles: MasterCatalogsService.getCatalogsSync().roles
     });
 
-    if (useAi && aiAvailable) {
+    let aiFailure: string | null = null;
+    if ((useAi || retryAi) && aiAvailable) {
       setIsAnalyzing(true);
       const res = await generateDraftWithAi(inputText, roles);
       setIsAnalyzing(false);
       if ('draft' in res) {
         setDraft(res.draft);
         setDraftSource('ai');
+        setAiFallbackError(null);
         setConfirmReplace(false);
         return;
       }
-      showNotification(`La IA no devolvió un diagrama válido (${res.error}); se usó el analizador local.`, 'warning');
+      aiFailure = res.error;
+      showNotification(`La IA no respondió (${res.error}). Se usó el analizador local.`, 'warning');
+    }
+
+    setAiFallbackError(aiFailure);
+    if (retryAi && draft) {
+      // Ya hay borrador visible en Paso 2 y falló el reintento: actualizar el aviso conservando el texto y ediciones.
+      return;
     }
 
     const parsed = parseToDraft(inputText, roles);
@@ -210,6 +250,11 @@ export const TextToDiagramModal: React.FC = () => {
     setDraft(parsed);
     setDraftSource('local');
     setConfirmReplace(false);
+  };
+
+  const handleAnalyze = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runAnalysis(false);
   };
 
   const apply = (mode: GeneratedApplyMode) => {
@@ -475,6 +520,14 @@ export const TextToDiagramModal: React.FC = () => {
                   )}
                 </span>
               </div>
+
+              {aiFallbackError && draftSource === 'local' && (
+                <AiFallbackBanner
+                  error={aiFallbackError}
+                  isRetrying={isAnalyzing}
+                  onRetry={() => { void runAnalysis(true); }}
+                />
+              )}
 
               {/* Advertencias */}
               {warnings.length > 0 && (
