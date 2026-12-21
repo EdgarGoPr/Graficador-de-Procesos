@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
@@ -78,6 +78,17 @@ function typeLabel(n: DraftNode): string {
 
 const isTaskLike = (n: DraftNode) => /Task|SubProcess|QualityCheckpoint/.test(n.type);
 
+export function resolveProjectGeneratorKey(
+  project: { projectId?: string; fileName?: string; documentControl?: { createdAt?: string } } | null | undefined
+): string | null {
+  if (!project) return null;
+  return project.projectId || project.documentControl?.createdAt || project.fileName || '__project__';
+}
+
+export function shouldResetGeneratorForProject(prevKey: string | null, nextKey: string | null): boolean {
+  return prevKey !== nextKey;
+}
+
 export interface AiFallbackBannerProps {
   error: string;
   isRetrying: boolean;
@@ -127,8 +138,25 @@ export const TextToDiagramModal: React.FC = () => {
   const aiAvailable = TEXT_TO_BPMN_AI_ENABLED && hasGeminiAccess();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const currentProjectKey = resolveProjectGeneratorKey(currentProject);
+  const lastProjectKeyRef = useRef<string | null>(currentProjectKey);
+  const projectChanged = shouldResetGeneratorForProject(lastProjectKeyRef.current, currentProjectKey);
 
-  const lint = useMemo(() => (draft ? lintDraft(draft) : null), [draft]);
+  useEffect(() => {
+    if (shouldResetGeneratorForProject(lastProjectKeyRef.current, currentProjectKey)) {
+      lastProjectKeyRef.current = currentProjectKey;
+      setCustomTitle('');
+      setInputText('');
+      setLoadedFileName(null);
+      setDraft(null);
+      setDraftSource('local');
+      setAiFallbackError(null);
+      setShowCommandsGuide(false);
+      setConfirmReplace(false);
+    }
+  }, [currentProjectKey]);
+
+  const lint = useMemo(() => (draft && !projectChanged ? lintDraft(draft) : null), [draft, projectChanged]);
   const warnings = useMemo(() => {
     if (!lint) return [];
     const nodeIds = new Set(lint.draft.nodes.map((n) => n.id));

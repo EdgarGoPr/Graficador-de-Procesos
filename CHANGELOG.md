@@ -1,5 +1,13 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.11 – Generador Texto a BPMN Vacío al Crear o Abrir Otro Proyecto (`U13` · 2026-12-21) · `PST-156`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 3** (`fix`) para que el generador no conserve el texto, título ni vista previa del proyecto anterior cuando se crea o abre otro proyecto.
+
+**Qué cambió**
+- **Aislamiento de estado por proyecto (`src/components/modals/TextToDiagramModal.tsx`):** `resolveProjectGeneratorKey` y `shouldResetGeneratorForProject` detectan cambios de proyecto activo (`projectId` / `createdAt` / `fileName`) y reinician `customTitle`, `inputText`, `loadedFileName`, `draft`, `draftSource`, `aiFallbackError`, `showCommandsGuide` y `confirmReplace`, manteniendo el borrador solo mientras se trabaja dentro del mismo proyecto.
+- **Tests (`tests-client/textToBpmnAi.test.ts`):** verificación de estabilidad de clave ante guardados del mismo proyecto y reinicio al cambiar o crear un proyecto nuevo.
+
 ## 3.15.10 – Aviso Explícito y Reintento en Vista Previa ante Error 503 del Servicio de IA (`A10` · 2026-12-21) · `PST-155`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 3** (`fix`) para informar explícitamente cuando `/api/ai/generate` falla o devuelve `503` y ofrecer un botón de reintento conservando el texto.

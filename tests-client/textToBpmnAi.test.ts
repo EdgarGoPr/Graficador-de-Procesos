@@ -21,7 +21,7 @@ import { ApiError } from '../src/services/apiClient';
 import { aiJsonToDraft, generateDraftWithAi } from '../src/services/textToBpmn/ai';
 import { buildDiagramFromText, draftToDiagram, lintDraft } from '../src/services/textToBpmn';
 import { runQualityAudit } from '../src/services/qualityLinter';
-import { AiFallbackBanner } from '../src/components/modals/TextToDiagramModal';
+import { AiFallbackBanner, resolveProjectGeneratorKey, shouldResetGeneratorForProject } from '../src/components/modals/TextToDiagramModal';
 
 /** Respuesta válida: recepción, control con bucle, dictamen y fin. */
 const VALID = {
@@ -202,5 +202,36 @@ describe('A10 — Fallo de IA (503) y banner de reintento', () => {
     );
     expect(htmlRetrying).toContain('Reintentando…');
     expect(htmlRetrying).toContain('disabled=""');
+  });
+});
+
+describe('U13 — Reinicio del generador al cambiar o crear un proyecto', () => {
+  it('resolveProjectGeneratorKey genera clave única por proyecto y estable ante guardados del mismo proyecto', () => {
+    const projA = {
+      projectId: 'uuid-proyecto-a',
+      fileName: 'PRC-0001.json',
+      documentControl: { createdAt: '2026-12-21T10:00:00.000Z' }
+    };
+    const projASavedAgain = {
+      projectId: 'uuid-proyecto-a',
+      fileName: 'PRC-0001-v2.json',
+      documentControl: { createdAt: '2026-12-21T10:00:00.000Z' }
+    };
+    const projB = {
+      projectId: 'uuid-proyecto-b',
+      fileName: 'PRC-0002.json',
+      documentControl: { createdAt: '2026-12-21T11:00:00.000Z' }
+    };
+
+    const keyA = resolveProjectGeneratorKey(projA);
+    const keyASaved = resolveProjectGeneratorKey(projASavedAgain);
+    const keyB = resolveProjectGeneratorKey(projB);
+
+    expect(resolveProjectGeneratorKey(null)).toBeNull();
+    expect(keyA).toBe('uuid-proyecto-a');
+    expect(shouldResetGeneratorForProject(keyA, keyASaved)).toBe(false);
+    expect(shouldResetGeneratorForProject(keyA, keyB)).toBe(true);
+    expect(shouldResetGeneratorForProject(keyA, null)).toBe(true);
+    expect(shouldResetGeneratorForProject(null, keyB)).toBe(true);
   });
 });

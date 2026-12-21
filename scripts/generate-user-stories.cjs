@@ -1392,6 +1392,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Si /api/ai/generate responde 503, se usa el analizador local y aparece el aviso "La IA no respondió. Se usó el analizador local." con el detalle.\n2. Botón visible "Reintentar con IA" en vista previa que reintenta con el texto preservado.\n3. Diagnóstico documentado de la causa de 503 en server/routes/misc.ts.\n4. Validado con textToBpmnAi.test.ts (V 03.15.10).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-156',
+      modulo: 'Generador Texto a BPMN (U13)',
+      titulo: 'Abrir el generador vacío al crear o cambiar de proyecto',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que el generador Texto a Diagrama se abra vacío al crear o abrir un proyecto nuevo para que no aparezca arrastrado el texto del proyecto anterior.',
+      criteriosAceptacion: '1. Al cambiar de proyecto activo (nuevo proyecto o apertura de otro), TextToDiagramModal reinicia inputText, customTitle, loadedFileName, draft, aiFallbackError y estado de confirmación.\n2. Dentro del mismo proyecto conserva el borrador si se cierra y reabre el modal.\n3. Validado en tests-client/textToBpmnAi.test.ts (V 03.15.11).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');
