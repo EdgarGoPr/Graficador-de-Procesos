@@ -185,7 +185,7 @@ function replaceWithGeneratedDiagram(project: ProcessProjectFile, built: TextToB
     documentControl: {
       ...project.documentControl,
       documentTitle: title,
-      processObjective: `Ejecutar de manera controlada y auditable el procedimiento "${title}" cumpliendo los plazos establecidos.`,
+      processObjective: project.documentControl.processObjective || '',
       updatedAt: new Date().toISOString()
     },
     pools: [

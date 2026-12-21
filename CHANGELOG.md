@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.3 – Reemplazo de Datos Inventados por «Sin definir», Sugerencias Explícitas y Aviso Pre-Exportación (`C4` · 2026-12-21) · `PST-148`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por reemplazo de textos ficticios por `"Sin definir"`, separación de sugerencias documentales bajo aceptación del usuario, celdas RACI vacías por defecto y aviso previo antes de exportar Manual PDF o Word (`fix`).
+
+**Qué cambió**
+- **«Sin definir» en faltantes (`sipocEngine.ts`, `topologicalSort.ts`, `docxExportService.ts`, `pdfFullManualExportService.ts`, `TechnicalReportView.tsx`):** se eliminaron los rellenos automáticos (*"Requisitos y antecedentes de etapa previa"*, *"Acto administrativo / Registro en sistema"*, *"Sistema Interno"*, *"Sistema General"*, *"GDE"*, *"Inmediato..."*, *"365 Días Corridos"*, *"Pase a siguiente etapa"*, *"Recepción inicial..."*, *"Conforme normativa general"*, firmantes ficticios y objetivo prefabricado al crear/generar proyectos), reemplazándolos por **"Sin definir"** y manteniendo intactos los datos cargados.
+- **Sugerencias separadas del documento real (`pdfFullManualExportService.ts`, `TechnicalReportView.tsx`):** el alcance, políticas, KPIs (`95%` / `90%`), objetivo sugerido y firmantes propuestos pasan a mostrarse únicamente en la pestaña **«Datos Complementarios & Firmas»** identificados como **«Sugerencia automática»**, entrando al documento solo cuando el usuario los acepta o edita.
+- **Matriz RACI (`raciCalculator.ts`):** por defecto solo marca **`A/R`** para el carril responsable y deja vacías las demás celdas (conservando todos los `raciOverrides`).
+- **Aviso previo de datos faltantes (`MissingDataWarningModal.tsx`, `ExportCenterModal.tsx`, `TechnicalReportView.tsx`, `CommandPaletteModal.tsx`):** `analyzeManualMissingData` lista los datos sin cargar antes de descargar Manual PDF o Word y permite volver o exportar igual.
+- **Tests (`missingDataC4.test.ts`, `raciSipocAuditor.test.ts`):** verificación completa de `"Sin definir"`, RACI, separación de sugerencias, generador sin objetivo inventado y detector de faltantes.
+
 ## 3.15.2 – Métricas Unificadas, Exclusión de Carriles/Uniones y Plazos en Español (`C6` · 2026-12-21) · `PST-147`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por unificación del conteo de etapas, filas RACI, controles QC, tiempo de ciclo (`D1`) y formato español de plazos (`fix`).

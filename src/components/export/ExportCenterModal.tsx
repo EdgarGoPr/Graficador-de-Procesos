@@ -8,7 +8,8 @@ import { exportDiagramPng, type PngBackground } from '../../services/pngExportSe
 import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../../utils/edgeControlPoints';
 import { exportMultiPageDiagramPdf } from '../../services/pdfDiagramExportService';
 import type { PageFormat, PageOrientation } from '../../types/printFrame';
-import { exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
+import { analyzeManualMissingData, exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
+import { MissingDataWarningModal } from '../modals/MissingDataWarningModal';
 import { downloadBpmnXmlFile } from '../../services/bpmnXmlExporter';
 import { downloadDocxManual } from '../../services/docxExportService';
 import {
@@ -40,6 +41,7 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
   const [pdfDivision, setPdfDivision] = useState<'auto' | '2' | '3' | '4' | 'frames'>('auto');
   const [pdfIncludeHeaderFooter, setPdfIncludeHeaderFooter] = useState<boolean>(true);
   const [pdfIncludeCropMarks, setPdfIncludeCropMarks] = useState<boolean>(true);
+  const [pendingWarning, setPendingWarning] = useState<{ target: 'full-manual-pdf' | 'word'; label: string; missing: string[] } | null>(null);
 
   if (!isOpen || !currentProject) return null;
 
@@ -47,7 +49,7 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
     ? customThemeColors
     : (PRESET_THEMES[currentThemeId]?.colors || PRESET_THEMES['antigravity-dark'].colors);
 
-  const handleExportFullManualPdf = async () => {
+  const runFullManualPdfExport = async () => {
     try {
       setIsExporting('full-manual-pdf');
       const fileName = await exportFullStandardizedManualPdf(currentProject);
@@ -58,6 +60,15 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
     } finally {
       setIsExporting(null);
     }
+  };
+
+  const handleExportFullManualPdf = () => {
+    const missing = analyzeManualMissingData(currentProject);
+    if (missing.length > 0) {
+      setPendingWarning({ target: 'full-manual-pdf', label: 'Manual PDF', missing });
+      return;
+    }
+    void runFullManualPdfExport();
   };
 
   const handleExportPdfDiagram = async () => {
@@ -145,10 +156,19 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
     onClose();
   };
 
-  const handleExportWord = () => {
+  const runWordExport = () => {
     downloadDocxManual(currentProject);
     showNotification('Manual de Procedimientos en Word exportado', 'success');
     onClose();
+  };
+
+  const handleExportWord = () => {
+    const missing = analyzeManualMissingData(currentProject);
+    if (missing.length > 0) {
+      setPendingWarning({ target: 'word', label: 'Manual en Word', missing });
+      return;
+    }
+    runWordExport();
   };
 
   return (
@@ -448,6 +468,19 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
           </button>
         </div>
       </div>
+
+      <MissingDataWarningModal
+        isOpen={Boolean(pendingWarning)}
+        targetLabel={pendingWarning?.label || ''}
+        missingItems={pendingWarning?.missing || []}
+        onCancel={() => setPendingWarning(null)}
+        onConfirm={() => {
+          const target = pendingWarning?.target;
+          setPendingWarning(null);
+          if (target === 'full-manual-pdf') void runFullManualPdfExport();
+          else if (target === 'word') runWordExport();
+        }}
+      />
     </div>
   );
 };

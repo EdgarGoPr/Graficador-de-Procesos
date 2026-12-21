@@ -7,7 +7,8 @@ import { formatOrgVersion, type OrgChartSearchIndexItem } from '../../types/orgC
 import { useIsMobile } from '../../hooks/useBreakpoint';
 import { autoLayoutProcessCanvas } from '../../services/autoLayoutAndGeneratorService';
 import { hasCustomEdgeTrajectory } from '../../utils/edgeControlPoints';
-import { exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
+import { analyzeManualMissingData, exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
+import { MissingDataWarningModal } from './MissingDataWarningModal';
 import {
   Search,
   Database,
@@ -43,6 +44,7 @@ export const CommandPaletteModal: React.FC = () => {
   const { currentProject, projectList, openProject, setProjectData, pushSnapshot } = useProjectStore();
   const { orgChartList, openOrgChart, loadOrgChartList } = useOrgChartStore();
   const [query, setQuery] = useState('');
+  const [missingWarning, setMissingWarning] = useState<string[] | null>(null);
   const [orgUnitsIndex, setOrgUnitsIndex] = useState<OrgChartSearchIndexItem[]>([]);
   const isMobile = useIsMobile();
 
@@ -89,6 +91,11 @@ export const CommandPaletteModal: React.FC = () => {
         run: async () => {
           if (!currentProject) {
             showNotification('Abre primero un proyecto para descargar su Manual PDF', 'warning');
+            return;
+          }
+          const missing = analyzeManualMissingData(currentProject);
+          if (missing.length > 0) {
+            setMissingWarning(missing);
             return;
           }
           const fn = await exportFullStandardizedManualPdf(currentProject);
@@ -243,7 +250,22 @@ export const CommandPaletteModal: React.FC = () => {
     showNotification
   ]);
 
-  if (!isCommandPaletteOpen) return null;
+  if (!isCommandPaletteOpen) {
+    return (
+      <MissingDataWarningModal
+        isOpen={Boolean(missingWarning)}
+        targetLabel="Manual PDF"
+        missingItems={missingWarning || []}
+        onCancel={() => setMissingWarning(null)}
+        onConfirm={async () => {
+          setMissingWarning(null);
+          if (!currentProject) return;
+          const fn = await exportFullStandardizedManualPdf(currentProject);
+          showNotification(`Manual PDF descargado: ${fn}`, 'success');
+        }}
+      />
+    );
+  }
 
   const q = query.trim().toLowerCase();
   const filtered = actions

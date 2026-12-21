@@ -54,8 +54,8 @@ export function generateSipocMatrix(
     if (!data || excludedTypes.has(nodeType)) return;
 
     const laneInfo = laneMap.get(data.laneId) || {
-      laneName: data.laneName || 'General',
-      roleName: data.roleName || 'Operador',
+      laneName: data.laneName || 'Sin definir',
+      roleName: data.roleName || 'Sin definir',
     };
 
     // Calculate Supplier (preceding step roles or initial initiator)
@@ -64,11 +64,11 @@ export function generateSipocMatrix(
     if (incomingNodes.length > 0) {
       const suppliers = incomingNodes.map(inNode => {
         const inLane = laneMap.get(inNode.data.laneId);
-        return inLane ? inLane.roleName : inNode.data.title;
+        return inLane ? inLane.roleName : (inNode.data.title || 'Sin definir');
       });
       supplierText = Array.from(new Set(suppliers)).join(' / ');
     } else {
-      supplierText = laneInfo.roleName || 'Iniciador del Trámite';
+      supplierText = laneInfo.roleName || 'Sin definir';
     }
 
     // Calculate Customer (subsequent step roles or final beneficiary)
@@ -77,36 +77,36 @@ export function generateSipocMatrix(
     if (outgoingNodes.length > 0) {
       const customers = outgoingNodes.map(outNode => {
         const outLane = laneMap.get(outNode.data.laneId);
-        return outLane ? outLane.roleName : outNode.data.title;
+        return outLane ? outLane.roleName : (outNode.data.title || 'Sin definir');
       });
       customerText = Array.from(new Set(customers)).join(' / ');
     } else {
-      customerText = 'Archivo / Destinatario Final';
+      customerText = 'Sin definir';
     }
 
     // Inputs text
     const inputText = (data.inputs && data.inputs.length > 0)
       ? data.inputs.join('; ')
-      : 'Requisitos y antecedentes de etapa previa';
+      : 'Sin definir';
 
     // Outputs text
     const outputText = (data.outputs && data.outputs.length > 0)
       ? data.outputs.join('; ')
-      : 'Acto administrativo / Registro en sistema';
+      : 'Sin definir';
 
     entries.push({
       id: `sipoc-${node.id}`,
       nodeId: node.id,
       standardId: data.standardId || 'TSK',
-      laneName: laneInfo.laneName,
-      supplier: supplierText,
+      laneName: laneInfo.laneName || 'Sin definir',
+      supplier: supplierText || 'Sin definir',
       input: inputText,
       processStage: data.title,
       output: outputText,
-      customer: customerText,
+      customer: customerText || 'Sin definir',
       qualityCheckpointCode: data.qualityCheckpoint?.checkpointCode,
-      itSystem: data.itSystem || 'Sistema Interno',
-      legalBasis: data.legalFramework || 'N/A'
+      itSystem: data.itSystem?.trim() || 'Sin definir',
+      legalBasis: data.legalFramework?.trim() || 'Sin definir'
     });
   });
 

@@ -67,10 +67,9 @@ export function computeRaciMatrix(
       } else if (role.id === taskLane?.id) {
         // El carril responsable ejecuta y rinde cuentas por defecto (A/R)
         value = 'A/R';
-      } else if (data?.nodeType === 'ServiceTask' || data?.inputs?.length) {
-        value = 'C';
       } else {
-        value = 'I';
+        // Celdas restantes vacías por defecto hasta que el usuario defina roles (C4)
+        value = '';
       }
 
       assignments[role.id] = value;
@@ -110,8 +109,8 @@ export function computeRaciMatrix(
       standardId,
       title,
       laneId: taskLane?.id || '',
-      laneName: taskLane?.name || 'Área General',
-      roleName: data?.roleName || taskLane?.role || 'Responsable de Área',
+      laneName: taskLane?.name || 'Sin definir',
+      roleName: data?.roleName || taskLane?.role || 'Sin definir',
       assignments
     };
   });

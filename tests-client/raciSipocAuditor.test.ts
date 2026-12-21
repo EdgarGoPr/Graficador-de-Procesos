@@ -68,14 +68,14 @@ describe('RACI, SIPOC y Auditor WARN-QUAL-002 (PST-115)', () => {
     makeEdge('gtw_1', 'fin_1')
   ];
 
-  it('RACI excluye carriles, notas e inicio/fin y asigna "A/R" al carril responsable', () => {
+  it('RACI excluye carriles, notas e inicio/fin, asigna "A/R" al carril responsable y deja vacías las demás áreas (C4)', () => {
     const raci = computeRaciMatrix(nodes, edges, pools);
     expect(raci.rows.map((r) => r.standardId)).toEqual(['TSK-01', 'TSK-02', 'GTW-01']);
 
     expect(raci.rows[0].assignments['lane_1']).toBe('A/R');
-    expect(raci.rows[0].assignments['lane_2']).toBe('I');
+    expect(raci.rows[0].assignments['lane_2']).toBe('');
     expect(raci.rows[1].assignments['lane_2']).toBe('A/R');
-    expect(raci.rows[1].assignments['lane_1']).toBe('I');
+    expect(raci.rows[1].assignments['lane_1']).toBe('');
     expect(raci.accountableWarnings).toEqual([]);
   });
 

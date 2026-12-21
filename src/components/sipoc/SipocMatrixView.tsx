@@ -172,7 +172,7 @@ export const SipocMatrixView: React.FC = () => {
                   {/* Process Stage */}
                   <td className="p-3 font-bold text-theme-text max-w-[180px]">
                     <div className="line-clamp-2">{row.processStage}</div>
-                    {row.legalBasis && row.legalBasis !== 'N/A' && (
+                    {row.legalBasis && row.legalBasis !== 'N/A' && row.legalBasis !== 'Sin definir' && (
                       <div className="text-[10px] text-[#F59E0B] font-mono mt-1 flex items-center">
                         <Scale className="w-2.5 h-2.5 mr-1 shrink-0" />
                         <span className="truncate">{row.legalBasis}</span>

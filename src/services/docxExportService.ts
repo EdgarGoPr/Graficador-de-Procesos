@@ -1,12 +1,14 @@
 import { ProcessProjectFile } from '../types/project';
 import { generateTechnicalReport } from './topologicalSort';
 import { isFunctionalProcessNode } from './leadTimeCalculator';
+import { getSavedManualMetadata } from './pdfFullManualExportService';
 
 /**
  * Exports formal Technical Procedure Manual as an editable Microsoft Word document (.doc / .docx compatible HTML package)
  */
 export function downloadDocxManual(project: ProcessProjectFile) {
   const docControl = project.documentControl;
+  const savedMeta = getSavedManualMetadata(project);
   const nodes = project.nodes.filter(isFunctionalProcessNode);
   const report = generateTechnicalReport(docControl, project.nodes, project.edges || [], project.pools || []);
   const stepNodeMap = new Map(nodes.map((n) => [n.data?.standardId, n]));
@@ -58,11 +60,12 @@ export function downloadDocxManual(project: ProcessProjectFile) {
   </div>
 
   <h2>1. Objetivo y Alcance</h2>
-  <p>${docControl.processObjective || 'Establecer los lineamientos y responsabilidades operativas para la ejecución del proceso.'}</p>
+  <p><strong>Objetivo:</strong> ${docControl.processObjective?.trim() || 'Sin definir'}</p>
+  <p><strong>Alcance:</strong> ${savedMeta.detailedScope?.trim() || 'Sin definir'}</p>
 
   <h2>2. Marco Normativo Aplicable</h2>
   <ul>
-    ${(docControl.legalNormativeBasis || ['Normativa legal vigente']).map((n) => `<li>${n}</li>`).join('')}
+    ${(docControl.legalNormativeBasis && docControl.legalNormativeBasis.length > 0 ? docControl.legalNormativeBasis : ['Sin definir']).map((n) => `<li>${n}</li>`).join('')}
   </ul>
 
   <h2>3. Estructura y Secuencia de Actividades</h2>
@@ -86,8 +89,8 @@ export function downloadDocxManual(project: ProcessProjectFile) {
             <strong>${step.title || 'Actividad'}</strong><br/>
             <span style="font-size: 9pt; color: #475569;">${matchedNode?.data?.description || ''}</span>
           </td>
-          <td>${step.role || 'Responsable de Área'}</td>
-          <td>${matchedNode?.data?.itSystem || step.itSystem || 'Sistema General'}</td>
+          <td>${step.role || 'Sin definir'}</td>
+          <td>${matchedNode?.data?.itSystem?.trim() || (step.itSystem && step.itSystem !== 'Sin definir' ? step.itSystem : 'Sin definir')}</td>
           <td>${step.sla}</td>
         </tr>
       `;
@@ -111,7 +114,7 @@ export function downloadDocxManual(project: ProcessProjectFile) {
           <td><span class="badge">${r.riskId || 'RSK'}</span></td>
           <td>${r.description}</td>
           <td>${r.impact || 'MEDIUM'} / ${r.probability || 'MEDIUM'}</td>
-          <td>${r.mitigatingControl || 'Control de supervisión'}</td>
+          <td>${r.mitigatingControl || 'Sin definir'}</td>
         </tr>
       `)).join('') || '<tr><td colspan="4" style="text-align: center; color: #94a3b8;">No se registraron riesgos críticos.</td></tr>'}
     </tbody>
@@ -120,15 +123,20 @@ export function downloadDocxManual(project: ProcessProjectFile) {
   <div class="footer-sign">
     <table style="border: none; text-align: center;">
       <tr style="border: none;">
-        <td style="border: none; width: 50%;">
+        <td style="border: none; width: 33%;">
           _______________________________________<br/>
-          <strong>${docControl.authorName}</strong><br/>
-          <span style="font-size: 9pt; color: #64748b;">Modelador & Analista de Procesos</span>
+          <strong>${docControl.authorName?.trim() || 'Sin definir'}</strong><br/>
+          <span style="font-size: 9pt; color: #64748b;">Elaboró (${savedMeta.preparedByRole?.trim() || 'Sin definir'})</span>
         </td>
-        <td style="border: none; width: 50%;">
+        <td style="border: none; width: 33%;">
           _______________________________________<br/>
-          <strong>${docControl.organizationUnit}</strong><br/>
-          <span style="font-size: 9pt; color: #64748b;">Aprobación y Validación Institucional</span>
+          <strong>${savedMeta.reviewedByName?.trim() || 'Sin definir'}</strong><br/>
+          <span style="font-size: 9pt; color: #64748b;">Revisó (${savedMeta.reviewedByRole?.trim() || 'Sin definir'})</span>
+        </td>
+        <td style="border: none; width: 33%;">
+          _______________________________________<br/>
+          <strong>${savedMeta.approvedByName?.trim() || 'Sin definir'}</strong><br/>
+          <span style="font-size: 9pt; color: #64748b;">Aprobó (${savedMeta.approvedByRole?.trim() || 'Sin definir'})</span>
         </td>
       </tr>
     </table>

@@ -146,7 +146,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         version: '1.0',
         authorName: effectiveAuthor,
         organizationUnit: effectiveOrgUnit,
-        processObjective: 'Definir el objetivo y alcance operativo del proceso.',
+        processObjective: '',
         createdAt: now,
         updatedAt: now,
         status: 'DRAFT',

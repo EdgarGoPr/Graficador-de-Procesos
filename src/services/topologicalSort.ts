@@ -115,9 +115,9 @@ export function generateTechnicalReport(
 
     const data = node.data;
     const laneInfo = laneMap.get(data.laneId) || {
-      laneName: data.laneName || 'Carril General',
-      roleName: data.roleName || 'Operador Responsable',
-      system: data.itSystem || 'Sistema Interno'
+      laneName: data.laneName || 'Sin definir',
+      roleName: data.roleName || 'Sin definir',
+      system: data.itSystem || ''
     };
 
     // Preceding conditions
@@ -132,10 +132,10 @@ export function generateTechnicalReport(
         return srcTitle ? `${srcId} - ${srcTitle}${cond}` : `${srcId}${cond}`;
       }).join('; ');
     } else {
-      precedingConditions = 'Recepción inicial / Trámite de inicio';
+      precedingConditions = 'Sin definir';
     }
 
-    const slaFormatted = formatSlaDurationEs(data.slaDuration) || 'Inmediato / Sin plazo perentorio';
+    const slaFormatted = formatSlaDurationEs(data.slaDuration) || 'Sin definir';
     const isQualityControl =
       node.type === 'QualityCheckpointEvent' ||
       data.nodeType === 'QualityCheckpointEvent' ||
@@ -146,14 +146,14 @@ export function generateTechnicalReport(
       standardId: data.standardId || `STP-${stepIndex}`,
       nodeType: data.nodeType,
       title: data.title,
-      role: laneInfo.roleName,
-      lane: laneInfo.laneName,
-      itSystem: data.itSystem || laneInfo.system,
+      role: laneInfo.roleName || 'Sin definir',
+      lane: laneInfo.laneName || 'Sin definir',
+      itSystem: data.itSystem?.trim() || laneInfo.system?.trim() || 'Sin definir',
       sla: slaFormatted,
       isPeremptory: data.slaDuration?.isPeremptory || false,
       precedingConditions,
-      deliverables: (data.outputs && data.outputs.length > 0) ? data.outputs.join(', ') : 'Pase a siguiente etapa',
-      legalArticle: data.legalFramework || 'Conforme normativa general',
+      deliverables: (data.outputs && data.outputs.length > 0) ? data.outputs.join(', ') : 'Sin definir',
+      legalArticle: data.legalFramework?.trim() || 'Sin definir',
       qualityCheck: data.qualityCheckpoint ? `${data.qualityCheckpoint.checkpointCode}: ${data.qualityCheckpoint.inspectionCriteria}` : undefined,
       isQualityControl
     });
@@ -208,7 +208,7 @@ export function generateTechnicalReport(
         standardId: gw.data.standardId || 'GTW',
         gatewayTitle: gw.data.title.trim(),
         gatewayType: gw.data.nodeType,
-        evaluatingRole: laneInfo?.roleName || 'Autoridad Competente',
+        evaluatingRole: laneInfo?.roleName || 'Sin definir',
         resolutionOptions
       });
     });
@@ -218,11 +218,11 @@ export function generateTechnicalReport(
   pools.forEach(p => {
     p.lanes.forEach(l => {
       const laneNodes = functionalNodes.filter(n => n.data?.laneId === l.id);
-      const systems = Array.from(new Set(laneNodes.map(n => n.data.itSystem || l.system).filter(Boolean)));
+      const systems = Array.from(new Set(laneNodes.map(n => n.data.itSystem || l.system).map(s => s?.trim()).filter(Boolean) as string[]));
       systemsAndRoles.push({
         laneName: l.name,
         role: l.role,
-        itSystems: systems.length > 0 ? systems : [l.system],
+        itSystems: systems.length > 0 ? systems : ['Sin definir'],
         assignedTaskCount: laneNodes.length
       });
     });
@@ -243,7 +243,7 @@ export function generateTechnicalReport(
     normativeFramework: documentControl.legalNormativeBasis,
     totalDirectCycleTimeHours: stats.leadTime.totalHours,
     totalDirectCycleTimeDays: stats.leadTime.businessDays,
-    maxLegalPrescriptionDays: 365, // Plazo de prescripción de ley
+    maxLegalPrescriptionDays: 0,
     totalElementsCount: stats.elementCount,
     checkpointCount: stats.checkpointCount,
     sipocEntries,

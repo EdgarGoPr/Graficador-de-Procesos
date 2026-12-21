@@ -5,9 +5,13 @@ import { generateTechnicalReport } from '../../services/topologicalSort';
 import { formatSlaDurationEs, isFunctionalProcessNode } from '../../services/leadTimeCalculator';
 import { ProcessDiagramPrintView } from './ProcessDiagramPrintView';
 import {
-  autoGenerateManualMetadataFromGraph,
-  exportFullStandardizedManualPdf
+  analyzeManualMissingData,
+  exportFullStandardizedManualPdf,
+  generateManualMetadataSuggestions,
+  getSavedManualMetadata,
+  suggestProcessObjective
 } from '../../services/pdfFullManualExportService';
+import { MissingDataWarningModal } from '../modals/MissingDataWarningModal';
 import { ProcessGlossaryTerm, ProcessKpiDefinition } from '../../types/project';
 import {
   Printer,
@@ -33,6 +37,7 @@ export const TechnicalReportView: React.FC = () => {
   const { showNotification } = useUiStore();
   const [activeTab, setActiveTab] = useState<'DOCUMENT' | 'ENRICHED_FORM' | 'DIAGRAM'>('DOCUMENT');
   const [isExportingManual, setIsExportingManual] = useState(false);
+  const [missingWarningItems, setMissingWarningItems] = useState<string[] | null>(null);
 
   const report = useMemo(() => {
     if (!currentProject) return null;
@@ -44,9 +49,19 @@ export const TechnicalReportView: React.FC = () => {
     );
   }, [currentProject]);
 
-  const enrichedMeta = useMemo(() => {
+  const savedMeta = useMemo(() => {
     if (!currentProject) return null;
-    return autoGenerateManualMetadataFromGraph(currentProject);
+    return getSavedManualMetadata(currentProject);
+  }, [currentProject]);
+
+  const suggestedMeta = useMemo(() => {
+    if (!currentProject) return null;
+    return generateManualMetadataSuggestions(currentProject);
+  }, [currentProject]);
+
+  const suggestedObjective = useMemo(() => {
+    if (!currentProject) return '';
+    return suggestProcessObjective(currentProject.documentControl.documentTitle);
   }, [currentProject]);
 
   // Group nodes hierarchically by Lane / Functional Area
@@ -68,7 +83,7 @@ export const TechnicalReportView: React.FC = () => {
     });
   }, [currentProject]);
 
-  if (!currentProject || !report || !enrichedMeta) {
+  if (!currentProject || !report || !savedMeta || !suggestedMeta) {
     return (
       <div className="flex-1 flex items-center justify-center bg-theme-bg text-theme-text-muted">
         No hay proyecto seleccionado para generar el documento del proceso.
@@ -76,7 +91,7 @@ export const TechnicalReportView: React.FC = () => {
     );
   }
 
-  const handleDownloadFullManualPdf = async () => {
+  const runManualPdfExport = async () => {
     try {
       setIsExportingManual(true);
       const fileName = await exportFullStandardizedManualPdf(currentProject);
@@ -88,22 +103,39 @@ export const TechnicalReportView: React.FC = () => {
     }
   };
 
-  const handleAutoPopulateMetadata = () => {
-    const generated = autoGenerateManualMetadataFromGraph({
-      ...currentProject,
-      documentControl: {
-        ...currentProject.documentControl,
-        manualMetadata: {} // Force fresh generation from current graph
-      }
-    });
-    updateDocumentControl({ manualMetadata: generated });
-    showNotification('✨ Ficha Complementaria autocompletada automáticamente a partir de lo graficado', 'success');
+  const handleDownloadFullManualPdf = () => {
+    const missing = analyzeManualMissingData(currentProject);
+    if (missing.length > 0) {
+      setMissingWarningItems(missing);
+      return;
+    }
+    void runManualPdfExport();
   };
 
-  const updateMetaField = (patch: Partial<typeof enrichedMeta>) => {
+  const handleAutoPopulateMetadata = () => {
+    updateDocumentControl({
+      ...(!currentProject.documentControl.processObjective?.trim() ? { processObjective: suggestedObjective } : {}),
+      manualMetadata: {
+        ...suggestedMeta,
+        ...savedMeta,
+        detailedScope: savedMeta.detailedScope?.trim() ? savedMeta.detailedScope : suggestedMeta.detailedScope,
+        operationalPolicies:
+          savedMeta.operationalPolicies && savedMeta.operationalPolicies.length > 0
+            ? savedMeta.operationalPolicies
+            : suggestedMeta.operationalPolicies,
+        kpis: savedMeta.kpis && savedMeta.kpis.length > 0 ? savedMeta.kpis : suggestedMeta.kpis,
+        glossary: savedMeta.glossary && savedMeta.glossary.length > 0 ? savedMeta.glossary : suggestedMeta.glossary,
+        reviewedByName: savedMeta.reviewedByName?.trim() ? savedMeta.reviewedByName : suggestedMeta.reviewedByName,
+        approvedByName: savedMeta.approvedByName?.trim() ? savedMeta.approvedByName : suggestedMeta.approvedByName
+      }
+    });
+    showNotification('Sugerencias aceptadas e incorporadas a la ficha del documento', 'success');
+  };
+
+  const updateMetaField = (patch: Partial<typeof savedMeta>) => {
     updateDocumentControl({
       manualMetadata: {
-        ...enrichedMeta,
+        ...savedMeta,
         ...patch
       }
     });
@@ -206,7 +238,7 @@ export const TechnicalReportView: React.FC = () => {
                   Sección de Información Complementaria y Gobernanza del Manual PDF
                 </h2>
                 <p className="text-xs text-theme-text-muted mt-0.5">
-                  Completa o ajusta aquí las políticas, alcance detallado, KPIs, glosario y firmas que se incluirán automáticamente junto con todo lo graficado al descargar el Manual en PDF.
+                  Completá aquí objetivo, alcance, políticas, KPIs y firmas. Las propuestas automáticas se muestran solo como <strong>Sugerencia automática</strong> y únicamente entran al documento si las aceptás o editás.
                 </p>
               </div>
               <button
@@ -214,7 +246,7 @@ export const TechnicalReportView: React.FC = () => {
                 className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 shrink-0 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>✨ Regenerar Automáticamente desde el Gráfico</span>
+                <span>Aceptar sugerencias faltantes</span>
               </button>
             </div>
 
@@ -245,7 +277,7 @@ export const TechnicalReportView: React.FC = () => {
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">FECHA DE ENTRADA EN VIGENCIA</label>
                   <input
                     type="date"
-                    value={enrichedMeta.effectiveDate || ''}
+                    value={savedMeta.effectiveDate || ''}
                     onChange={(e) => updateMetaField({ effectiveDate: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-mono text-theme-text"
                   />
@@ -254,21 +286,49 @@ export const TechnicalReportView: React.FC = () => {
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">REVISÓ (NOMBRE Y CARGO)</label>
                   <input
                     type="text"
-                    value={enrichedMeta.reviewedByName || ''}
+                    value={savedMeta.reviewedByName || ''}
                     onChange={(e) => updateMetaField({ reviewedByName: e.target.value })}
-                    placeholder="Responsable de Revisión"
+                    placeholder="Sin definir"
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
                   />
+                  {!savedMeta.reviewedByName?.trim() && suggestedMeta.reviewedByName && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-theme-text-muted truncate">
+                        <strong className="text-sky-400">Sugerencia automática:</strong> {suggestedMeta.reviewedByName}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateMetaField({ reviewedByName: suggestedMeta.reviewedByName, reviewedByRole: suggestedMeta.reviewedByRole })}
+                        className="shrink-0 px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold hover:bg-sky-500/30 cursor-pointer"
+                      >
+                        Aceptar
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">APROBÓ (AUTORIDAD COMPETENTE)</label>
                   <input
                     type="text"
-                    value={enrichedMeta.approvedByName || ''}
+                    value={savedMeta.approvedByName || ''}
                     onChange={(e) => updateMetaField({ approvedByName: e.target.value })}
-                    placeholder="Director / Autoridad"
+                    placeholder="Sin definir"
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
                   />
+                  {!savedMeta.approvedByName?.trim() && suggestedMeta.approvedByName && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-theme-text-muted truncate">
+                        <strong className="text-sky-400">Sugerencia automática:</strong> {suggestedMeta.approvedByName}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateMetaField({ approvedByName: suggestedMeta.approvedByName, approvedByRole: suggestedMeta.approvedByRole })}
+                        className="shrink-0 px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold hover:bg-sky-500/30 cursor-pointer"
+                      >
+                        Aceptar
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -283,19 +343,51 @@ export const TechnicalReportView: React.FC = () => {
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">OBJETIVO DEL PROCESO</label>
                   <textarea
                     rows={3}
-                    value={currentProject.documentControl.processObjective}
+                    value={currentProject.documentControl.processObjective || ''}
                     onChange={(e) => updateDocumentControl({ processObjective: e.target.value })}
+                    placeholder="Sin definir — cargá el objetivo real o aceptá la sugerencia"
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed"
                   />
+                  {!currentProject.documentControl.processObjective?.trim() && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 space-y-1 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sky-400 font-semibold">Sugerencia automática</span>
+                        <button
+                          type="button"
+                          onClick={() => updateDocumentControl({ processObjective: suggestedObjective })}
+                          className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold hover:bg-sky-500/30 cursor-pointer"
+                        >
+                          Aceptar sugerencia
+                        </button>
+                      </div>
+                      <p className="text-theme-text-muted">{suggestedObjective}</p>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">ALCANCE OPERATIVO DETALLADO (INICIO, FIN Y ÁREAS)</label>
                   <textarea
                     rows={3}
-                    value={enrichedMeta.detailedScope || ''}
+                    value={savedMeta.detailedScope || ''}
                     onChange={(e) => updateMetaField({ detailedScope: e.target.value })}
+                    placeholder="Sin definir — cargá el alcance o aceptá la sugerencia"
                     className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed"
                   />
+                  {!savedMeta.detailedScope?.trim() && suggestedMeta.detailedScope && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 space-y-1 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sky-400 font-semibold">Sugerencia automática</span>
+                        <button
+                          type="button"
+                          onClick={() => updateMetaField({ detailedScope: suggestedMeta.detailedScope })}
+                          className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold hover:bg-sky-500/30 cursor-pointer"
+                        >
+                          Aceptar sugerencia
+                        </button>
+                      </div>
+                      <p className="text-theme-text-muted">{suggestedMeta.detailedScope}</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -309,15 +401,36 @@ export const TechnicalReportView: React.FC = () => {
               </div>
               <textarea
                 rows={4}
-                value={(enrichedMeta.operationalPolicies || []).join('\n')}
+                value={(savedMeta.operationalPolicies || []).join('\n')}
                 onChange={(e) =>
                   updateMetaField({
                     operationalPolicies: e.target.value.split('\n').filter((line) => line.trim().length > 0)
                   })
                 }
-                placeholder="Escribe cada política o regla de negocio en una línea nueva..."
+                placeholder="Sin definir — escribí cada política o regla de negocio en una línea nueva..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed"
               />
+              {(!savedMeta.operationalPolicies || savedMeta.operationalPolicies.length === 0) &&
+                suggestedMeta.operationalPolicies &&
+                suggestedMeta.operationalPolicies.length > 0 && (
+                  <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sky-400 font-semibold">Sugerencia automática (no entra al documento hasta aceptarla)</span>
+                      <button
+                        type="button"
+                        onClick={() => updateMetaField({ operationalPolicies: suggestedMeta.operationalPolicies })}
+                        className="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold hover:bg-sky-500/30 cursor-pointer"
+                      >
+                        Aceptar políticas sugeridas
+                      </button>
+                    </div>
+                    <ul className="list-disc list-inside text-theme-text-muted space-y-0.5">
+                      {suggestedMeta.operationalPolicies.map((pol, i) => (
+                        <li key={i}>{pol}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
             </div>
 
             {/* 4. Indicadores Clave de Desempeño (KPIs) */}
@@ -330,12 +443,12 @@ export const TechnicalReportView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const nextKpis: ProcessKpiDefinition[] = [
-                      ...(enrichedMeta.kpis || []),
+                      ...(savedMeta.kpis || []),
                       {
                         id: `kpi_${Date.now()}`,
                         name: 'Nuevo Indicador Operativo',
-                        formula: '(Casos cumplidos / Total de casos) x 100',
-                        target: '>= 95%',
+                        formula: '',
+                        target: '',
                         frequency: 'Mensual',
                         responsible: currentProject.documentControl.authorName
                       }
@@ -350,7 +463,7 @@ export const TechnicalReportView: React.FC = () => {
               </div>
 
               <div className="space-y-2.5">
-                {(enrichedMeta.kpis || []).map((kpi, idx) => (
+                {(savedMeta.kpis || []).map((kpi, idx) => (
                   <div
                     key={kpi.id || idx}
                     className="grid grid-cols-1 md:grid-cols-12 gap-2 p-3 rounded-xl bg-theme-surface-subtle border border-theme-border items-center"
@@ -359,7 +472,7 @@ export const TechnicalReportView: React.FC = () => {
                       type="text"
                       value={kpi.name}
                       onChange={(e) => {
-                        const copy = [...(enrichedMeta.kpis || [])];
+                        const copy = [...(savedMeta.kpis || [])];
                         copy[idx] = { ...kpi, name: e.target.value };
                         updateMetaField({ kpis: copy });
                       }}
@@ -370,7 +483,7 @@ export const TechnicalReportView: React.FC = () => {
                       type="text"
                       value={kpi.formula}
                       onChange={(e) => {
-                        const copy = [...(enrichedMeta.kpis || [])];
+                        const copy = [...(savedMeta.kpis || [])];
                         copy[idx] = { ...kpi, formula: e.target.value };
                         updateMetaField({ kpis: copy });
                       }}
@@ -381,7 +494,7 @@ export const TechnicalReportView: React.FC = () => {
                       type="text"
                       value={kpi.target}
                       onChange={(e) => {
-                        const copy = [...(enrichedMeta.kpis || [])];
+                        const copy = [...(savedMeta.kpis || [])];
                         copy[idx] = { ...kpi, target: e.target.value };
                         updateMetaField({ kpis: copy });
                       }}
@@ -392,7 +505,7 @@ export const TechnicalReportView: React.FC = () => {
                       type="text"
                       value={kpi.frequency}
                       onChange={(e) => {
-                        const copy = [...(enrichedMeta.kpis || [])];
+                        const copy = [...(savedMeta.kpis || [])];
                         copy[idx] = { ...kpi, frequency: e.target.value };
                         updateMetaField({ kpis: copy });
                       }}
@@ -402,7 +515,7 @@ export const TechnicalReportView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const copy = (enrichedMeta.kpis || []).filter((_, i) => i !== idx);
+                        const copy = (savedMeta.kpis || []).filter((_, i) => i !== idx);
                         updateMetaField({ kpis: copy });
                       }}
                       className="md:col-span-1 p-1.5 rounded-lg text-theme-text-muted hover:text-rose-400 flex justify-center cursor-pointer"
@@ -411,6 +524,25 @@ export const TechnicalReportView: React.FC = () => {
                     </button>
                   </div>
                 ))}
+                {(!savedMeta.kpis || savedMeta.kpis.length === 0) && suggestedMeta.kpis && suggestedMeta.kpis.length > 0 && (
+                  <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sky-400 font-semibold">Sugerencia automática de KPIs (no entra al documento hasta aceptarla)</span>
+                      <button
+                        type="button"
+                        onClick={() => updateMetaField({ kpis: suggestedMeta.kpis })}
+                        className="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold hover:bg-sky-500/30 cursor-pointer"
+                      >
+                        Aceptar KPIs sugeridos
+                      </button>
+                    </div>
+                    <ul className="list-disc list-inside text-theme-text-muted space-y-0.5">
+                      {suggestedMeta.kpis.map((k) => (
+                        <li key={k.id}>{k.name} — Meta sugerida: {k.target}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -424,7 +556,7 @@ export const TechnicalReportView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const nextGlossary: ProcessGlossaryTerm[] = [
-                      ...(enrichedMeta.glossary || []),
+                      ...(savedMeta.glossary || []),
                       {
                         id: `gl_${Date.now()}`,
                         term: 'NUEVA SIGLA',
@@ -441,7 +573,7 @@ export const TechnicalReportView: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                {(enrichedMeta.glossary || []).map((g, idx) => (
+                {(savedMeta.glossary || []).map((g, idx) => (
                   <div
                     key={g.id || idx}
                     className="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border items-center"
@@ -450,7 +582,7 @@ export const TechnicalReportView: React.FC = () => {
                       type="text"
                       value={g.term}
                       onChange={(e) => {
-                        const copy = [...(enrichedMeta.glossary || [])];
+                        const copy = [...(savedMeta.glossary || [])];
                         copy[idx] = { ...g, term: e.target.value };
                         updateMetaField({ glossary: copy });
                       }}
@@ -460,7 +592,7 @@ export const TechnicalReportView: React.FC = () => {
                       type="text"
                       value={g.definition}
                       onChange={(e) => {
-                        const copy = [...(enrichedMeta.glossary || [])];
+                        const copy = [...(savedMeta.glossary || [])];
                         copy[idx] = { ...g, definition: e.target.value };
                         updateMetaField({ glossary: copy });
                       }}
@@ -469,7 +601,7 @@ export const TechnicalReportView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const copy = (enrichedMeta.glossary || []).filter((_, i) => i !== idx);
+                        const copy = (savedMeta.glossary || []).filter((_, i) => i !== idx);
                         updateMetaField({ glossary: copy });
                       }}
                       className="md:col-span-1 p-1.5 rounded-lg text-theme-text-muted hover:text-rose-400 flex justify-center cursor-pointer"
@@ -512,7 +644,7 @@ export const TechnicalReportView: React.FC = () => {
                     VERSIÓN: {report.version} ({currentProject.documentControl.status})
                   </div>
                   <div className="text-[11px] font-mono text-theme-text-muted print:text-slate-600">
-                    VIGENCIA: {enrichedMeta.effectiveDate || new Date(report.timestampUtc).toISOString().substring(0, 10)}
+                    VIGENCIA: {savedMeta.effectiveDate || 'Sin definir'}
                   </div>
                 </div>
               </div>
@@ -523,13 +655,13 @@ export const TechnicalReportView: React.FC = () => {
                   <span className="font-bold text-theme-accent print:text-black uppercase text-[11px] font-mono block mb-1">
                     1.1. Objetivo del Proceso:
                   </span>
-                  {report.objective}
+                  {report.objective?.trim() || 'Sin definir'}
                 </div>
                 <div className="p-4 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed print:bg-slate-50 print:border-slate-300 print:text-slate-900">
                   <span className="font-bold text-emerald-400 print:text-black uppercase text-[11px] font-mono block mb-1">
                     1.2. Alcance Operativo Detallado:
                   </span>
-                  {enrichedMeta.detailedScope}
+                  {savedMeta.detailedScope?.trim() || 'Sin definir'}
                 </div>
               </div>
 
@@ -571,11 +703,13 @@ export const TechnicalReportView: React.FC = () => {
                   Plazo Máximo / Prescripción
                 </div>
                 <div className="text-xl font-bold text-[#F59E0B] mt-1 font-mono print:text-slate-900">
-                  {report.maxLegalPrescriptionDays} Días Corridos
+                  {report.maxLegalPrescriptionDays > 0 ? `${report.maxLegalPrescriptionDays} Días Corridos` : 'Sin definir'}
                 </div>
-                <div className="text-[10px] text-theme-text-muted mt-0.5 font-mono print:text-slate-600">
-                  (Límite de Acción Administrativa)
-                </div>
+                {report.maxLegalPrescriptionDays > 0 && (
+                  <div className="text-[10px] text-theme-text-muted mt-0.5 font-mono print:text-slate-600">
+                    (Según marco normativo)
+                  </div>
+                )}
               </div>
 
               <div className="p-4 rounded-xl bg-theme-surface-subtle border border-theme-border text-center print:bg-slate-50 print:border-slate-300">
@@ -591,39 +725,39 @@ export const TechnicalReportView: React.FC = () => {
               </div>
             </div>
 
-            {/* 2.5 Políticas de Operación e Indicadores KPIs */}
-            {((enrichedMeta.operationalPolicies && enrichedMeta.operationalPolicies.length > 0) ||
-              (enrichedMeta.kpis && enrichedMeta.kpis.length > 0)) && (
+            {/* 2.5 Políticas de Operación e Indicadores KPIs (solo cargados explícitamente) */}
+            {((savedMeta.operationalPolicies && savedMeta.operationalPolicies.length > 0) ||
+              (savedMeta.kpis && savedMeta.kpis.length > 0)) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 page-break-avoid">
-                {enrichedMeta.operationalPolicies && enrichedMeta.operationalPolicies.length > 0 && (
+                {savedMeta.operationalPolicies && savedMeta.operationalPolicies.length > 0 && (
                   <div className="p-4 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-2">
                     <h4 className="text-xs font-mono font-bold uppercase text-theme-accent flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Políticas de Operación y Reglas de Negocio</span>
                     </h4>
                     <ul className="space-y-1.5 text-xs text-theme-text list-disc list-inside leading-relaxed">
-                      {enrichedMeta.operationalPolicies.map((pol, idx) => (
+                      {savedMeta.operationalPolicies.map((pol, idx) => (
                         <li key={idx}>{pol}</li>
                       ))}
                     </ul>
                   </div>
                 )}
 
-                {enrichedMeta.kpis && enrichedMeta.kpis.length > 0 && (
+                {savedMeta.kpis && savedMeta.kpis.length > 0 && (
                   <div className="p-4 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-2">
                     <h4 className="text-xs font-mono font-bold uppercase text-emerald-400 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>Indicadores Clave de Desempeño (KPIs)</span>
                     </h4>
                     <div className="space-y-2">
-                      {enrichedMeta.kpis.map((kpi, idx) => (
+                      {savedMeta.kpis.map((kpi, idx) => (
                         <div key={idx} className="p-2.5 rounded-lg bg-theme-surface border border-theme-border text-xs">
                           <div className="flex items-center justify-between font-bold text-theme-text">
                             <span>{kpi.name}</span>
-                            <span className="text-emerald-400 font-mono">{kpi.target}</span>
+                            <span className="text-emerald-400 font-mono">{kpi.target || 'Sin definir'}</span>
                           </div>
                           <div className="text-[11px] text-theme-text-muted mt-0.5">
-                            Fórmula: {kpi.formula} &bull; Frecuencia: {kpi.frequency}
+                            Fórmula: {kpi.formula || 'Sin definir'} &bull; Frecuencia: {kpi.frequency || 'Sin definir'}
                           </div>
                         </div>
                       ))}
@@ -661,9 +795,9 @@ export const TechnicalReportView: React.FC = () => {
                       </h4>
                     </div>
                     <div className="flex items-center space-x-3 text-xs font-mono text-theme-text-muted print:text-slate-700">
-                      <span>Rol: <strong className="text-theme-text print:text-black">{lane.role || 'Responsable'}</strong></span>
+                      <span>Rol: <strong className="text-theme-text print:text-black">{lane.role || 'Sin definir'}</strong></span>
                       <span>&bull;</span>
-                      <span>Sistema: <strong className="text-theme-accent print:text-slate-900">{lane.system || 'GDE'}</strong></span>
+                      <span>Sistema: <strong className="text-theme-accent print:text-slate-900">{lane.system || 'Sin definir'}</strong></span>
                     </div>
                   </div>
 
@@ -708,27 +842,27 @@ export const TechnicalReportView: React.FC = () => {
                             </div>
 
                             <p className="text-theme-text-muted print:text-slate-800 text-xs leading-relaxed">
-                              {data?.description || 'Sin descripción detallada registrada.'}
+                              {data?.description?.trim() || 'Sin definir'}
                             </p>
 
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-[11px] text-theme-text-muted print:text-slate-700 border-t border-theme-border/60">
                               <div>
                                 <span className="block text-[9px] uppercase text-theme-text-muted/70 print:text-slate-500">Responsable</span>
-                                <span className="text-theme-text print:text-black font-sans">{data?.roleName || lane.role || '-'}</span>
+                                <span className="text-theme-text print:text-black font-sans">{data?.roleName || lane.role || 'Sin definir'}</span>
                               </div>
                               <div>
                                 <span className="block text-[9px] uppercase text-theme-text-muted/70 print:text-slate-500">Sistema TI</span>
-                                <span className="text-theme-accent print:text-slate-900">{data?.itSystem || lane.system || '-'}</span>
+                                <span className="text-theme-accent print:text-slate-900">{data?.itSystem || lane.system || 'Sin definir'}</span>
                               </div>
                               <div>
                                 <span className="block text-[9px] uppercase text-theme-text-muted/70 print:text-slate-500">Plazo / SLA</span>
                                 <span className="text-[#F59E0B] print:text-slate-800">
-                                  {formatSlaDurationEs(data?.slaDuration) || 'Inmediato'}
+                                  {formatSlaDurationEs(data?.slaDuration) || 'Sin definir'}
                                 </span>
                               </div>
                               <div>
                                 <span className="block text-[9px] uppercase text-theme-text-muted/70 print:text-slate-500">Marco Legal</span>
-                                <span className="truncate block">{data?.legalFramework || '-'}</span>
+                                <span className="truncate block">{data?.legalFramework?.trim() || 'Sin definir'}</span>
                               </div>
                             </div>
                           </div>
@@ -901,18 +1035,18 @@ export const TechnicalReportView: React.FC = () => {
               {/* Technical Sign-Off Block (3 Signatures) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-8 text-center text-xs">
                 <div className="border-t border-theme-border pt-2 print:border-black">
-                  <div className="font-bold text-theme-text print:text-black">{report.author}</div>
-                  <div className="text-[11px] text-theme-text-muted print:text-slate-700">{enrichedMeta.preparedByRole || 'Elaboró'}</div>
+                  <div className="font-bold text-theme-text print:text-black">{report.author?.trim() || 'Sin definir'}</div>
+                  <div className="text-[11px] text-theme-text-muted print:text-slate-700">{savedMeta.preparedByRole?.trim() || 'Sin definir'}</div>
                   <div className="text-[10px] text-theme-accent font-mono mt-1">ELABORACIÓN TÉCNICA</div>
                 </div>
                 <div className="border-t border-theme-border pt-2 print:border-black">
-                  <div className="font-bold text-theme-text print:text-black">{enrichedMeta.reviewedByName || 'Coordinación de Calidad'}</div>
-                  <div className="text-[11px] text-theme-text-muted print:text-slate-700">{enrichedMeta.reviewedByRole || 'Revisó'}</div>
+                  <div className="font-bold text-theme-text print:text-black">{savedMeta.reviewedByName?.trim() || 'Sin definir'}</div>
+                  <div className="text-[11px] text-theme-text-muted print:text-slate-700">{savedMeta.reviewedByRole?.trim() || 'Sin definir'}</div>
                   <div className="text-[10px] text-amber-400 font-mono mt-1">REVISIÓN DE CALIDAD ISO 9001</div>
                 </div>
                 <div className="border-t border-theme-border pt-2 print:border-black">
-                  <div className="font-bold text-theme-text print:text-black">{enrichedMeta.approvedByName || 'Dirección General'}</div>
-                  <div className="text-[11px] text-theme-text-muted print:text-slate-700">{enrichedMeta.approvedByRole || report.organizationUnit}</div>
+                  <div className="font-bold text-theme-text print:text-black">{savedMeta.approvedByName?.trim() || 'Sin definir'}</div>
+                  <div className="text-[11px] text-theme-text-muted print:text-slate-700">{savedMeta.approvedByRole?.trim() || 'Sin definir'}</div>
                   <div className="text-[10px] text-emerald-400 font-mono mt-1">APROBACIÓN Y VIGENCIA</div>
                 </div>
               </div>
@@ -921,6 +1055,17 @@ export const TechnicalReportView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <MissingDataWarningModal
+        isOpen={Boolean(missingWarningItems)}
+        targetLabel="Manual PDF"
+        missingItems={missingWarningItems || []}
+        onCancel={() => setMissingWarningItems(null)}
+        onConfirm={() => {
+          setMissingWarningItems(null);
+          void runManualPdfExport();
+        }}
+      />
     </div>
   );
 };

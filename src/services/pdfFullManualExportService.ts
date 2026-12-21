@@ -4,6 +4,7 @@ import { generateTechnicalReport } from './topologicalSort';
 import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { renderProjectToPngDataUrl } from './imageExportService';
+import { isFunctionalProcessNode, formatSlaDurationEs } from './leadTimeCalculator';
 
 /**
  * Calcula un sello hash SHA-256 (o fallback determinista) para certificar el Manual PDF ISO 9001
@@ -27,7 +28,82 @@ async function computeManualHash(content: string): Promise<string> {
 }
 
 /**
- * Autocompleta inteligentemente la Ficha Complementaria del Manual a partir de todo lo graficado en el lienzo
+ * Devuelve únicamente la ficha complementaria guardada explícitamente por el usuario (sin rellenar sugerencias, C4).
+ */
+export function getSavedManualMetadata(project: ProcessProjectFile): ProcessManualMetadata {
+  return { ...(project.documentControl.manualMetadata || {}) };
+}
+
+/**
+ * Sugerencia automática para el objetivo del proceso (solo para mostrar como sugerencia en Datos Complementarios, C4).
+ */
+export function suggestProcessObjective(title: string): string {
+  const cleanTitle = title?.trim() || 'este proceso';
+  return `Ejecutar de manera controlada y auditable el procedimiento "${cleanTitle}" cumpliendo los plazos establecidos.`;
+}
+
+/**
+ * Analiza datos clave faltantes antes de exportar el Manual PDF o el Word (C4).
+ */
+export function analyzeManualMissingData(project: ProcessProjectFile): string[] {
+  const dc = project.documentControl;
+  const saved = getSavedManualMetadata(project);
+  const missing: string[] = [];
+
+  if (!dc.processObjective?.trim()) {
+    missing.push('Objetivo del proceso (actualmente saldrá como «Sin definir»).');
+  }
+  if (!saved.detailedScope?.trim()) {
+    missing.push('Alcance operativo detallado (en «Datos Complementarios & Firmas»).');
+  }
+  if (!saved.operationalPolicies || saved.operationalPolicies.length === 0) {
+    missing.push('Políticas y reglas de negocio del procedimiento.');
+  }
+  if (!saved.kpis || saved.kpis.length === 0) {
+    missing.push('Indicadores clave de desempeño (KPIs).');
+  }
+  if (!saved.reviewedByName?.trim() || !saved.approvedByName?.trim()) {
+    missing.push('Firmantes de Revisión y/o Aprobación (en «Datos Complementarios & Firmas»).');
+  }
+
+  const activityNodes = (project.nodes || []).filter((n) => {
+    if (!isFunctionalProcessNode(n)) return false;
+    const t = n.type || n.data?.nodeType;
+    return t === 'UserTask' || t === 'ServiceTask' || t === 'ManualTask' || t === 'QualityCheckpointEvent' || t === 'SubProcess';
+  });
+
+  if (activityNodes.length > 0) {
+    const noSys = activityNodes.filter((n) => !n.data?.itSystem?.trim()).length;
+    const noSla = activityNodes.filter((n) => !formatSlaDurationEs(n.data?.slaDuration)).length;
+    const noSipoc = activityNodes.filter(
+      (n) => (!n.data?.inputs || n.data.inputs.length === 0) && (!n.data?.outputs || n.data.outputs.length === 0)
+    ).length;
+    const noLegal = activityNodes.filter((n) => !n.data?.legalFramework?.trim()).length;
+
+    if (noSys > 0) missing.push(`${noSys} actividad(es) sin sistema o herramienta asignada.`);
+    if (noSla > 0) missing.push(`${noSla} actividad(es) sin plazo SLA cargado.`);
+    if (noSipoc > 0) missing.push(`${noSipoc} actividad(es) sin entradas ni salidas definidas (SIPOC).`);
+    if (noLegal > 0) missing.push(`${noLegal} actividad(es) sin marco normativo asignado.`);
+  }
+
+  return missing;
+}
+
+/**
+ * Genera sugerencias de la Ficha Complementaria a partir del gráfico (solo visibles como sugerencias en la pestaña correspondiente, C4).
+ */
+export function generateManualMetadataSuggestions(project: ProcessProjectFile): ProcessManualMetadata {
+  return autoGenerateManualMetadataFromGraph({
+    ...project,
+    documentControl: {
+      ...project.documentControl,
+      manualMetadata: {}
+    }
+  });
+}
+
+/**
+ * Autocompleta sugerencias de la Ficha Complementaria del Manual a partir de todo lo graficado en el lienzo
  */
 export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile): ProcessManualMetadata {
   const dc = project.documentControl;
@@ -149,7 +225,7 @@ export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile)
  */
 export async function exportFullStandardizedManualPdf(project: ProcessProjectFile): Promise<string> {
   const dc = project.documentControl;
-  const meta = autoGenerateManualMetadataFromGraph(project);
+  const meta = getSavedManualMetadata(project);
   const report = generateTechnicalReport(dc, project.nodes, project.edges, project.pools);
   const sipocRows = generateSipocMatrix(project.nodes, project.edges, project.pools);
   const raciData = computeRaciMatrix(project.nodes, project.edges, project.pools, project.raciOverrides);
@@ -257,7 +333,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   pdf.setTextColor(2, 132, 199);
   pdf.text(`ESTADO: ${statusMap[dc.status] || dc.status}`, boxX + 3, cursorY + 18.5);
   pdf.setTextColor(100, 116, 139);
-  pdf.text(`VIGENCIA: ${meta.effectiveDate}`, boxX + 3, cursorY + 23);
+  pdf.text(`VIGENCIA: ${meta.effectiveDate || 'Sin definir'}`, boxX + 3, cursorY + 23);
 
   cursorY += 33;
 
@@ -301,29 +377,31 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   // 1. OBJETIVO Y ALCANCE
   drawSectionHeading('1', 'Objetivo, Alcance Operativo y Marco Normativo');
   drawParagraph('1.1. Objetivo del Proceso:', 9, true);
-  drawParagraph(dc.processObjective || 'Establecer los lineamientos estandarizados para la ejecución y control del procedimiento.');
+  drawParagraph(dc.processObjective?.trim() || 'Sin definir');
 
   drawParagraph('1.2. Alcance Detallado:', 9, true);
-  drawParagraph(meta.detailedScope || '');
+  drawParagraph(meta.detailedScope?.trim() || 'Sin definir');
 
   drawParagraph('1.3. Marco Normativo y Legal Aplicable:', 9, true);
   const norms = dc.legalNormativeBasis && dc.legalNormativeBasis.length > 0
     ? dc.legalNormativeBasis.map((n) => `• ${n}`).join('\n')
-    : '• ISO 9001:2015 - Sistemas de Gestión de Calidad\n• ISO/IEC 19510 - Estándar BPMN 2.0';
+    : 'Sin definir';
   drawParagraph(norms, 8.5);
 
   // 2. POLÍTICAS DE OPERACIÓN, GLOSARIO Y KPIs
   drawSectionHeading('2', 'Políticas de Operación, Reglas de Negocio e Indicadores (KPIs)');
+  drawParagraph('2.1. Políticas y Reglas de Negocio:', 9, true);
   if (meta.operationalPolicies && meta.operationalPolicies.length > 0) {
-    drawParagraph('2.1. Políticas y Reglas de Negocio:', 9, true);
     meta.operationalPolicies.forEach((pol, i) => {
       drawParagraph(`${i + 1}. ${pol}`, 8.5);
     });
+  } else {
+    drawParagraph('Sin definir', 8.5);
   }
 
+  ensureSpace(16);
+  drawParagraph('2.2. Indicadores Clave de Desempeño (KPIs del Proceso):', 9, true);
   if (meta.kpis && meta.kpis.length > 0) {
-    ensureSpace(22);
-    drawParagraph('2.2. Indicadores Clave de Desempeño (KPIs del Proceso):', 9, true);
     meta.kpis.forEach((k) => {
       ensureSpace(12);
       pdf.setFillColor(248, 250, 252);
@@ -339,6 +417,8 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
       pdf.text(`Fórmula: ${k.formula}  •  Responsable: ${k.responsible}`, marginX + 2.5, cursorY + 9);
       cursorY += 13;
     });
+  } else {
+    drawParagraph('Sin definir', 8.5);
   }
 
   if (meta.glossary && meta.glossary.length > 0) {
@@ -455,7 +535,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(7);
       pdf.setTextColor(71, 85, 105);
-      const line = `Proveedor: ${row.supplier || 'Interno'}  ➔  Entrada: ${row.input || 'Solicitud'}  ➔  Salida: ${row.output || 'Actuación'}  ➔  Cliente: ${row.customer || 'Siguiente Etapa'}`;
+      const line = `Proveedor: ${row.supplier || 'Sin definir'}  ➔  Entrada: ${row.input || 'Sin definir'}  ➔  Salida: ${row.output || 'Sin definir'}  ➔  Cliente: ${row.customer || 'Sin definir'}`;
       const splitLine = pdf.splitTextToSize(line, contentWidth - 4);
       pdf.text(splitLine[0] || '', marginX + 2, cursorY + 9.5);
       cursorY += 12.5;
@@ -516,9 +596,9 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   cursorY += 4;
   const sigW = (contentWidth - 8) / 3;
   const signatures = [
-    { header: 'ELABORÓ', name: dc.authorName, role: meta.preparedByRole || 'Analista de Procesos' },
-    { header: 'REVISÓ', name: meta.reviewedByName || 'Coordinación de Calidad', role: meta.reviewedByRole || 'Revisor Técnico' },
-    { header: 'APROBÓ', name: meta.approvedByName || 'Dirección General', role: meta.approvedByRole || 'Autoridad Aprobadora' }
+    { header: 'ELABORÓ', name: dc.authorName?.trim() || 'Sin definir', role: meta.preparedByRole?.trim() || 'Sin definir' },
+    { header: 'REVISÓ', name: meta.reviewedByName?.trim() || 'Sin definir', role: meta.reviewedByRole?.trim() || 'Sin definir' },
+    { header: 'APROBÓ', name: meta.approvedByName?.trim() || 'Sin definir', role: meta.approvedByRole?.trim() || 'Sin definir' }
   ];
 
   signatures.forEach((sig, i) => {

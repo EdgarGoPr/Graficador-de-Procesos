@@ -1320,6 +1320,15 @@ function generateExcel() {
       criteriosAceptacion: '1. generateTechnicalReport excluye PoolLane, StickyNote y compuertas de unión, cuenta QualityCheckpointEvent y omite títulos vacíos de compuertas.\n2. computeRaciMatrix excluye ParallelGateway, compuertas de unión y decisiones sin título.\n3. Tiempo de ciclo unificado con D1 (8 h = 1 día hábil hacia arriba) y formatSlaDurationEs en español.\n4. Validado con processMetricsC6.test.ts sobre caso Compras A.3 (V 03.15.02).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-148',
+      modulo: 'Documentación, SIPOC, RACI y Exportación (C4)',
+      titulo: 'Reemplazo de rellenos automáticos por «Sin definir», sugerencias aceptables y aviso pre-exportación',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que todo dato no cargado aparezca como «Sin definir», que los textos automáticos funcionen solo como sugerencias aceptables en Datos Complementarios, que la RACI deje vacías las demás áreas y que antes de exportar Manual PDF o Word me avise qué datos faltan sin bloquear la descarga.',
+      criteriosAceptacion: '1. SIPOC, Reporte, Vista Previa, Manual PDF y Word muestran «Sin definir» ante faltantes y conservan datos cargados.\n2. RACI solo asigna A/R por defecto al carril dueño y deja vacías las demás celdas.\n3. Sugerencias de objetivo, alcance, políticas, KPIs y firmantes visibles solo en Datos Complementarios & Firmas.\n4. Modal accesible lista datos faltantes al exportar Manual PDF o Word permitiendo continuar (V 03.15.03).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');
