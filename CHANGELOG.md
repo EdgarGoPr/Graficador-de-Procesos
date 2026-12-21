@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.7 – Etiquetas Completas sin Truncamiento (`Sí`/`No`) y Carriles sin Íconos de Edición en PNG/PDF (`U3` · 2026-12-21) · `PST-152`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 2** (`fix`) para que las etiquetas cortas no se corten en PNG/PDF y los carriles exporten sin botones interactivos.
+
+**Qué cambió**
+- **Etiquetas de conectores sin truncamiento (`src/components/canvas/custom-edges/SequenceFlowEdge.tsx`):** se quitó la clase `truncate` (`text-overflow: ellipsis`) en las etiquetas de condición agregando `width: max-content` y `maxWidth` amplio (`240 px` en exportación, `180 px` en lienzo) con envoltura limpia (`whitespace-normal break-words`), evitando el recorte de `"Sí"` / `"No"` a `"S…"` / `"N…"`.
+- **Carriles limpios en exportación (`src/components/canvas/custom-nodes/SwimlaneNode.tsx`):** el componente consulta `useIsExportRender()` y omite los botones de candado, rotar orientación y editar atributos cuando `ExportStage` genera PNG o PDF multi-hoja, conservándolos intactos en el lienzo interactivo.
+- **Tests (`tests-client/exportStageU3.test.ts`):** verificación de renderizado SSR bajo `ExportRenderContext` para etiquetas y exclusión de controles del carril.
+
 ## 3.15.6 – Puntas de Flecha Vectoriales Visibles y con Color Heredado en Lienzo, PNG y PDF Multi-Hoja (`C2` · 2026-12-21) · `PST-151`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 2** (`fix`) para mostrar la punta direccional en el destino de todo conector de flujo de secuencia en lienzo, PNG y PDF multi-hoja.

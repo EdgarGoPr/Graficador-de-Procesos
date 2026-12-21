@@ -1356,6 +1356,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Todos los conectores no asociativos dibujan punta de flecha orientada al destino en curvo, ortogonal y retornos.\n2. Hereda color del tema claro/oscuro, estado seleccionado o color personalizado.\n3. Despejada del círculo de conexión en lienzo y apoyada en el borde real en PNG y PDF multi-hoja.\n4. Validado con edgeArrowheadC2.test.ts incluyendo caso de 24 conectores (V 03.15.06).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-152',
+      modulo: 'Exportación PNG/PDF y Lienzo (U3)',
+      titulo: 'Etiquetas de decisión completas y carriles sin controles interactivos al exportar',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que al exportar PNG o PDF multi-hoja las etiquetas cortas («Sí», «No») se lean enteras sin truncarse y los carriles no incluyan los íconos de edición ni candado, para entregar diagramas limpios y presentables.',
+      criteriosAceptacion: '1. Etiquetas «Sí», «No» y condiciones largas renderizan completas sin «...» ni clase truncate.\n2. SwimlaneNode omite candado, rotación y lápiz bajo ExportRenderContext conservándolos en el lienzo interactivo.\n3. Validado con exportStageU3.test.ts (V 03.15.07).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

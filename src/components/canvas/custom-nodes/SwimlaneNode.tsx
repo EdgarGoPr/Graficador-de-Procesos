@@ -5,6 +5,7 @@ import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsDarkTheme } from '../../../store/useUiStore';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 import { Layers, Server, UserCheck, Edit2, Check, Palette, X, RotateCcw, Lock, Unlock } from 'lucide-react';
 
 const PRESET_COLORS = [
@@ -21,6 +22,7 @@ const PRESET_COLORS = [
 export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
   const { updateNodeData } = useCanvasStore();
+  const isExportRender = useIsExportRender();
 
   const isVertical = nodeData.orientation === 'vertical';
 
@@ -126,52 +128,54 @@ export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
             </span>
           </div>
 
-          <div className="flex items-center space-x-1">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                updateNodeData(id, { isLocked: !nodeData.isLocked });
-              }}
-              onMouseDown={(e) => e.stopPropagation()}
-              className={`nodrag nopan p-1 rounded transition-colors cursor-pointer ${
-                nodeData.isLocked
-                  ? 'text-amber-400 bg-amber-500/10 hover:bg-amber-500/20'
-                  : 'text-theme-text-muted hover:text-amber-400 hover:bg-theme-surface'
-              }`}
-              title={nodeData.isLocked ? 'Carril fijado (hacer clic para desbloquear)' : 'Fijar carril (bloquear posición para arrastrar mapa libremente)'}
-            >
-              {nodeData.isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={toggleOrientation}
-              onMouseDown={(e) => e.stopPropagation()}
-              className="nodrag nopan p-1 rounded text-theme-text-muted hover:text-sky-400 hover:bg-theme-surface transition-colors cursor-pointer"
-              title={`Cambiar a orientación ${isVertical ? 'Horizontal' : 'Vertical'}`}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setFormData({
-                  title: nodeData.title || 'Carril Operativo',
-                  roleName: nodeData.roleName || 'Responsable de Área',
-                  itSystem: nodeData.itSystem || 'Sistema Informático',
-                  colorHex: accentColor,
-                  orientation: nodeData.orientation || 'horizontal'
-                });
-                setIsEditing(true);
-              }}
-              onMouseDown={(e) => e.stopPropagation()}
-              className="nodrag nopan p-1 rounded text-theme-text-muted hover:text-amber-400 hover:bg-theme-surface transition-colors cursor-pointer"
-              title="Editar atributos del carril"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {!isExportRender && (
+            <div className="flex items-center space-x-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  updateNodeData(id, { isLocked: !nodeData.isLocked });
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
+                className={`nodrag nopan p-1 rounded transition-colors cursor-pointer ${
+                  nodeData.isLocked
+                    ? 'text-amber-400 bg-amber-500/10 hover:bg-amber-500/20'
+                    : 'text-theme-text-muted hover:text-amber-400 hover:bg-theme-surface'
+                }`}
+                title={nodeData.isLocked ? 'Carril fijado (hacer clic para desbloquear)' : 'Fijar carril (bloquear posición para arrastrar mapa libremente)'}
+              >
+                {nodeData.isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={toggleOrientation}
+                onMouseDown={(e) => e.stopPropagation()}
+                className="nodrag nopan p-1 rounded text-theme-text-muted hover:text-sky-400 hover:bg-theme-surface transition-colors cursor-pointer"
+                title={`Cambiar a orientación ${isVertical ? 'Horizontal' : 'Vertical'}`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFormData({
+                    title: nodeData.title || 'Carril Operativo',
+                    roleName: nodeData.roleName || 'Responsable de Área',
+                    itSystem: nodeData.itSystem || 'Sistema Informático',
+                    colorHex: accentColor,
+                    orientation: nodeData.orientation || 'horizontal'
+                  });
+                  setIsEditing(true);
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
+                className="nodrag nopan p-1 rounded text-theme-text-muted hover:text-amber-400 hover:bg-theme-surface transition-colors cursor-pointer"
+                title="Editar atributos del carril"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Middle: Lane Title */}

@@ -478,10 +478,12 @@ export const SequenceFlowEdge = memo(({
           <div
             style={{
               position: 'absolute',
+              width: 'max-content',
+              maxWidth: isExportRender ? 240 : 180,
               transform: `translate(-50%, -50%) translate(${finalLabelX}px,${finalLabelY}px)`,
-              pointerEvents: 'all',
+              pointerEvents: isExportRender ? 'none' : 'all',
               zIndex: isDraggingLabel ? 70 : (isEdgeSelected ? 48 : 32),
-              cursor: isDraggingLabel ? 'grabbing' : canEditEdge ? 'grab' : 'default',
+              cursor: isExportRender ? 'default' : (isDraggingLabel ? 'grabbing' : canEditEdge ? 'grab' : 'default'),
             }}
             onPointerDown={handleLabelPointerDown}
             onPointerMove={handleLabelPointerMove}
@@ -490,17 +492,19 @@ export const SequenceFlowEdge = memo(({
             onDoubleClick={handleLabelDoubleClick}
             onPointerEnter={enterHover}
             onPointerLeave={scheduleLeaveHover}
-            title="Arrastrá para mover la etiqueta a lo largo de la línea. Doble clic para centrar."
-            className={`nodrag nopan px-2 py-0.5 rounded border text-[9px] font-mono shadow-sm backdrop-blur-sm select-none transition-all duration-75 flex items-center space-x-1 ${
-              isDraggingLabel
-                ? 'bg-amber-400 border-slate-900 text-slate-950 ring-2 ring-amber-400/60 shadow-lg scale-110'
+            title={isExportRender ? undefined : 'Arrastrá para mover la etiqueta a lo largo de la línea. Doble clic para centrar.'}
+            className={`nodrag nopan px-2 py-0.5 rounded border text-[9px] font-mono shadow-sm select-none flex items-center space-x-1 ${
+              isExportRender
+                ? 'bg-theme-surface/95 border-theme-border text-theme-accent'
+                : isDraggingLabel
+                ? 'backdrop-blur-sm transition-all duration-75 bg-amber-400 border-slate-900 text-slate-950 ring-2 ring-amber-400/60 shadow-lg scale-110'
                 : isEdgeSelected
-                ? 'bg-theme-surface/95 border-theme-accent text-theme-accent hover:border-theme-accent hover:scale-105 shadow-md'
-                : 'bg-theme-surface/95 border-theme-border text-theme-accent hover:border-theme-accent/60'
+                ? 'backdrop-blur-sm transition-all duration-75 bg-theme-surface/95 border-theme-accent text-theme-accent hover:border-theme-accent hover:scale-105 shadow-md'
+                : 'backdrop-blur-sm transition-all duration-75 bg-theme-surface/95 border-theme-border text-theme-accent hover:border-theme-accent/60'
             }`}
           >
             {!isExportRender && <GripVertical className="w-2.5 h-2.5 opacity-40 shrink-0" />}
-            <span className="truncate max-w-[140px]">{conditionText}</span>
+            <span className="whitespace-normal break-words leading-tight text-center">{conditionText}</span>
           </div>
         </EdgeLabelRenderer>
       )}
