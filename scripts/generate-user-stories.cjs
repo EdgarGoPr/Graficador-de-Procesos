@@ -1374,6 +1374,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Áreas compuestas («Compras y Abastecimiento», «Administración y Finanzas») no se parten ni generan tareas fantasma.\n2. Prioridad organigrama vinculado → carriles → catálogo → «:», ignorando tildes y mayúsculas y conservando el nombre original.\n3. A.1 y A.2 generan 5 carriles, 21 figuras y 24 conectores (2 retornos) sin títulos deformados.\n4. Vista previa permite renombrar pasos y quitar pasos conservando conectores (V 03.15.08).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-154',
+      modulo: 'Organigrama, Carriles y Generador (A1)',
+      titulo: 'Selector de organigrama en + Nuevo carril, vínculo exacto desde texto y sugerencias en Responsable',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero vincular carriles a unidades del organigrama también desde + Nuevo, que Texto → BPMN vincule solo por nombre exacto avisando si alguno queda suelto, y que Responsable me sugiera titulares y cargos sin quitarme el texto libre.',
+      criteriosAceptacion: '1. + Nuevo carril y Personalizar en PropertiesPanel ofrecen organigramas y unidades del organigrama vinculado.\n2. En Texto → BPMN solo vincula carriles con coincidencia exacta (sin tildes ni mayúsculas) y avisa los no vinculados.\n3. En Compras vincula 4/5 carriles dejando Calidad sin vincular por llamarse Asesoría Legal y Calidad en el organigrama.\n4. Responsable permite texto libre sugiriendo titulares y cargos del organigrama vinculado (V 03.15.09).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

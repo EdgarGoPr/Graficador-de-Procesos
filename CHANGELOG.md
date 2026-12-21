@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.9 – Vinculación con Organigrama en Alta Rápida de Carriles, Generación por Nombre Exacto y Sugerencias en Responsable (`A1` · 2026-12-21) · `PST-154`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 3** (`fix`) para unificar la vinculación a unidades de organigrama en ambos formularios y en Texto → BPMN y sugerir titulares/cargos en Responsable.
+
+**Qué cambió**
+- **Formulario rápido `+ Nuevo` y edición inline de carril (`src/components/layout/PropertiesPanel.tsx`):** ofrece selector opcional *"Vincular desde Organigrama"* (igual que `ManageLanesModal`), preseleccionando el organigrama vinculado al proyecto y guardando `orgChartId`, `orgNodeId`, `orgNodeCode` y `orgNodeName`.
+- **Vinculación exacta desde Texto → BPMN (`src/services/textToBpmn/roles.ts`, `build.ts`, `flow.ts`, `TextToDiagramModal.tsx`):** los carriles generados se vinculan automáticamente al organigrama vinculado únicamente ante coincidencia exacta de nombre insensible a mayúsculas y tildes; los no coincidentes quedan sin vincular con aviso explícito en vista previa y al aplicar, sin tocar carriles existentes ni proyectos sin organigrama.
+- **Sugerencias en Responsable con texto libre (`src/utils/orgChartProjectSuggestions.ts`, `PropertiesPanel.tsx`):** `Responsable` admite escritura libre directa con `<datalist>` sugerido por `buildResponsibleSuggestions` (titulares y cargos del organigrama vinculado priorizando la unidad del carril + responsables del proyecto).
+- **Tests (`tests-client/orgChartProjectLinkA1.test.ts`):** cobertura del caso Compras (`4/5` vinculados y aviso en *Calidad*), conservación de carriles existentes y sugerencias deduplicadas.
+
 ## 3.15.8 – Reconocimiento de Áreas con «y» por Prioridad, Títulos Limpios y Vista Previa Editable en Texto a BPMN (`C7` · 2026-12-21) · `PST-153`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 3** (`fix`) para que el generador local reconozca áreas compuestas sin partirlas ni deformar títulos y permita editar o quitar pasos en la vista previa.

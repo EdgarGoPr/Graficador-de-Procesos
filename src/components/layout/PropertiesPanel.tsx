@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Position } from '@xyflow/react';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { OrgChartService } from '../../services/orgChartService';
+import type { OrgChartNode } from '../../types/orgChart';
+import { buildResponsibleSuggestions } from '../../utils/orgChartProjectSuggestions';
 import {
   X,
   Trash2,
@@ -32,10 +36,12 @@ import {
   Wrench,
   User,
   Link2,
-  ExternalLink
+  ExternalLink,
+  Network
 } from 'lucide-react';
 import {
   BpmnNodeData,
+  LaneDefinition,
   TIME_UNIT_TYPES,
   TimeUnitType
 } from '../../types/process';
@@ -185,10 +191,90 @@ export const PropertiesPanel: React.FC = () => {
   const [newLinkUrlInput, setNewLinkUrlInput] = useState('');
 
   // Inline Swimlane Customization State
+  const { orgChartList, currentOrgChart, nodesCacheByChartId, loadOrgChartList } = useOrgChartStore();
   const [isInlineLaneEditing, setIsInlineLaneEditing] = useState(false);
   const [isInlineLaneCreating, setIsInlineLaneCreating] = useState(false);
-  const [editLaneForm, setEditLaneForm] = useState({ name: '', role: '', system: '', colorHex: '#38bdf8' });
+  const [quickOrgChartId, setQuickOrgChartId] = useState('');
+  const [quickOrgNodes, setQuickOrgNodes] = useState<OrgChartNode[]>([]);
+  const [selectedNewOrgNodeId, setSelectedNewOrgNodeId] = useState('');
+  const [linkedProjectOrgNodes, setLinkedProjectOrgNodes] = useState<OrgChartNode[]>([]);
+  const [editLaneForm, setEditLaneForm] = useState<{
+    name: string;
+    role: string;
+    system: string;
+    colorHex: string;
+    orgChartId?: string;
+    orgNodeId?: string;
+    orgNodeCode?: string;
+    orgNodeName?: string;
+  }>({ name: '', role: '', system: '', colorHex: '#38bdf8' });
   const [newLaneForm, setNewLaneForm] = useState({ name: '', role: '', system: '', colorHex: '#38bdf8' });
+
+  useEffect(() => {
+    if (orgChartList.length === 0) {
+      loadOrgChartList().catch(() => undefined);
+    }
+  }, [orgChartList.length, loadOrgChartList]);
+
+  useEffect(() => {
+    const defaultChartId = currentProject?.linkedOrgChartId || orgChartList[0]?.id || '';
+    if (!quickOrgChartId && defaultChartId) {
+      setQuickOrgChartId(defaultChartId);
+    }
+  }, [currentProject?.linkedOrgChartId, orgChartList, quickOrgChartId]);
+
+  useEffect(() => {
+    const chartId = currentProject?.linkedOrgChartId;
+    if (!chartId) {
+      setLinkedProjectOrgNodes([]);
+      return;
+    }
+    if (currentOrgChart?.id === chartId && currentOrgChart.nodes?.length) {
+      setLinkedProjectOrgNodes(currentOrgChart.nodes);
+      return;
+    }
+    if (nodesCacheByChartId[chartId]?.length) {
+      setLinkedProjectOrgNodes(nodesCacheByChartId[chartId]);
+      return;
+    }
+    let cancelled = false;
+    OrgChartService.get(chartId)
+      .then((res) => {
+        if (!cancelled) setLinkedProjectOrgNodes(res.orgChart?.nodes || []);
+      })
+      .catch(() => {
+        if (!cancelled) setLinkedProjectOrgNodes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentProject?.linkedOrgChartId, currentOrgChart, nodesCacheByChartId]);
+
+  useEffect(() => {
+    if (!quickOrgChartId) {
+      setQuickOrgNodes([]);
+      return;
+    }
+    if (currentOrgChart?.id === quickOrgChartId && currentOrgChart.nodes?.length) {
+      setQuickOrgNodes(currentOrgChart.nodes);
+      return;
+    }
+    if (nodesCacheByChartId[quickOrgChartId]?.length) {
+      setQuickOrgNodes(nodesCacheByChartId[quickOrgChartId]);
+      return;
+    }
+    let cancelled = false;
+    OrgChartService.get(quickOrgChartId)
+      .then((res) => {
+        if (!cancelled) setQuickOrgNodes(res.orgChart?.nodes || []);
+      })
+      .catch(() => {
+        if (!cancelled) setQuickOrgNodes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quickOrgChartId, currentOrgChart, nodesCacheByChartId]);
 
   if (!currentProject) return null;
 
@@ -736,7 +822,7 @@ export const PropertiesPanel: React.FC = () => {
       order: 999
     }));
 
-  const lanesMap = new Map<string, { id: string; name: string; role: string; system?: string; colorHex?: string; order?: number }>();
+  const lanesMap = new Map<string, LaneDefinition>();
   poolLanes.forEach((l) => lanesMap.set(l.id, l));
   canvasLaneNodes.forEach((l) => {
     if (!lanesMap.has(l.id)) {
@@ -1746,8 +1832,13 @@ export const PropertiesPanel: React.FC = () => {
                       name: selectedLane.name,
                       role: selectedLane.role,
                       system: selectedLane.system || '',
-                      colorHex: selectedLane.colorHex || '#38bdf8'
+                      colorHex: selectedLane.colorHex || '#38bdf8',
+                      orgChartId: selectedLane.orgChartId,
+                      orgNodeId: selectedLane.orgNodeId,
+                      orgNodeCode: selectedLane.orgNodeCode,
+                      orgNodeName: selectedLane.orgNodeName
                     });
+                    if (selectedLane.orgChartId) setQuickOrgChartId(selectedLane.orgChartId);
                     setIsInlineLaneEditing(!isInlineLaneEditing);
                     setIsInlineLaneCreating(false);
                   }}
@@ -1771,6 +1862,9 @@ export const PropertiesPanel: React.FC = () => {
                     system: '',
                     colorHex: '#38bdf8'
                   });
+                  setSelectedNewOrgNodeId('');
+                  const preferredChartId = currentProject?.linkedOrgChartId || orgChartList[0]?.id || '';
+                  if (preferredChartId) setQuickOrgChartId(preferredChartId);
                   setIsInlineLaneCreating(!isInlineLaneCreating);
                   setIsInlineLaneEditing(false);
                 }}
@@ -1808,6 +1902,9 @@ export const PropertiesPanel: React.FC = () => {
                     system: '',
                     colorHex: '#38bdf8'
                   });
+                  setSelectedNewOrgNodeId('');
+                  const preferredChartId = currentProject?.linkedOrgChartId || orgChartList[0]?.id || '';
+                  if (preferredChartId) setQuickOrgChartId(preferredChartId);
                   setIsInlineLaneCreating(true);
                   setIsInlineLaneEditing(false);
                   return;
@@ -1856,8 +1953,13 @@ export const PropertiesPanel: React.FC = () => {
                     name: selectedLane.name,
                     role: selectedLane.role,
                     system: selectedLane.system || '',
-                    colorHex: selectedLane.colorHex || '#38bdf8'
+                    colorHex: selectedLane.colorHex || '#38bdf8',
+                    orgChartId: selectedLane.orgChartId,
+                    orgNodeId: selectedLane.orgNodeId,
+                    orgNodeCode: selectedLane.orgNodeCode,
+                    orgNodeName: selectedLane.orgNodeName
                   });
+                  if (selectedLane.orgChartId) setQuickOrgChartId(selectedLane.orgChartId);
                   setIsInlineLaneEditing(true);
                 }}
                 className="text-theme-accent hover:underline text-[9px] shrink-0 ml-1 font-mono"
@@ -1883,6 +1985,75 @@ export const PropertiesPanel: React.FC = () => {
                   <X className="w-3 h-3" />
                 </button>
               </div>
+
+              {(orgChartList.length > 0 || Boolean(currentProject.linkedOrgChartId)) && (
+                <div className="p-2 rounded bg-theme-surface-subtle border border-theme-border space-y-1.5">
+                  <div className="text-[9px] font-mono font-bold uppercase text-sky-400 flex items-center gap-1">
+                    <Network className="w-3 h-3" />
+                    <span>Vincular desde Organigrama (Opcional)</span>
+                  </div>
+                  <select
+                    aria-label="Organigrama del carril"
+                    value={quickOrgChartId}
+                    onChange={(e) => {
+                      setQuickOrgChartId(e.target.value);
+                      setEditLaneForm({
+                        ...editLaneForm,
+                        orgChartId: undefined,
+                        orgNodeId: undefined,
+                        orgNodeCode: undefined,
+                        orgNodeName: undefined
+                      });
+                    }}
+                    className="w-full bg-theme-surface border border-theme-border rounded px-2 py-1 text-theme-text text-[11px]"
+                  >
+                    <option value="">Seleccionar organigrama...</option>
+                    {orgChartList.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.code} — {o.title}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Unidad del organigrama para este carril"
+                    value={editLaneForm.orgNodeId || ''}
+                    disabled={quickOrgNodes.length === 0}
+                    onChange={(e) => {
+                      const uid = e.target.value;
+                      if (!uid) {
+                        setEditLaneForm({
+                          ...editLaneForm,
+                          orgChartId: undefined,
+                          orgNodeId: undefined,
+                          orgNodeCode: undefined,
+                          orgNodeName: undefined
+                        });
+                        return;
+                      }
+                      const unit = quickOrgNodes.find((u) => u.id === uid);
+                      if (!unit) return;
+                      setEditLaneForm({
+                        ...editLaneForm,
+                        name: unit.name,
+                        role: unit.roleTitle || unit.holderName || editLaneForm.role,
+                        colorHex: unit.colorHex || editLaneForm.colorHex,
+                        orgChartId: quickOrgChartId,
+                        orgNodeId: unit.id,
+                        orgNodeCode: unit.code,
+                        orgNodeName: unit.name
+                      });
+                    }}
+                    className="w-full bg-theme-surface border border-theme-border rounded px-2 py-1 text-theme-text text-[11px] disabled:opacity-50"
+                  >
+                    <option value="">Sin vínculo a unidad...</option>
+                    {quickOrgNodes.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.code} — {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="text-[9px] font-bold uppercase tracking-wider text-theme-text-muted font-mono block mb-0.5">
@@ -1962,7 +2133,11 @@ export const PropertiesPanel: React.FC = () => {
                       name: editLaneForm.name.trim(),
                       role: editLaneForm.role.trim() || 'Responsable',
                       system: editLaneForm.system.trim(),
-                      colorHex: editLaneForm.colorHex
+                      colorHex: editLaneForm.colorHex,
+                      orgChartId: editLaneForm.orgNodeId ? editLaneForm.orgChartId : undefined,
+                      orgNodeId: editLaneForm.orgNodeId,
+                      orgNodeCode: editLaneForm.orgNodeId ? editLaneForm.orgNodeCode : undefined,
+                      orgNodeName: editLaneForm.orgNodeId ? editLaneForm.orgNodeName : undefined
                     });
                     handleUpdate({
                       laneName: editLaneForm.name.trim(),
@@ -1996,6 +2171,56 @@ export const PropertiesPanel: React.FC = () => {
                   <X className="w-3 h-3" />
                 </button>
               </div>
+
+              {(orgChartList.length > 0 || Boolean(currentProject.linkedOrgChartId)) && (
+                <div className="p-2 rounded bg-theme-surface-subtle border border-theme-border space-y-1.5">
+                  <div className="text-[9px] font-mono font-bold uppercase text-sky-400 flex items-center gap-1">
+                    <Network className="w-3 h-3" />
+                    <span>Vincular desde Organigrama (Opcional)</span>
+                  </div>
+                  <select
+                    aria-label="Organigrama para nuevo carril"
+                    value={quickOrgChartId}
+                    onChange={(e) => {
+                      setQuickOrgChartId(e.target.value);
+                      setSelectedNewOrgNodeId('');
+                    }}
+                    className="w-full bg-theme-surface border border-theme-border rounded px-2 py-1 text-theme-text text-[11px]"
+                  >
+                    <option value="">Seleccionar organigrama...</option>
+                    {orgChartList.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.code} — {o.title}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Elegir oficina o cargo del organigrama"
+                    value={selectedNewOrgNodeId}
+                    disabled={quickOrgNodes.length === 0}
+                    onChange={(e) => {
+                      const uid = e.target.value;
+                      setSelectedNewOrgNodeId(uid);
+                      const unit = quickOrgNodes.find((u) => u.id === uid);
+                      if (!unit) return;
+                      setNewLaneForm({
+                        ...newLaneForm,
+                        name: unit.name,
+                        role: unit.roleTitle || unit.holderName || unit.name,
+                        colorHex: unit.colorHex || newLaneForm.colorHex
+                      });
+                    }}
+                    className="w-full bg-theme-surface border border-theme-border rounded px-2 py-1 text-theme-text text-[11px] disabled:opacity-50"
+                  >
+                    <option value="">Elegir oficina / cargo...</option>
+                    {quickOrgNodes.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.code} — {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="text-[9px] font-bold uppercase tracking-wider text-theme-text-muted font-mono block mb-0.5">
@@ -2054,17 +2279,28 @@ export const PropertiesPanel: React.FC = () => {
                     const newId = addLane(
                       pool?.id,
                       newLaneForm.name.trim(),
-                      '',
-                      '',
+                      newLaneForm.role.trim(),
+                      newLaneForm.system.trim(),
                       newLaneForm.colorHex
                     );
+                    const linkedUnit = selectedNewOrgNodeId ? quickOrgNodes.find((u) => u.id === selectedNewOrgNodeId) : undefined;
                     if (newId) {
+                      if (linkedUnit && quickOrgChartId) {
+                        updateLane(newId, {
+                          orgChartId: quickOrgChartId,
+                          orgNodeId: linkedUnit.id,
+                          orgNodeCode: linkedUnit.code,
+                          orgNodeName: linkedUnit.name
+                        });
+                      }
                       handleUpdate({
                         laneId: newId,
-                        laneName: newLaneForm.name.trim()
+                        laneName: newLaneForm.name.trim(),
+                        ...(newLaneForm.role.trim() ? { roleName: newLaneForm.role.trim() } : {})
                       });
                       showNotification(`Carril "${newLaneForm.name}" creado y asignado`, 'success');
                     }
+                    setSelectedNewOrgNodeId('');
                     setIsInlineLaneCreating(false);
                   }}
                   className="px-3 py-1 bg-theme-accent hover:brightness-110 text-slate-900 rounded text-[11px] font-bold shadow flex items-center gap-1"
@@ -2202,21 +2438,34 @@ export const PropertiesPanel: React.FC = () => {
                     );
                   }
                 }
+                const respSuggestions = buildResponsibleSuggestions({
+                  orgNodes: linkedProjectOrgNodes,
+                  linkedOrgNodeId: selectedLane?.orgNodeId,
+                  projectResponsibles: currentProject.catalogs?.responsibles || []
+                });
+                const datalistId = `ps-responsibles-suggestions-${node.id}`;
                 return (
-                  <select
-                    disabled={isReadOnly || isComments}
-                    value={data.responsible || ''}
-                    onChange={(e) => handleUpdate({ responsible: e.target.value })}
-                    className="w-full bg-theme-surface-subtle border border-theme-border rounded px-2 py-1 text-theme-text text-xs focus:border-theme-accent outline-none mt-0.5"
-                  >
-                    <option value="">- Sin responsable -</option>
-                    {data.responsible && !(currentProject.catalogs?.responsibles || []).includes(data.responsible) && (
-                      <option value={data.responsible}>{data.responsible}</option>
-                    )}
-                    {(currentProject.catalogs?.responsibles || []).map((r) => (
-                      <option key={r} value={r}>{r}</option>
-                    ))}
-                  </select>
+                  <>
+                    <input
+                      type="text"
+                      list={datalistId}
+                      disabled={isReadOnly || isComments}
+                      value={data.responsible || ''}
+                      onChange={(e) => handleUpdate({ responsible: e.target.value })}
+                      placeholder={
+                        respSuggestions.length > 0
+                          ? 'Escribir o elegir titular / cargo...'
+                          : 'Escribir responsable...'
+                      }
+                      aria-label="Responsable de la actividad"
+                      className="w-full bg-theme-surface-subtle border border-theme-border rounded px-2 py-1 text-theme-text text-xs focus:border-theme-accent outline-none mt-0.5 select-text"
+                    />
+                    <datalist id={datalistId}>
+                      {respSuggestions.map((s) => (
+                        <option key={s} value={s} />
+                      ))}
+                    </datalist>
+                  </>
                 );
               })()}
             </div>

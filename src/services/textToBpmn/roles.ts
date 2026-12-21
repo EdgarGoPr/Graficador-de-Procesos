@@ -12,11 +12,17 @@ export type RoleCatalogEntry = Pick<FunctionalRoleCatalogItem, 'name'> &
     isActive?: boolean;
     /** Prioridad menor gana primero (1: organigrama, 2: carriles, 3: catálogo, 4: texto "Área:"). */
     priority?: number;
+    /** Referencias de vínculo exacto al organigrama (solo cuando proviene de un organigrama vinculado, A1). */
+    orgChartId?: string;
+    orgNodeId?: string;
+    orgNodeCode?: string;
+    orgNodeName?: string;
   };
 
-/** Combina fuentes de áreas respetando la prioridad C7: organigrama vinculado → carriles del proyecto → catálogo. */
+/** Combina fuentes de áreas respetando la prioridad C7 y conservando metadatos de vínculo exacto (A1). */
 export function mergePrioritizedRoleCatalog(sources: {
-  orgChartNodes?: ReadonlyArray<Pick<OrgChartNode, 'name' | 'roleTitle' | 'holderName' | 'colorHex'>>;
+  orgChartId?: string;
+  orgChartNodes?: ReadonlyArray<Pick<OrgChartNode, 'name' | 'roleTitle' | 'holderName' | 'colorHex'> & Partial<Pick<OrgChartNode, 'id' | 'code'>>>;
   projectLanes?: ReadonlyArray<Pick<LaneDefinition, 'name' | 'role' | 'system' | 'colorHex'>>;
   catalogRoles?: ReadonlyArray<RoleCatalogEntry>;
 }): RoleCatalogEntry[] {
@@ -30,7 +36,15 @@ export function mergePrioritizedRoleCatalog(sources: {
       organizationUnit: unitName,
       defaultSystem: '',
       colorHex: unit.colorHex || '#0284C7',
-      priority: 1
+      priority: 1,
+      ...(unit.id && sources.orgChartId
+        ? {
+            orgChartId: sources.orgChartId,
+            orgNodeId: unit.id,
+            orgNodeCode: unit.code,
+            orgNodeName: unitName
+          }
+        : {})
     });
   }
 

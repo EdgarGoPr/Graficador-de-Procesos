@@ -31,6 +31,7 @@ import {
 export type WarningCode =
   | 'ROLE_INFERRED'
   | 'NO_ROLES'
+  | 'ORG_UNIT_UNMATCHED'
   | 'LOOP_TARGET_NOT_FOUND'
   | 'NO_INCOMING_PATH'
   | 'DECISION_WITHOUT_BRANCHES'
@@ -742,6 +743,22 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
   nodes.forEach((n) => {
     if (!n.laneKey) n.laneKey = laneOfNode(n.id) || lanes[0].key;
   });
+
+  // Aviso de carriles que no coinciden exactamente con el organigrama vinculado (A1)
+  const linkedOrgEntries = catalog.filter((c) => Boolean(c.orgNodeId));
+  if (linkedOrgEntries.length > 0 && lanes.length > 0) {
+    lanes.forEach((lane) => {
+      const hasExactMatch = linkedOrgEntries.some(
+        (c) => fold(c.orgNodeName || c.organizationUnit || c.name) === fold(lane.name)
+      );
+      if (!hasExactMatch) {
+        warnings.push({
+          code: 'ORG_UNIT_UNMATCHED',
+          message: `El carril "${lane.name}" no coincide exactamente con ninguna unidad del organigrama vinculado y quedó sin vincular.`
+        });
+      }
+    });
+  }
 
   // Avisos de rol inferido (solo para tareas: eventos y compuertas no necesitan rol).
   nodes.forEach((n) => {

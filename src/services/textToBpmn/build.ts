@@ -5,6 +5,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { BpmnNodeData, LaneDefinition, SequenceFlowData } from '../../types/process';
 import type { DraftDiagram } from './flow';
+import { fold } from './lexicon';
 
 export interface TextToBpmnResult {
   lanes: LaneDefinition[];
@@ -19,13 +20,27 @@ const LOOP_COLOR = '#F59E0B';
 export function draftToDiagram(draft: DraftDiagram): TextToBpmnResult {
   const laneByKey = new Map<string, LaneDefinition>();
   const lanes: LaneDefinition[] = draft.lanes.map((l, order) => {
+    const cat = l.catalog;
+    const exactOrgMatch = Boolean(
+      cat?.orgChartId &&
+        cat?.orgNodeId &&
+        fold(l.name) === fold(cat.orgNodeName || cat.organizationUnit || '')
+    );
     const lane: LaneDefinition = {
       id: `lane_gen_${order + 1}`,
       name: l.name,
       role: l.catalog?.name || l.name,
       system: l.catalog?.defaultSystem || '',
       colorHex: l.catalog?.colorHex || LANE_COLORS[order % LANE_COLORS.length],
-      order
+      order,
+      ...(exactOrgMatch
+        ? {
+            orgChartId: cat!.orgChartId,
+            orgNodeId: cat!.orgNodeId,
+            orgNodeCode: cat!.orgNodeCode,
+            orgNodeName: cat!.orgNodeName || l.name
+          }
+        : {})
     };
     laneByKey.set(l.key, lane);
     return lane;

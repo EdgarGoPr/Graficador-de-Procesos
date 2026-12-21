@@ -183,6 +183,7 @@ export const TextToDiagramModal: React.FC = () => {
     }
 
     const roles = mergePrioritizedRoleCatalog({
+      orgChartId: orgChartId || undefined,
       orgChartNodes,
       projectLanes: currentProject.pools[0]?.lanes,
       catalogRoles: MasterCatalogsService.getCatalogsSync().roles
@@ -223,10 +224,18 @@ export const TextToDiagramModal: React.FC = () => {
     setProjectData(updated);
     setActiveView('CANVAS');
     close();
-    const pending = warnings.length > 0 ? ` Revisá ${warnings.length} advertencia(s) en el Auditor.` : '';
+    const unlinkedNames = currentProject.linkedOrgChartId
+      ? built.lanes.filter((l) => !l.orgNodeId).map((l) => l.name)
+      : [];
+    const orgUnlinkedNote =
+      unlinkedNames.length > 0
+        ? ` Sin vincular al organigrama (sin coincidencia exacta): ${unlinkedNames.join(', ')}.`
+        : '';
+    const pending = warnings.length > 0 && !orgUnlinkedNote ? ` Revisá ${warnings.length} advertencia(s) en la vista previa.` : '';
+    const hasWarn = warnings.length > 0 || unlinkedNames.length > 0;
     showNotification(
-      `${mode === 'replace' ? 'Diagrama generado' : 'Fragmento agregado'}: ${built.lanes.length} carriles y ${built.nodes.length} elementos.${pending} Ctrl+Z para deshacer.`,
-      warnings.length > 0 ? 'warning' : 'success'
+      `${mode === 'replace' ? 'Diagrama generado' : 'Fragmento agregado'}: ${built.lanes.length} carriles y ${built.nodes.length} elementos.${orgUnlinkedNote}${pending} Ctrl+Z para deshacer.`,
+      hasWarn ? 'warning' : 'success'
     );
   };
 
