@@ -21,31 +21,69 @@ export interface Box extends Size {
   y: number;
 }
 
-interface NodeLike {
+export interface NodeLike {
+  id?: string;
   type?: string;
   position?: { x: number; y: number };
   width?: number;
   height?: number;
   measured?: { width?: number; height?: number };
   style?: { width?: number | string; height?: number | string };
-  data?: { displayMode?: string; orientation?: string; nodeType?: string };
+  data?: {
+    displayMode?: string;
+    orientation?: string;
+    nodeType?: string;
+    title?: string;
+    description?: string;
+    itSystem?: string;
+    responsible?: string;
+    slaDuration?: { value?: number; enabled?: boolean };
+    operationalRisks?: unknown[];
+    qualityCheckpoint?: unknown;
+  };
 }
+
+/** Ancho máximo automático por defecto de tarjeta (D4). */
+export const CARD_MAX_WIDTH = 320;
+
+/** Ancho real del encabezado lateral de un carril horizontal (`w-64` = 256 px en SwimlaneNode). */
+export const LANE_HEADER_WIDTH_HORIZONTAL = 256;
+
+/** Alto real del encabezado superior de un carril vertical (`h-32` = 128 px en SwimlaneNode). */
+export const LANE_HEADER_HEIGHT_VERTICAL = 128;
 
 /** Margen mínimo entre dos nodos para que no se toquen. */
 export const NODE_MARGIN = 24;
 
 /**
- * Tamaño de un nodo: el medido por React Flow si existe; si no, una estimación por tipo
- * (coincide con los mínimos de cada componente de nodo, con su etiqueta).
+ * Tamaño de un nodo:
+ * 1) el tamaño medido por React Flow (`measuredSizes` o `node.measured` / `width` explícito) si existe;
+ * 2) si no hay medición DOM todavía, una estimación realista acotada a `CARD_MAX_WIDTH` (320 px)
+ *    que contempla saltos de línea según título, descripción, metadatos e insignias (C3).
  */
-export function estimateNodeSize(node: NodeLike): Size {
-  const mw = node.measured?.width ?? node.width;
-  const mh = node.measured?.height ?? node.height;
-  if (typeof mw === 'number' && typeof mh === 'number' && mw > 0 && mh > 0) return { width: mw, height: mh };
+export function estimateNodeSize(node: NodeLike, measuredSizes?: Record<string, Size>): Size {
+  const cached = node.id ? measuredSizes?.[node.id] : undefined;
+  if (cached && cached.width > 0 && cached.height > 0) {
+    return { width: cached.width, height: cached.height };
+  }
+
+  const explicitStyleW = typeof node.style?.width === 'number' ? node.style.width : Number(node.style?.width);
+  const explicitStyleH = typeof node.style?.height === 'number' ? node.style.height : Number(node.style?.height);
+  const mw = node.measured?.width ?? node.width ?? (Number.isFinite(explicitStyleW) && explicitStyleW > 0 ? explicitStyleW : undefined);
+  const mh = node.measured?.height ?? node.height ?? (Number.isFinite(explicitStyleH) && explicitStyleH > 0 ? explicitStyleH : undefined);
+  if (typeof mw === 'number' && typeof mh === 'number' && mw > 0 && mh > 0) {
+    return { width: mw, height: mh };
+  }
 
   const type = node.type || node.data?.nodeType || '';
   const titleOnly = node.data?.displayMode === 'title_only';
   const vertical = node.data?.orientation === 'vertical';
+  const title = (node.data?.title || '').trim();
+  const description = (node.data?.description || '').trim();
+  const hasSystem = Boolean((node.data?.itSystem || '').trim());
+  const hasResponsible = Boolean((node.data?.responsible || '').trim());
+  const hasSla = Boolean(node.data?.slaDuration && (node.data.slaDuration.enabled ?? (node.data.slaDuration.value || 0) > 0));
+  const hasBadges = Boolean((node.data?.operationalRisks && node.data.operationalRisks.length > 0) || node.data?.qualityCheckpoint);
 
   switch (type) {
     case 'StartEvent':
@@ -53,22 +91,57 @@ export function estimateNodeSize(node: NodeLike): Size {
     case 'TimerBoundaryEvent':
       return { width: 100, height: 110 };
     case 'ExclusiveGateway':
-    case 'ParallelGateway':
-      return { width: 150, height: 150 };
-    case 'QualityCheckpointEvent':
-      return titleOnly ? { width: 170, height: 70 } : { width: 210, height: 125 };
-    case 'SubProcess':
-      return titleOnly ? { width: 180, height: 75 } : { width: 240, height: 145 };
+    case 'ParallelGateway': {
+      // Rombo (diag ~91 px) + espacio (10 px) + cartel inferior max-w-[130px] con saltos de línea
+      const gwTitleLines = title ? Math.max(1, Math.ceil(title.length / 18)) : 1;
+      const estimatedH = Math.max(150, 128 + gwTitleLines * 14);
+      return { width: 150, height: estimatedH };
+    }
+    case 'QualityCheckpointEvent': {
+      if (titleOnly) return { width: 185, height: 80 };
+      const titleLines = Math.max(1, Math.ceil(title.length / 34));
+      const estW = title.length > 26 ? Math.min(CARD_MAX_WIDTH, 210 + title.length * 2.5) : 210;
+      const estH = Math.max(125, 92 + titleLines * 16 + (node.data?.qualityCheckpoint ? 34 : 0));
+      return { width: Math.round(estW), height: Math.round(estH) };
+    }
+    case 'SubProcess': {
+      if (titleOnly) return { width: 200, height: 85 };
+      const estW = Math.min(CARD_MAX_WIDTH, Math.max(240, 220 + Math.max(title.length, description.length) * 1.8));
+      const titleLines = Math.max(1, Math.ceil(title.length / 38));
+      const descLines = description ? Math.ceil(description.length / 44) : 0;
+      const estH = Math.max(145, 96 + titleLines * 16 + descLines * 15);
+      return { width: Math.round(estW), height: Math.round(estH) };
+    }
     case 'StickyNote':
       return { width: 170, height: 120 };
-    default:
-      if (vertical) return { width: 160, height: 200 };
-      return titleOnly ? { width: 180, height: 75 } : { width: 220, height: 135 };
+    default: {
+      if (vertical) {
+        const titleLines = Math.max(1, Math.ceil(title.length / 20));
+        return { width: 180, height: Math.max(200, 140 + titleLines * 16) };
+      }
+      if (titleOnly) {
+        const estW = Math.min(280, Math.max(180, 150 + title.length * 4));
+        const titleLines = Math.max(1, Math.ceil(title.length / 32));
+        return { width: Math.round(estW), height: Math.max(75, 58 + titleLines * 16) };
+      }
+      const longestSnippet = Math.max(title.length, Math.min(80, description.length));
+      const estW = Math.min(CARD_MAX_WIDTH, Math.max(220, 195 + longestSnippet * 2.2));
+      const charsPerTitleLine = Math.max(24, Math.floor((estW - 24) / 6.3));
+      const charsPerDescLine = Math.max(28, Math.floor((estW - 24) / 5.7));
+      const titleLines = Math.max(1, Math.ceil(title.length / charsPerTitleLine));
+      const descLines = description ? Math.ceil(description.length / charsPerDescLine) : 0;
+      const metaCount = (hasSystem ? 1 : 0) + (hasResponsible ? 1 : 0) + (hasSla ? 1 : 0);
+      const estH = Math.max(
+        135,
+        74 + titleLines * 16 + descLines * 15 + metaCount * 16 + (hasBadges ? 22 : 0)
+      );
+      return { width: Math.round(estW), height: Math.round(estH) };
+    }
   }
 }
 
-export function boxOf(node: NodeLike): Box {
-  const size = estimateNodeSize(node);
+export function boxOf(node: NodeLike, measuredSizes?: Record<string, Size>): Box {
+  const size = estimateNodeSize(node, measuredSizes);
   return { x: node.position?.x ?? 0, y: node.position?.y ?? 0, ...size };
 }
 
@@ -123,11 +196,13 @@ export function findFreePosition(
   desired: { x: number; y: number },
   size: Size,
   obstacles: Box[],
-  bounds?: { minY?: number; maxY?: number }
+  bounds?: { minX?: number; minY?: number; maxY?: number }
 ): { x: number; y: number } {
+  const minX = bounds?.minX;
   const minY = bounds?.minY;
   const maxY = bounds?.maxY;
   const fits = (x: number, y: number) => {
+    if (minX !== undefined && x < minX) return false;
     if (minY !== undefined && y < minY) return false;
     if (maxY !== undefined && y + size.height > maxY) return false;
     const candidate: Box = { x, y, ...size };
@@ -140,7 +215,7 @@ export function findFreePosition(
   }
   // Sin lugar cerca (lienzo muy lleno): se ubica a la derecha de todo, a la altura pedida.
   const rightmost = obstacles.reduce((max, o) => Math.max(max, o.x + o.width), desired.x);
-  return { x: rightmost + NODE_MARGIN * 2, y: desired.y };
+  return { x: Math.max(minX ?? desired.x, rightmost + NODE_MARGIN * 2), y: desired.y };
 }
 
 /** Devuelve el `laneId` del carril (`PoolLane`) que contiene verticalmente la coordenada `y`. */
@@ -164,29 +239,36 @@ export function placeNodeWithoutOverlap(
   desired: { x: number; y: number },
   nodeType: string,
   existingNodes: Node<BpmnNodeData>[],
-  laneId?: string
+  laneId?: string,
+  measuredSizes?: Record<string, Size>
 ): { x: number; y: number } {
   if (nodeType === 'PoolLane') return desired;
 
   const size = estimateNodeSize({ type: nodeType });
-  const obstacles = existingNodes.filter((n) => n.type !== 'PoolLane').map((n) => boxOf(n));
+  const obstacles = existingNodes.filter((n) => n.type !== 'PoolLane').map((n) => boxOf(n, measuredSizes));
   const laneNode = laneId
     ? existingNodes.find((n) => n.type === 'PoolLane' && (n.data?.laneId === laneId || n.id === laneId))
     : undefined;
 
-  let bounds: { minY?: number; maxY?: number } | undefined;
+  let bounds: { minX?: number; minY?: number; maxY?: number } | undefined;
   let start = desired;
 
   if (laneNode) {
+    const laneX = laneNode.position?.x ?? 0;
     const laneY = laneNode.position?.y ?? 0;
     const laneH = Number(laneNode.style?.height ?? laneNode.measured?.height ?? laneNode.height ?? 250);
-    if (laneH >= size.height + 24) {
-      bounds = { minY: laneY + 12, maxY: laneY + laneH - 12 };
+    const isVerticalLane = laneNode.data?.orientation === 'vertical';
+    const contentMinX = isVerticalLane ? laneX + 16 : laneX + LANE_HEADER_WIDTH_HORIZONTAL + 36;
+    const topReserved = isVerticalLane ? LANE_HEADER_HEIGHT_VERTICAL + 20 : 12;
+
+    if (laneH - topReserved >= size.height + 12) {
+      bounds = { minX: contentMinX, minY: laneY + topReserved, maxY: laneY + laneH - 12 };
+      const clampedX = Math.max(desired.x, contentMinX);
       const clampedY = Math.min(Math.max(desired.y, bounds.minY!), bounds.maxY! - size.height);
-      start = { x: desired.x, y: clampedY };
+      start = { x: clampedX, y: clampedY };
     } else {
-      bounds = { minY: laneY };
-      start = { x: desired.x, y: Math.max(desired.y, laneY) };
+      bounds = { minX: contentMinX, minY: laneY + topReserved };
+      start = { x: Math.max(desired.x, contentMinX), y: Math.max(desired.y, laneY + topReserved) };
     }
   }
 
@@ -235,8 +317,8 @@ function computeColumns(workNodes: Node<BpmnNodeData>[], edges: Edge<SequenceFlo
   return level;
 }
 
-const LAYOUT = {
-  laneHeaderWidth: 150, // espacio reservado para el rótulo del carril
+export const LAYOUT = {
+  laneHeaderWidth: LANE_HEADER_WIDTH_HORIZONTAL + 40, // 256 px del banner w-64 + 40 px de margen para INI-01 (C3)
   columnGap: 90,
   stackGap: 50,
   lanePadding: 45,
@@ -246,10 +328,13 @@ const LAYOUT = {
 
 /**
  * AUTO-ORDENAR: ubica los nodos por columnas (orden del flujo) y carriles sin superposiciones.
- * Cada columna toma el ancho de su nodo más ancho, los nodos que comparten carril y columna se
- * apilan con su alto real y cada carril crece lo necesario (PST-083, PST-114).
+ * Cada columna toma el ancho real de su nodo más ancho, los nodos que comparten carril y columna se
+ * apilan con su alto real y cada carril crece lo necesario (PST-083, PST-114, C3).
  */
-export function autoLayoutProcessCanvas(project: ProcessProjectFile): ProcessProjectFile {
+export function autoLayoutProcessCanvas(
+  project: ProcessProjectFile,
+  measuredSizes?: Record<string, Size>
+): ProcessProjectFile {
   const pool = project.pools[0];
   const lanes = pool?.lanes || [];
 
@@ -261,7 +346,7 @@ export function autoLayoutProcessCanvas(project: ProcessProjectFile): ProcessPro
 
   const columnOf = computeColumns(workNodes, edges);
   const laneIndexOf = (n: Node<BpmnNodeData>) => Math.max(0, lanes.findIndex((l) => l.id === n.data?.laneId));
-  const sizeOf = new Map(workNodes.map((n) => [n.id, estimateNodeSize(n)]));
+  const sizeOf = new Map(workNodes.map((n) => [n.id, estimateNodeSize(n, measuredSizes)]));
   const maxColumn = Math.max(...workNodes.map((n) => columnOf.get(n.id) || 0));
   const laneCount = Math.max(1, lanes.length);
 
@@ -336,9 +421,9 @@ export function autoLayoutProcessCanvas(project: ProcessProjectFile): ProcessPro
   const workBoxes = updatedWorkNodes.map((n) => ({ ...n.position, ...sizeOf.get(n.id)! }));
   const placedSticky: Node<BpmnNodeData>[] = [];
   stickyNodes.forEach((s) => {
-    const size = estimateNodeSize(s);
-    const obstacles = [...workBoxes, ...placedSticky.map((p) => ({ ...p.position, ...estimateNodeSize(p) }))];
-    const free = findFreePosition(s.position || { x: 0, y: 0 }, size, obstacles);
+    const size = estimateNodeSize(s, measuredSizes);
+    const obstacles = [...workBoxes, ...placedSticky.map((p) => ({ ...p.position, ...estimateNodeSize(p, measuredSizes) }))];
+    const free = findFreePosition(s.position || { x: LAYOUT.laneHeaderWidth, y: 20 }, size, obstacles, { minX: LAYOUT.laneHeaderWidth });
     placedSticky.push({ ...s, position: free });
   });
 

@@ -1338,6 +1338,15 @@ function generateExcel() {
       criteriosAceptacion: '1. SIPOC se exporta en tabla de 6 columnas con texto multilínea, sin el glifo ➔ y con cabecera repetida por página.\n2. RACI muestra todas las áreas y filas en columnas: vertical hasta 4 áreas, apaisado desde 5 y dividido en bloques repitiendo ID y Actividad en matrices anchas.\n3. Cuadro de firmas ajusta su altura con wrap completo sin truncar nombres ni cargos, y encabezado/pie foliado respeta la orientación de cada hoja.\n4. Verificado con pdfTableLayoutC5.test.ts sobre casos de 4 y 10 áreas (V 03.15.04).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-150',
+      modulo: 'Lienzo BPMN y Auto-Ordenar (C3)',
+      titulo: 'Ancho máximo automático de 320 px con salto de línea, tamaños reales y resguardo del carril',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que al usar Auto-Ordenar o agregar elementos con + ninguna figura quede encimada ni sobre el encabezado del carril, manteniendo mis tamaños y posiciones manuales intactos al abrir proyectos guardados.',
+      criteriosAceptacion: '1. Tarjetas de tarea, subproceso y control acotadas automáticamente a 320 px (D4) con salto de línea, respetando tamaños manuales.\n2. Auto-Ordenar y + calculan ubicaciones con las dimensiones reales medidas en memoria sin ensuciar el estado guardado al abrir.\n3. Evento de inicio y nodos nuevos respetan los 256 px del encabezado del carril horizontal.\n4. Validado con layoutGeometry.test.ts y Ctrl+Z restaurable (V 03.15.05).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

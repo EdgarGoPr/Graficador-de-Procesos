@@ -31,7 +31,7 @@ import {
   getNextSubProcessCode,
   formatHierarchicalStandardId
 } from '../services/processHierarchyService';
-import { detectLaneIdAtY, placeNodeWithoutOverlap } from '../utils/layoutGeometry';
+import { detectLaneIdAtY, estimateNodeSize, placeNodeWithoutOverlap, Size } from '../utils/layoutGeometry';
 import { estimateEdgeEndpointsFromNodes, resolveEdgeControlPoints } from '../utils/edgeControlPoints';
 
 export interface BpmnConnectionValidation {
@@ -214,6 +214,7 @@ interface CanvasStoreState {
   isCompressModalOpen: boolean;
   isCanvasLocked: boolean; // Modo fijado global: ningún elemento se desplaza y arrastrar sobre ellos desplaza el mapa
   isPrintOverlayVisible: boolean; // Visibilidad de recuadros punteados de impresión
+  measuredNodeSizes: Record<string, Size>; // Dimensiones medidas reales de React Flow en memoria (no ensucia el proyecto, C3)
 
   // Hierarchical SubProcess Navigation (Recursive N-levels)
   subProcessPath: SubProcessPathItem[];
@@ -300,6 +301,7 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
   isCompressModalOpen: false,
   isCanvasLocked: false,
   isPrintOverlayVisible: false,
+  measuredNodeSizes: {},
   subProcessPath: [],
   pendingFocusNodeId: null,
   setPendingFocusNodeId: (id: string | null) => set({ pendingFocusNodeId: id }),
@@ -635,8 +637,34 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       return change;
     });
 
+    const dimensionPatch: Record<string, Size> = {};
+    for (const change of validChanges) {
+      if (
+        change.type === 'dimensions' &&
+        change.dimensions &&
+        change.dimensions.width > 0 &&
+        change.dimensions.height > 0
+      ) {
+        dimensionPatch[change.id] = {
+          width: Math.round(change.dimensions.width),
+          height: Math.round(change.dimensions.height)
+        };
+      }
+    }
+    if (Object.keys(dimensionPatch).length > 0) {
+      set((state) => ({
+        measuredNodeSizes: { ...state.measuredNodeSizes, ...dimensionPatch }
+      }));
+    }
+
     const hasRealMutation = validChanges.some((change) => {
       if (change.type === 'add' || change.type === 'remove' || change.type === 'replace') {
+        return true;
+      }
+      if (
+        change.type === 'dimensions' &&
+        (change.resizing === true || Boolean((change as { setAttributes?: unknown }).setAttributes))
+      ) {
         return true;
       }
       if (change.type === 'position' && change.position) {
@@ -1083,7 +1111,8 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     const detectedLaneId = laneId || detectLaneIdAtY(active.nodes, position.y);
     const targetLaneId = detectedLaneId || firstLane?.id || 'lane-default';
     const targetLane = currentProject.pools[0]?.lanes.find(l => l.id === targetLaneId);
-    const finalPosition = placeNodeWithoutOverlap(position, nodeType, active.nodes, targetLaneId);
+    const measuredSizes = get().measuredNodeSizes;
+    const finalPosition = placeNodeWithoutOverlap(position, nodeType, active.nodes, targetLaneId, measuredSizes);
 
     // Hierarchical Standard ID
     const currentPath = get().subProcessPath;
@@ -1272,8 +1301,9 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
 
     projectStore.pushSnapshot('Conectar próximo elemento');
 
-    // Calculate source dimensions
-    const sourceWidth = ((sourceNode.measured?.width || sourceNode.width || 210) as number);
+    // Calcular dimensiones reales del nodo origen (incluyendo caché medida de React Flow o estimación D4)
+    const measuredSizes = get().measuredNodeSizes;
+    const sourceWidth = estimateNodeSize(sourceNode, measuredSizes).width;
 
     // Determine target position: if not provided, place ~140px to the right of sourceNode, aligned with sourceNode Y
     let desiredPosition = targetPosition;
@@ -1286,7 +1316,7 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
 
     const targetLaneId = sourceNode.data.laneId || currentProject.pools[0]?.lanes[0]?.id || 'lane-default';
     const targetLane = currentProject.pools[0]?.lanes.find(l => l.id === targetLaneId);
-    const finalPosition = placeNodeWithoutOverlap(desiredPosition, nodeType, active.nodes, targetLaneId);
+    const finalPosition = placeNodeWithoutOverlap(desiredPosition, nodeType, active.nodes, targetLaneId, measuredSizes);
 
     // Hierarchical Standard ID
     const currentPath = get().subProcessPath;

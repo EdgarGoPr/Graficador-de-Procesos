@@ -6,8 +6,9 @@ import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { ShieldCheck, CheckCircle2, AlertOctagon } from 'lucide-react';
 
-export const QualityCheckpointNode = memo(({ data, selected }: NodeProps<any>) => {
+export const QualityCheckpointNode = memo(({ data, selected, width }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
+  const hasExplicitWidth = typeof width === 'number' && width > 0;
   const qc = nodeData.qualityCheckpoint;
   const isTitleOnly = nodeData.displayMode === 'title_only';
 
@@ -32,7 +33,11 @@ export const QualityCheckpointNode = memo(({ data, selected }: NodeProps<any>) =
   return (
     <div
       style={customContainerStyle}
-      className={`group relative w-full h-full ${isTitleOnly ? 'min-w-[170px] min-h-[70px]' : 'min-w-[200px] min-h-[110px]'} flex flex-col justify-between rounded-xl bg-theme-surface/95 backdrop-blur-sm border-2 border-fuchsia-500/40 transition-colors transition-shadow duration-150 shadow-md ${
+      className={`group relative w-full h-full ${
+        isTitleOnly
+          ? `min-w-[170px] min-h-[70px] ${hasExplicitWidth ? '' : 'max-w-[280px]'}`
+          : `min-w-[200px] min-h-[110px] ${hasExplicitWidth ? '' : 'max-w-[320px]'}`
+      } flex flex-col justify-between rounded-xl bg-theme-surface/95 backdrop-blur-sm border-2 border-fuchsia-500/40 transition-colors transition-shadow duration-150 shadow-md ${
         selected ? '!ring-2 !ring-fuchsia-400 !border-fuchsia-400 shadow-2xl scale-[1.01]' : 'hover:border-fuchsia-400/80 hover:shadow-lg'
       }`}
     >
@@ -85,7 +90,9 @@ export const QualityCheckpointNode = memo(({ data, selected }: NodeProps<any>) =
           <div className="overflow-hidden">
             <h4
               style={{ fontSize: titleFontSize, color: resolved.titleColor }}
-              className="text-xs font-semibold leading-snug line-clamp-2 mb-1 break-words overflow-hidden text-ellipsis"
+              className={`text-xs font-semibold leading-snug mb-1 whitespace-normal break-words ${
+                isTitleOnly ? 'line-clamp-3 overflow-hidden text-ellipsis' : ''
+              }`}
             >
               {nodeData.title}
             </h4>
@@ -105,7 +112,7 @@ export const QualityCheckpointNode = memo(({ data, selected }: NodeProps<any>) =
                     <CheckCircle2 className="w-2.5 h-2.5 mr-1 shrink-0" />
                     <span className="truncate">Criterio de Aceptación:</span>
                   </div>
-                  <p style={{ color: resolved.descriptionColor }} className="line-clamp-2 overflow-hidden text-ellipsis">{qc.inspectionCriteria}</p>
+                  <p style={{ color: resolved.descriptionColor }} className="whitespace-normal break-words">{qc.inspectionCriteria}</p>
                 </div>
               )}
 

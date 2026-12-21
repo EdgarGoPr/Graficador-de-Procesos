@@ -3,10 +3,12 @@ import type { Edge, Node } from '@xyflow/react';
 import {
   autoLayoutProcessCanvas,
   boxesOverlap,
+  CARD_MAX_WIDTH,
   detectLaneIdAtY,
   estimateNodeSize,
   findFreePosition,
   findOverlaps,
+  LANE_HEADER_WIDTH_HORIZONTAL,
   NODE_MARGIN,
   placeNodeWithoutOverlap
 } from '../src/utils/layoutGeometry';
@@ -141,5 +143,113 @@ describe('Geometría y Auto-Ordenar del lienzo (PST-114)', () => {
     expect(placed.y).toBeGreaterThanOrEqual(12);
     expect(placed.y + estimateNodeSize(newNode).height).toBeLessThanOrEqual(268);
     expect(findOverlaps([existingTask, newNode], NODE_MARGIN)).toEqual([]);
+  });
+
+  it('C3 · acota ancho automático a D4 (320 px) respetando tamaños manuales y despeja el encabezado del carril (256 px)', () => {
+    const longTask: Node<BpmnNodeData> = {
+      ...makeNode('tsk_larga', 'UserTask', 'lane_1'),
+      data: {
+        ...makeNode('tsk_larga', 'UserTask', 'lane_1').data,
+        title: 'Evaluar exhaustivamente la documentación técnica presentada por los oferentes habilitados',
+        description: 'Verificar pólizas, certificados impositivos, antecedentes comerciales y cuadro comparativo completo.'
+      }
+    };
+    const estimated = estimateNodeSize(longTask);
+    expect(estimated.width).toBeLessThanOrEqual(CARD_MAX_WIDTH);
+    expect(estimated.height).toBeGreaterThan(135);
+
+    const manualTask: Node<BpmnNodeData> = { ...longTask, width: 460, height: 220 };
+    expect(estimateNodeSize(manualTask)).toEqual({ width: 460, height: 220 });
+
+    const laneNode: Node<BpmnNodeData> = {
+      ...makeNode('lane_node_1', 'PoolLane', 'lane_1', 0, 0),
+      style: { width: 1800, height: 300 }
+    };
+    // Si intentan colocar justo encima del banner de 256 px, lo corre a zona libre
+    const placed = placeNodeWithoutOverlap({ x: 40, y: 80 }, 'StartEvent', [laneNode], 'lane_1');
+    expect(placed.x).toBeGreaterThanOrEqual(LANE_HEADER_WIDTH_HORIZONTAL);
+  });
+
+  it('C3 · Auto-Ordenar con dimensiones reales de tarjetas grandes evita encimamientos y mantiene cada nodo en su carril', () => {
+    const project: ProcessProjectFile = {
+      schemaVersion: '1.0.0',
+      documentControl: {
+        documentTitle: 'Compras Simulado',
+        documentCode: 'PRC-C3',
+        version: 'v1.0',
+        authorName: 'Analista',
+        organizationUnit: 'Compras',
+        processObjective: 'Test C3',
+        createdAt: '2026-12-21T00:00:00.000Z',
+        updatedAt: '2026-12-21T00:00:00.000Z',
+        status: 'DRAFT',
+        legalNormativeBasis: [],
+        revisionHistory: []
+      },
+      pools: [
+        {
+          id: 'pool_1',
+          name: 'Compras',
+          organization: 'Org',
+          lanes: [
+            { id: 'lane_1', name: 'Solicitante', role: 'Solicitante', system: 'ERP', colorHex: '#0284C7', order: 0 },
+            { id: 'lane_2', name: 'Compras', role: 'Comprador', system: 'ERP', colorHex: '#10B981', order: 1 }
+          ]
+        }
+      ],
+      nodes: [
+        makeNode('INI-01', 'StartEvent', 'lane_1'),
+        makeNode('TSK-03', 'UserTask', 'lane_1'),
+        makeNode('TSK-04', 'UserTask', 'lane_1'),
+        makeNode('TSK-05', 'UserTask', 'lane_1'),
+        makeNode('PAR-02', 'ParallelGateway', 'lane_2'),
+        makeNode('TSK-10', 'UserTask', 'lane_2'),
+        makeNode('TSK-14', 'UserTask', 'lane_2'),
+        makeNode('FIN-01', 'EndEvent', 'lane_2')
+      ],
+      edges: [
+        makeEdge('INI-01', 'TSK-03'),
+        makeEdge('INI-01', 'TSK-04'),
+        makeEdge('TSK-03', 'TSK-05'),
+        makeEdge('TSK-04', 'TSK-05'),
+        makeEdge('TSK-05', 'PAR-02'),
+        makeEdge('PAR-02', 'TSK-10'),
+        makeEdge('PAR-02', 'TSK-14'),
+        makeEdge('TSK-10', 'FIN-01'),
+        makeEdge('TSK-14', 'FIN-01')
+      ]
+    };
+
+    const measuredSizes = {
+      'TSK-03': { width: 320, height: 210 },
+      'TSK-04': { width: 320, height: 205 },
+      'TSK-05': { width: 315, height: 200 },
+      'PAR-02': { width: 150, height: 175 },
+      'TSK-10': { width: 320, height: 195 },
+      'TSK-14': { width: 320, height: 210 }
+    };
+
+    const laidOut = autoLayoutProcessCanvas(project, measuredSizes);
+    const workNodes = laidOut.nodes.filter((n) => n.type !== 'PoolLane');
+    const nodesWithSizes = workNodes.map((n) => ({
+      ...n,
+      measured: measuredSizes[n.id as keyof typeof measuredSizes]
+    }));
+
+    expect(findOverlaps(nodesWithSizes, NODE_MARGIN)).toEqual([]);
+
+    const startNode = workNodes.find((n) => n.id === 'INI-01')!;
+    expect(startNode.position.x).toBeGreaterThanOrEqual(LANE_HEADER_WIDTH_HORIZONTAL);
+
+    const lane1 = laidOut.nodes.find((n) => n.type === 'PoolLane' && n.data.laneId === 'lane_1')!;
+    const lane2 = laidOut.nodes.find((n) => n.type === 'PoolLane' && n.data.laneId === 'lane_2')!;
+    workNodes.forEach((n) => {
+      const lane = n.data.laneId === 'lane_1' ? lane1 : lane2;
+      const laneTop = lane.position.y;
+      const laneBottom = laneTop + Number(lane.style?.height);
+      const h = estimateNodeSize(n, measuredSizes).height;
+      expect(n.position.y).toBeGreaterThanOrEqual(laneTop);
+      expect(n.position.y + h).toBeLessThanOrEqual(laneBottom);
+    });
   });
 });

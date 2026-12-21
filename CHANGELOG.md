@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.5 – Ancho Máximo `320 px` (`D4`) con Salto de Línea, Medición Real en Auto-Ordenar y `+`, y Resguardo del Encabezado de Carril (`C3` · 2026-12-21) · `PST-150`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 2** (`fix`) para evitar tarjetas encimadas o sobre el rótulo del carril al auto-ordenar o conectar elementos con `+`.
+
+**Qué cambió**
+- **Tope automático `320 px` y texto multilínea (`TaskNode.tsx`, `SubProcessNode.tsx`, `QualityCheckpointNode.tsx`):** las tarjetas sin ancho fijado manualmente quedan acotadas a `max-w-[320px]` (`D4`) y envuelven título y descripción en múltiples líneas sin recortes laterales ni perder los tamaños manuales fijados por el usuario.
+- **Dimensiones reales sin ensuciar el proyecto (`useCanvasStore.ts`):** `onNodesChange` captura las mediciones `dimensions` de React Flow en memoria (`measuredNodeSizes`) para `addNode`, `addConnectedNode` (`+`) y Auto-Ordenar (`Header.tsx`, `CommandPaletteModal.tsx`), guardando cambios en el nodo únicamente ante redimensionamiento explícito con `NodeResizer`.
+- **Encabezado del carril y distribución sin solapes (`layoutGeometry.ts`):** `LAYOUT.laneHeaderWidth` se ajustó a `296 px` (superando los `256 px` del banner `w-64` de `SwimlaneNode`), `estimateNodeSize` usa tamaños medidos o estima líneas bajo `D4`, y `placeNodeWithoutOverlap` resguarda la zona del encabezado horizontal/vertical al agregar elementos o usar `+`.
+- **Tests (`tests-client/layoutGeometry.test.ts`):** cobertura de tope `320 px`, tamaños manuales, resguardo de encabezado e integración `autoLayoutProcessCanvas` sin superposiciones.
+
 ## 3.15.4 – Matrices SIPOC y RACI Tabulares, Orientación Apaisada Adaptativa y Firmantes sin Cortes en Manual PDF (`C5` · 2026-12-21) · `PST-149`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por refactorización tabular de las secciones SIPOC, RACI, Firmantes y foliado adaptable en el Manual PDF ISO 9001 (`fix`).

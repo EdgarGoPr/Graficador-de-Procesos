@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useUiStore } from '../../store/useUiStore';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useCanvasStore } from '../../store/useCanvasStore';
 import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { OrgChartService } from '../../services/orgChartService';
 import { formatOrgVersion, type OrgChartSearchIndexItem } from '../../types/orgChart';
@@ -125,7 +126,7 @@ export const CommandPaletteModal: React.FC = () => {
             return;
           }
           pushSnapshot('Antes de Auto-Ordenar Lienzo');
-          const aligned = autoLayoutProcessCanvas(currentProject);
+          const aligned = autoLayoutProcessCanvas(currentProject, useCanvasStore.getState().measuredNodeSizes);
           setProjectData(aligned);
           setActiveView('CANVAS');
           showNotification('✨ Lienzo auto-ordenado y alineado por carril', 'success');

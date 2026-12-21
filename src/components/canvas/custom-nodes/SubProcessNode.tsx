@@ -7,8 +7,9 @@ import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { Layers, ListOrdered, Plus, ExternalLink } from 'lucide-react';
 
-export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
+export const SubProcessNode = memo(({ id, data, selected, width }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
+  const hasExplicitWidth = typeof width === 'number' && width > 0;
   const { enterSubProcess } = useCanvasStore();
 
   const handleOpenLink = (e: React.MouseEvent) => {
@@ -52,7 +53,11 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
       style={customContainerStyle}
       onDoubleClick={handleEnterSubProcess}
       title="Doble clic o clic en [+] para ingresar al subproceso"
-      className={`group relative w-full h-full ${isTitleOnly ? 'min-w-[180px] min-h-[75px]' : 'min-w-[230px] min-h-[135px]'} flex flex-col justify-between rounded-xl bg-theme-surface/95 backdrop-blur-sm border-2 border-indigo-400/50 transition-colors transition-shadow duration-150 shadow-md ${
+      className={`group relative w-full h-full ${
+        isTitleOnly
+          ? `min-w-[180px] min-h-[75px] ${hasExplicitWidth ? '' : 'max-w-[280px]'}`
+          : `min-w-[230px] min-h-[135px] ${hasExplicitWidth ? '' : 'max-w-[320px]'}`
+      } flex flex-col justify-between rounded-xl bg-theme-surface/95 backdrop-blur-sm border-2 border-indigo-400/50 transition-colors transition-shadow duration-150 shadow-md ${
         selected
           ? '!ring-2 !ring-indigo-400 !border-indigo-400 shadow-2xl scale-[1.01]'
           : 'hover:border-indigo-400/80 hover:shadow-lg'
@@ -119,14 +124,16 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
           <div className="overflow-hidden">
             <h4
               style={{ fontSize: titleFontSize, color: resolved.titleColor }}
-              className="text-xs font-semibold leading-snug line-clamp-2 mb-1 group-hover:text-indigo-300 transition-colors break-words overflow-hidden text-ellipsis cursor-pointer"
+              className={`text-xs font-semibold leading-snug mb-1 group-hover:text-indigo-300 transition-colors whitespace-normal break-words cursor-pointer ${
+                isTitleOnly ? 'line-clamp-3 overflow-hidden text-ellipsis' : ''
+              }`}
             >
               {nodeData.title}
             </h4>
             {!isTitleOnly && nodeData.description && (
               <p
                 style={{ fontSize: descFontSize, color: resolved.descriptionColor }}
-                className="text-[11px] line-clamp-2 leading-relaxed mb-2 break-words overflow-hidden text-ellipsis"
+                className="text-[11px] leading-relaxed mb-2 whitespace-normal break-words"
               >
                 {nodeData.description}
               </p>

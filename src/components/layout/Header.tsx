@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useCanvasStore } from '../../store/useCanvasStore';
 import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -173,7 +174,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     );
     const sourceProj =
       mode === 'reset' ? clearProjectCustomEdgeTrajectories(currentProject) : currentProject;
-    const aligned = autoLayoutProcessCanvas(sourceProj);
+    const aligned = autoLayoutProcessCanvas(sourceProj, useCanvasStore.getState().measuredNodeSizes);
     setProjectData(aligned);
     if (canAccessCanvas) {
       setActiveView('CANVAS');

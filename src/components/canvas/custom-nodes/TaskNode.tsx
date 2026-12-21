@@ -6,8 +6,9 @@ import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { User, Cpu, Wrench, Clock, AlertTriangle, ShieldCheck, ExternalLink } from 'lucide-react';
 
-export const TaskNode = memo(({ data, selected }: NodeProps<any>) => {
+export const TaskNode = memo(({ data, selected, width }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
+  const hasExplicitWidth = typeof width === 'number' && width > 0;
 
   const handleOpenLink = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -59,10 +60,10 @@ export const TaskNode = memo(({ data, selected }: NodeProps<any>) => {
       style={customContainerStyle}
       className={`group relative w-full h-full ${
         isVertical
-          ? 'min-w-[150px] min-h-[190px]'
+          ? `min-w-[150px] min-h-[190px] ${hasExplicitWidth ? '' : 'max-w-[240px]'}`
           : isTitleOnly
-          ? 'min-w-[170px] min-h-[70px]'
-          : 'min-w-[210px] min-h-[120px]'
+          ? `min-w-[170px] min-h-[70px] ${hasExplicitWidth ? '' : 'max-w-[280px]'}`
+          : `min-w-[210px] min-h-[120px] ${hasExplicitWidth ? '' : 'max-w-[320px]'}`
       } flex flex-col justify-between rounded-xl bg-theme-surface/95 backdrop-blur-sm border transition-colors transition-shadow duration-150 shadow-md ${
         selected
           ? '!ring-2 !ring-sky-400 !border-sky-400 shadow-2xl scale-[1.01]'
@@ -137,7 +138,9 @@ export const TaskNode = memo(({ data, selected }: NodeProps<any>) => {
           <div className="overflow-hidden">
             <h4
               style={{ fontSize: titleFontSize, color: resolved.titleColor }}
-              className="text-xs font-semibold leading-snug line-clamp-2 mb-1 break-words overflow-hidden text-ellipsis"
+              className={`text-xs font-semibold leading-snug mb-1 whitespace-normal break-words ${
+                isTitleOnly ? 'line-clamp-3 overflow-hidden text-ellipsis' : ''
+              }`}
             >
               {nodeData.title ? nodeData.title : <span style={{ opacity: 0.5 }} className="italic font-normal">Sin título</span>}
             </h4>
@@ -145,7 +148,7 @@ export const TaskNode = memo(({ data, selected }: NodeProps<any>) => {
             {!isTitleOnly && nodeData.description && (
               <p
                 style={{ fontSize: descFontSize, color: resolved.descriptionColor }}
-                className="text-[11px] line-clamp-2 leading-relaxed mb-2 break-words overflow-hidden text-ellipsis"
+                className="text-[11px] leading-relaxed mb-2 whitespace-normal break-words"
               >
                 {nodeData.description}
               </p>
