@@ -1302,6 +1302,15 @@ function generateExcel() {
       criteriosAceptacion: '1. pngExportService expone renderDiagramToCanvas como fuente única para PNG y PDF.\n2. computePosterTiles divide la imagen en columnas x filas sin superposición ni estiramiento de hojas parciales y con escala mm/px uniforme.\n3. ExportCenterModal permite elegir papel, cantidad de hojas o división automática, membrete y guías de unión.\n4. Validado con pdfPosterTiling.test.ts y verificación visual en Chrome (V 03.15.00).',
       fechaImplementacion: '2026-12-18',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-146',
+      modulo: 'Flujograma Secuencial (C1)',
+      titulo: 'Orden jerárquico correcto del flujograma secuencial en procesos con retornos',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que el flujograma secuencial excluya las aristas de retorno al calcular niveles y las distinga tanto en el lienzo interactivo como en la vista paginada para mantener el orden real del proceso.',
+      criteriosAceptacion: '1. detectFlowchartBackEdges identifica retornos por DFS desde StartEvent y los excluye solo del cálculo de rangos.\n2. En el lienzo interactivo los retornos se dibujan como línea ámbar punteada sin cruzar las tarjetas y sin variar procesos sin retornos.\n3. FlowchartPrintDocument comparte computeFlowchartLayout e indica cada retorno con texto "Vuelve a ...".\n4. Verificado en flowchartLayout.test.ts con casos A.3, A.4 y A.5 (V 03.15.01).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

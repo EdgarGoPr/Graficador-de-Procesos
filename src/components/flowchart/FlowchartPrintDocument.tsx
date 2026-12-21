@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { ProcessProjectFile } from '../../types/project';
+import { computeFlowchartLayout } from '../../services/flowchartLayout';
 import {
   Play,
   Square,
@@ -10,7 +11,8 @@ import {
   Split,
   ShieldCheck,
   Clock,
-  Layers
+  Layers,
+  CornerUpLeft
 } from 'lucide-react';
 
 interface FlowchartPrintDocumentProps {
@@ -18,8 +20,9 @@ interface FlowchartPrintDocumentProps {
 }
 
 export const FlowchartPrintDocument: React.FC<FlowchartPrintDocumentProps> = ({ project }) => {
-  // Filter out swimlanes and extract functional process nodes and connections
-  const { layers, nodeMap, outgoingEdgesMap } = useMemo(() => {
+  // Compartir exactamente el cálculo de niveles y detección de retornos del lienzo interactivo (C1)
+  const { layers, nodeMap, forwardOutgoingMap, backOutgoingMap } = useMemo(() => {
+    const layout = computeFlowchartLayout(project.nodes, project.edges);
     const processNodes = project.nodes.filter((n) => n.type !== 'PoolLane');
     const validNodeIds = new Set(processNodes.map((n) => n.id));
     const processEdges = project.edges.filter(
@@ -27,78 +30,23 @@ export const FlowchartPrintDocument: React.FC<FlowchartPrintDocumentProps> = ({ 
     );
 
     const nodeMap = new Map(processNodes.map((n) => [n.id, n]));
-    const adj = new Map<string, string[]>();
-    const inDegree = new Map<string, number>();
-    const outgoingEdgesMap = new Map<string, typeof processEdges>();
+    const forwardOutgoingMap = new Map<string, typeof processEdges>();
+    const backOutgoingMap = new Map<string, typeof processEdges>();
 
     processNodes.forEach((n) => {
-      adj.set(n.id, []);
-      inDegree.set(n.id, 0);
-      outgoingEdgesMap.set(n.id, []);
+      forwardOutgoingMap.set(n.id, []);
+      backOutgoingMap.set(n.id, []);
     });
 
     processEdges.forEach((e) => {
-      adj.get(e.source)?.push(e.target);
-      outgoingEdgesMap.get(e.source)?.push(e);
-      inDegree.set(e.target, (inDegree.get(e.target) || 0) + 1);
-    });
-
-    // Layer assignment (Longest path from roots)
-    const nodeRank = new Map<string, number>();
-    const queue: { id: string; rank: number }[] = [];
-
-    processNodes.forEach((n) => {
-      if ((inDegree.get(n.id) || 0) === 0 || n.type === 'StartEvent') {
-        nodeRank.set(n.id, 0);
-        queue.push({ id: n.id, rank: 0 });
+      if (layout.backEdgeIds.has(e.id)) {
+        backOutgoingMap.get(e.source)?.push(e);
+      } else {
+        forwardOutgoingMap.get(e.source)?.push(e);
       }
     });
 
-    if (queue.length === 0 && processNodes.length > 0) {
-      nodeRank.set(processNodes[0].id, 0);
-      queue.push({ id: processNodes[0].id, rank: 0 });
-    }
-
-    const visitedCount = new Map<string, number>();
-    const MAX_VISITS = processNodes.length + 5;
-
-    while (queue.length > 0) {
-      const { id, rank } = queue.shift()!;
-      const visits = (visitedCount.get(id) || 0) + 1;
-      visitedCount.set(id, visits);
-      if (visits > MAX_VISITS) continue;
-
-      const currentRank = nodeRank.get(id) ?? rank;
-      const neighbors = adj.get(id) || [];
-
-      for (const neighbor of neighbors) {
-        const existingRank = nodeRank.get(neighbor) ?? -1;
-        const newRank = currentRank + 1;
-        if (newRank > existingRank) {
-          nodeRank.set(neighbor, newRank);
-          queue.push({ id: neighbor, rank: newRank });
-        }
-      }
-    }
-
-    processNodes.forEach((n) => {
-      if (!nodeRank.has(n.id)) {
-        nodeRank.set(n.id, 0);
-      }
-    });
-
-    const layersMap = new Map<number, string[]>();
-    nodeRank.forEach((rank, id) => {
-      if (!layersMap.has(rank)) {
-        layersMap.set(rank, []);
-      }
-      layersMap.get(rank)!.push(id);
-    });
-
-    const sortedRanks = Array.from(layersMap.keys()).sort((a, b) => a - b);
-    const layers = sortedRanks.map((r) => layersMap.get(r)!);
-
-    return { layers, nodeMap, outgoingEdgesMap };
+    return { layers: layout.layers, nodeMap, forwardOutgoingMap, backOutgoingMap };
   }, [project]);
 
   // Helper to render icon for BPMN node type
@@ -182,30 +130,55 @@ export const FlowchartPrintDocument: React.FC<FlowchartPrintDocumentProps> = ({ 
                 else if (isEnd) shapeClasses = 'rounded-full border-rose-500 bg-rose-50/50';
                 else if (isGateway) shapeClasses = 'rounded-2xl border-amber-500 bg-amber-50/40';
 
+                const returnEdges = backOutgoingMap.get(node.id) || [];
+
                 return (
                   <div
                     key={node.id}
-                    className={`relative p-3.5 border-2 ${shapeClasses} flex items-center space-x-3 transition-all min-h-[68px] w-full`}
+                    className={`relative p-3.5 border-2 ${shapeClasses} flex flex-col justify-center space-y-2 transition-all min-h-[68px] w-full`}
                   >
-                    <div className="p-1.5 rounded-lg bg-slate-100 border border-slate-300 shrink-0">
-                      {renderIcon(node.type)}
+                    <div className="flex items-center space-x-3 w-full">
+                      <div className="p-1.5 rounded-lg bg-slate-100 border border-slate-300 shrink-0">
+                        {renderIcon(node.type)}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center space-x-1.5 mb-0.5">
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-800 border border-slate-300">
+                            {data.standardId || 'ID'}
+                          </span>
+                          {data.roleName && (
+                            <span className="text-[10px] font-mono text-slate-500 truncate max-w-[130px]">
+                              {data.roleName}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-xs font-bold text-black leading-tight line-clamp-2" title={data.title}>
+                          {data.title || 'Sin Título'}
+                        </h3>
+                      </div>
                     </div>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center space-x-1.5 mb-0.5">
-                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-800 border border-slate-300">
-                          {data.standardId || 'ID'}
-                        </span>
-                        {data.roleName && (
-                          <span className="text-[10px] font-mono text-slate-500 truncate max-w-[130px]">
-                            {data.roleName}
-                          </span>
-                        )}
+                    {returnEdges.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1 border-t border-amber-300/70">
+                        {returnEdges.map((retEdge) => {
+                          const targetNode = nodeMap.get(retEdge.target);
+                          const targetLabel = targetNode?.data?.standardId || retEdge.target;
+                          const cond = retEdge.data?.conditionText?.trim();
+                          return (
+                            <span
+                              key={retEdge.id}
+                              className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-400"
+                            >
+                              <CornerUpLeft className="w-3 h-3 shrink-0" />
+                              <span>
+                                {cond ? `${cond}: ` : ''}Vuelve a {targetLabel}
+                              </span>
+                            </span>
+                          );
+                        })}
                       </div>
-                      <h3 className="text-xs font-bold text-black leading-tight line-clamp-2" title={data.title}>
-                        {data.title || 'Sin Título'}
-                      </h3>
-                    </div>
+                    )}
                   </div>
                 );
               })}
@@ -214,11 +187,11 @@ export const FlowchartPrintDocument: React.FC<FlowchartPrintDocumentProps> = ({ 
             {/* Connector Arrows to Next Layer */}
             {layerIdx < layers.length - 1 && (
               <div className="flex flex-col items-center justify-center my-3 page-break-avoid">
-                {/* Find conditions if any node in this layer is a gateway or has labeled outgoing edges */}
-                {layerNodeIds.flatMap((id) => outgoingEdgesMap.get(id) || []).some((e) => e.data?.conditionText) ? (
+                {/* Find conditions if any node in this layer has labeled forward outgoing edges */}
+                {layerNodeIds.flatMap((id) => forwardOutgoingMap.get(id) || []).some((e) => e.data?.conditionText) ? (
                   <div className="flex flex-wrap items-center justify-center gap-2 max-w-xl mb-1">
                     {layerNodeIds
-                      .flatMap((id) => outgoingEdgesMap.get(id) || [])
+                      .flatMap((id) => forwardOutgoingMap.get(id) || [])
                       .filter((e) => e.data?.conditionText)
                       .map((edge, eIdx) => (
                         <span

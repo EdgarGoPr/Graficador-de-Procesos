@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.1 – Flujograma Secuencial con Detección de Retornos (`C1` · 2026-12-21) · `PST-146`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por corrección del cálculo de niveles del flujograma secuencial ante ciclos/retornos (`fix`).
+
+**Qué cambió**
+- **Detección de retornos (`src/services/flowchartLayout.ts`):** `detectFlowchartBackEdges` identifica mediante recorrido DFS desde `StartEvent` las aristas de retorno y las excluye únicamente del cálculo de rangos/capas, evitando que los lazos desplacen nodos tempranos al final o al `FIN` al medio.
+- **Líneas de retorno diferenciadas (`src/components/flowchart/FlowchartNode.tsx`, `flowchartLayout.ts`):** las aristas de retorno se trazan por corredores laterales (`return-left-*` / `return-right-*`, punteadas en ámbar `#F59E0B`) sin atravesar tarjetas intermedias y sin alterar en nada los procesos sin retornos.
+- **Vista Paginada unificada (`src/components/flowchart/FlowchartPrintDocument.tsx`, `FlowchartView.tsx`):** reutiliza `computeFlowchartLayout` (eliminando el cálculo duplicado) e indica en las tarjetas origen cada retorno con texto claro (`"Vuelve a TSK-XX"`).
+- **Tests (`tests-client/flowchartLayout.test.ts`):** cobertura de *No Conformidades (A.4)*, *Compras (A.3)* y *Control sin retornos (A.5)*.
+
 ## 3.15.0 – PDF Multi-Hoja Fiel como Mosaico / Póster y Soporte de Conectores `smartStep` (2026-12-18) · `PST-144` · `PST-145`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** retrocompatible por el nuevo motor de exportación PDF en mosaico/póster basado en la imagen real del PNG y la corrección/normalización de aristas `smartStep` heredadas (`feat` / `fix`).

@@ -3820,3 +3820,58 @@ Al revisar el código de [pdfDiagramExportService.ts](file:///d:/Proyectos/Grafi
 - `src/components/report/ProcessDiagramPrintView.tsx` y `src/components/canvas/PrintFrameOverlay.tsx` (pasar tema activo y `edgeStyle`)
 - `tests-client/pdfPosterTiling.test.ts`
 - (Junto con Sección 46): `src/components/canvas/flowTypes.ts`, `src/components/presentation/ProcessPresentationModal.tsx`, `src/services/textToBpmn/build.ts`, `src/utils/exportGraph.ts`, `src/utils/edgeControlPoints.ts`, `tests-client/exportGraph.test.ts`, `tests-client/edgeControlPoints.test.ts`, y archivos de versión/documentación (`3.15.0`).
+
+---
+
+## 48. Plan Maestro de Remediación en 7 Etapas (Especificación 21/12/2026 sobre `V 03.15.00`)
+
+> **Estado:** ⏳ Plan registrado para revisión y aprobación por etapas de Edgar. **Ningún código ha sido modificado aún.** Todo cambio se ejecutará **de a un solo ID por vez**, presentando diagnóstico y alcance mínimo antes de editar cada punto.
+
+### 48.1. Reglas de resguardo (Lo que NO debe cambiar — Sección 2)
+- **Compatibilidad y datos existentes:** no alterar proyectos ni organigramas ya guardados ni ejecutar migraciones automáticas al abrirlos; respetar la importación de JSON de `03.15.00`, todos los nombres de campos del JSON de procesos y organigramas, y los prefijos/numeración de códigos (`PRC-`, `ORG-`, `UO-`, `STF-`, `TSK-`, `QCP-`, `GTW-`, `PAR-`, `INI-`, `FIN-`, `CAR-`, `SUB-`, `TMR-`, `RSK-`).
+- **Seguridad y módulos excluidos:** no tocar autenticación, 2FA, roles, permisos, administración ni auditoría; no modificar funciones operativas listadas en Sección 2.3 ni lo listado en Anexo B.
+- **Referencias base intactas:** respetar distribución del SVG, resultados del flujograma sin retornos, estética/temas/tamaños manuales del usuario.
+
+### 48.2. Planificación por etapas (orden estricto Sección 5, 1 ID por vez)
+1. **Etapa 1 — Contenido confiable (`C1` → `C6` → `C4` → `C5`):**
+   - `C1`: Flujograma secuencial con detección de retornos y vista paginada consistente (`flowchartLayout.ts`, `FlowchartPrintDocument.tsx`).
+   - `C6`: Conteo unificado de etapas, exclusión de carriles/compuertas de unión en secuencia y RACI, formato español de plazos (`topologicalSort.ts`, `raciCalculator.ts`, `leadTimeCalculator.ts` / listado, `pdfFullManualExportService.ts`, `TechnicalReportView.tsx`, `docxExportService.ts`).
+   - `C4`: Eliminar textos inventados reemplazando por *"Sin definir"*, pasar sugerencias automáticas a opcionales aprobables, RACI por defecto solo con `A/R` del carril y aviso de datos faltantes previo a exportar (`defaultProjects.ts`, `raciCalculator.ts`, `sipocEngine.ts`, `topologicalSort.ts`, `pdfFullManualExportService.ts`, `TechnicalReportView.tsx`, `docxExportService.ts`, `ProcessDocumentationModal.tsx`).
+   - `C5`: Matrices RACI y SIPOC y firmas sin cortes ni caracteres rotos en Manual PDF (`pdfFullManualExportService.ts`).
+   - *Hito de avance:* Aprobación de Edgar sobre el manual y flujograma de Compras (`PRC-5354`/`PRC-5356`).
+2. **Etapa 2 — Diagrama legible (`C3` → `C2` → `U3`):**
+   - `C3`: Ancho máximo `320 px` (`D4`) con salto de línea, cálculo con tamaño real al Auto-Ordenar y al agregar con `+`, evitando solapar el encabezado de carril (`TaskNode.tsx`, `layoutGeometry.ts`, `autoLayoutAndGeneratorService.ts`, `useCanvasStore.ts`).
+   - `C2`: Puntas de flecha visibles en destino heredando el color del conector en lienzo, PNG y PDF multi-hoja sin ser tapadas por handles (`SequenceFlowEdge.tsx`, `ProcessCanvas.tsx`, `ExportStage.tsx`).
+   - `U3`: Evitar truncado de etiquetas cortas (`Sí`/`No`) y ocultar íconos de edición de carriles en exportación PNG (`SequenceFlowEdge.tsx`, `SwimlaneNode.tsx`, `pngExportService.ts`).
+3. **Etapa 3 — Generación e integración (`C7` → `A1` → `A10` → `U13`):**
+   - `C7`: Reconocimiento completo de áreas con `"y"` según prioridad (organigrama vinculado → carriles → catálogo → texto previo a `:`), sin tareas falsas, con edición de título y borrado de pasos en vista previa (`src/services/textToBpmn/*`, `TextToDiagramModal.tsx`).
+   - `A1`: Vincular carriles con organigrama desde ambos formularios, coincidencia exacta insensible a mayúsculas/tildes en texto a BPMN, sugerencia de titulares/cargos en Responsable (`ManageLanesModal.tsx`, `PropertiesPanel.tsx`, `autoLayoutAndGeneratorService.ts`).
+   - `A10`: Aviso explícito con botón de reintento cuando `/api/ai/generate` responda `503` + diagnóstico de la causa del `503` (`TextToDiagramModal.tsx`, `src/services/textToBpmn/ai.ts`, `server/`).
+   - `U13`: Abrir el generador vacío en proyectos nuevos (`TextToDiagramModal.tsx`).
+4. **Etapa 4 — Control documental (`A4` → `A5` → `A3` → `A13` → `A14`):**
+   - `A4`: Motivo obligatorio al guardar versión y eliminación de referencias a Git / PC Casa / PC Trabajo.
+   - `A5`: Versiones guardadas inmutables separadas del borrador activo + comparador completo (conectores, etiquetas, carriles, RACI).
+   - `A3`: Circuito de estados (`Borrador → Revisión → Aprobado → Vigente`) con solo lectura al aprobar y opción configurable de exigir revisor distinto del autor (`D2`).
+   - `A13`: Selector de edición ISO 9001 por proyecto (`2015` por defecto / `2026`, `D3`) aplicado a todas las salidas.
+   - `A14`: Documentar explícitamente en una línea junto al sello SHA-256 qué datos exactos cubre según el código.
+5. **Etapa 5 — Archivos de salida (`C8` → `A6` → `A9` → `A8` → `A7`):**
+   - `C8`: Exportador `.bpmn` válido con `BPMNEdge`, `BPMNShape` de participante, tamaños estándar por tipo, `timerEventDefinition`, contenido de subproceso, `documentation` y `extensionElements` propios (`bpmnXmlExporter.ts`).
+   - `A6`: Reducción de peso del Manual PDF (< 5 MB) manteniendo legibilidad al `400 %` (`pdfFullManualExportService.ts`).
+   - `A9`: En PDF multi-hoja, cortar entre figuras cuando sea posible, descartar franjas vacías y usar fondo blanco por defecto con opción de fondo del lienzo (`pdfPosterTiling.ts`, `pdfDiagramExportService.ts`, `ExportCenterModal.tsx`).
+   - `A8`: Secciones de subproceso con diagrama y actividades numeradas dentro del Manual (`pdfFullManualExportService.ts`, `TechnicalReportView.tsx`, `topologicalSort.ts`).
+   - `A7`: Generación de archivo `.docx` real y editable con tablas, diagrama, SIPOC, RACI e historial (`docxExportService.ts`).
+6. **Etapa 6 — Alcance para empresas (`A2` → `A12` → `A11`):**
+   - `A2`: Permitir subordinados bajo unidades Staff conservando su ubicación lateral y línea punteada (`OrgChartPropertiesPanel.tsx`, `orgChartLayout.ts`, `orgChartQuality.ts`).
+   - `A12`: Selector de plantilla de organigrama (Empresa vs. Organismo Público) sin términos estatales en plantilla empresa (`NewOrgChartModal.tsx`, `orgChartService.ts`).
+   - `A11`: Tiempo de trabajo opcional por tarea separado del plazo SLA, porcentajes de rama configurables y exclusión de compuertas como cuellos de botella en simulador (`processSimulator.ts`, `PropertiesPanel.tsx`, `SimulationModal.tsx`).
+7. **Etapa 7 — Usabilidad (`U1, U2, U4, U5, U6, U7, U8, U9, U10, U11, U12, U14, U15, U16, U17` + diagnóstico `U18`):**
+   - Resolución estricta uno por vez siguiendo la tabla de sección 4.3, ejecutando el control obligatorio posterior a cada punto.
+
+### 48.3. Primer punto a intervenir (`C1` — Orden del flujograma secuencial con retornos)
+- **Estado:** ✅ Implementado en `V 3.15.1` (`PST-146`), pendiente de revisión de pantalla en Compras y aprobación de Edgar para continuar con `C6`.
+- **Archivos intervinientes:** [src/services/flowchartLayout.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/flowchartLayout.ts), [src/components/flowchart/FlowchartPrintDocument.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/flowchart/FlowchartPrintDocument.tsx), [FlowchartView.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/flowchart/FlowchartView.tsx) y [FlowchartNode.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/flowchart/FlowchartNode.tsx).
+- **Causa confirmada:** Ambos archivos asignaban rangos mediante BFS *longest-path* con límite `MAX_VISITS` sin detectar aristas de retorno (`back-edges`), por lo que los lazos de retorno incrementaban los rangos del ciclo y desplazaban nodos tempranos al final y el `FIN-01` al medio.
+- **Cambio mínimo aplicado:** Detección de retornos vía DFS desde `StartEvent` (o raíces sin entradas) excluyéndolos únicamente del cálculo de rangos/capas en ambos modos, trazado lateral ámbar punteado en lienzo interactivo e indicación `"Vuelve a ..."` en vista paginada.
+
+### 48.4. Siguiente punto en espera de aprobación (`C6` — Pasos e indicadores mal contados)
+- *En espera de aprobación del usuario para diagnosticar y proponer cambio mínimo.*

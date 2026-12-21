@@ -109,6 +109,32 @@ export const FlowchartNode: React.FC<NodeProps> = memo(({ data, selected }) => {
         </div>
       </div>
 
+      {/* Hidden lateral handles used exclusively for return edges (C1) */}
+      <Handle
+        type="source"
+        position={Position.Left}
+        id="return-left-src"
+        className="!w-1 !h-1 !opacity-0 !border-0 pointer-events-none print:!hidden"
+      />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="return-left-tgt"
+        className="!w-1 !h-1 !opacity-0 !border-0 pointer-events-none print:!hidden"
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="return-right-src"
+        className="!w-1 !h-1 !opacity-0 !border-0 pointer-events-none print:!hidden"
+      />
+      <Handle
+        type="target"
+        position={Position.Right}
+        id="return-right-tgt"
+        className="!w-1 !h-1 !opacity-0 !border-0 pointer-events-none print:!hidden"
+      />
+
       {/* Source handle at BOTTOM */}
       <Handle
         type="source"

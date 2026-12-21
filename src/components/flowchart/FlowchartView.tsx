@@ -43,7 +43,15 @@ const FlowchartInternal: React.FC = () => {
   // Compute deterministic hierarchical top-to-bottom layout for interactive screen view
   const layout = useMemo(() => {
     if (!currentProject) {
-      return { nodes: [], edges: [], totalWidth: 0, totalHeight: 0, layerCount: 0 };
+      return {
+        nodes: [],
+        edges: [],
+        totalWidth: 0,
+        totalHeight: 0,
+        layerCount: 0,
+        layers: [],
+        backEdgeIds: new Set<string>()
+      };
     }
     return computeFlowchartLayout(currentProject.nodes, currentProject.edges);
   }, [currentProject]);
