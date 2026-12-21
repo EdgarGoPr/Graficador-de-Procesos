@@ -3,11 +3,59 @@
  * Prioridad: "Rol: acción" → catálogo ABM (acentos, alias, fuzzy) → sujeto antes del primer verbo.
  */
 import type { FunctionalRoleCatalogItem } from '../../types/catalogs';
+import type { OrgChartNode } from '../../types/orgChart';
+import type { LaneDefinition } from '../../types/process';
 import { FUNCTION_WORDS, ROLE_LINKERS, ROLE_STOPWORDS, fold, looksLikeVerb } from './lexicon';
 
-export type RoleCatalogEntry = Pick<FunctionalRoleCatalogItem, 'name' | 'organizationUnit' | 'defaultSystem' | 'colorHex'> & {
-  isActive?: boolean;
-};
+export type RoleCatalogEntry = Pick<FunctionalRoleCatalogItem, 'name'> &
+  Partial<Pick<FunctionalRoleCatalogItem, 'organizationUnit' | 'defaultSystem' | 'colorHex'>> & {
+    isActive?: boolean;
+    /** Prioridad menor gana primero (1: organigrama, 2: carriles, 3: catálogo, 4: texto "Área:"). */
+    priority?: number;
+  };
+
+/** Combina fuentes de áreas respetando la prioridad C7: organigrama vinculado → carriles del proyecto → catálogo. */
+export function mergePrioritizedRoleCatalog(sources: {
+  orgChartNodes?: ReadonlyArray<Pick<OrgChartNode, 'name' | 'roleTitle' | 'holderName' | 'colorHex'>>;
+  projectLanes?: ReadonlyArray<Pick<LaneDefinition, 'name' | 'role' | 'system' | 'colorHex'>>;
+  catalogRoles?: ReadonlyArray<RoleCatalogEntry>;
+}): RoleCatalogEntry[] {
+  const result: RoleCatalogEntry[] = [];
+
+  for (const unit of sources.orgChartNodes || []) {
+    const unitName = (unit.name || '').trim();
+    if (!unitName) continue;
+    result.push({
+      name: (unit.roleTitle || '').trim() || unitName,
+      organizationUnit: unitName,
+      defaultSystem: '',
+      colorHex: unit.colorHex || '#0284C7',
+      priority: 1
+    });
+  }
+
+  for (const lane of sources.projectLanes || []) {
+    const laneName = (lane.name || '').trim();
+    if (!laneName) continue;
+    result.push({
+      name: (lane.role || '').trim() || laneName,
+      organizationUnit: laneName,
+      defaultSystem: lane.system || '',
+      colorHex: lane.colorHex || '#0284C7',
+      priority: 2
+    });
+  }
+
+  for (const role of sources.catalogRoles || []) {
+    if (role.isActive === false) continue;
+    result.push({
+      ...role,
+      priority: role.priority ?? 3
+    });
+  }
+
+  return result;
+}
 
 export interface RoleMatch {
   /** Nombre del carril tal como se mostrará. */
@@ -57,11 +105,104 @@ export function sameRole(a: string, b: string): boolean {
   return levenshtein(ka, kb) / longest <= 0.2;
 }
 
+function orderedCatalog(catalog: RoleCatalogEntry[]): RoleCatalogEntry[] {
+  return catalog
+    .map((entry, idx) => ({ entry, idx }))
+    .filter(({ entry }) => entry.isActive !== false)
+    .sort((a, b) => (a.entry.priority ?? 3) - (b.entry.priority ?? 3) || a.idx - b.idx)
+    .map(({ entry }) => entry);
+}
+
+function entryAreaName(r: RoleCatalogEntry): string {
+  return (r.organizationUnit || r.name || '').trim();
+}
+
+/**
+ * Busca coincidencia en catálogo siguiendo prioridad exacta insensible a mayúsculas y tildes (`fold`)
+ * antes de recurrir a `sameRole` (alias/singular/Levenshtein).
+ */
 export function findInCatalog(candidate: string, catalog: RoleCatalogEntry[]): RoleMatch | null {
-  for (const r of catalog) {
-    if (r.isActive === false) continue;
+  const ordered = orderedCatalog(catalog);
+  const foldedCandidate = fold(candidate.trim());
+  if (!foldedCandidate) return null;
+
+  // 1. Coincidencia exacta insensible a mayúsculas y tildes respetando prioridad
+  for (const r of ordered) {
+    if (r.organizationUnit && fold(r.organizationUnit) === foldedCandidate) {
+      return { name: r.organizationUnit, catalog: r };
+    }
+    if (r.name && fold(r.name) === foldedCandidate) {
+      return { name: r.name, catalog: r };
+    }
+  }
+
+  // 2. Alias / plural / Levenshtein dentro de tolerancia
+  for (const r of ordered) {
     if (r.organizationUnit && sameRole(candidate, r.organizationUnit)) return { name: r.organizationUnit, catalog: r };
     if (r.name && sameRole(candidate, r.name)) return { name: r.name, catalog: r };
+  }
+  return null;
+}
+
+/** Verifica si el texto exacto corresponde (o es prefijo incompleto de palabra) a un área conocida. */
+export function isKnownAreaOrFragment(text: string, catalog: RoleCatalogEntry[]): boolean {
+  const fText = fold(text.trim().replace(/[.:,;]+$/, ''));
+  if (!fText) return false;
+  for (const r of orderedCatalog(catalog)) {
+    for (const rawName of [r.organizationUnit, r.name]) {
+      const fName = fold((rawName || '').trim());
+      if (!fName) continue;
+      if (fName === fText) return true;
+      // Parte izquierda/derecha de una unidad compuesta por "y"/"e" sin verbo (ej. "Compras" o "Administración")
+      const splitParts = fName.split(/\s+(?:y|e)\s+/);
+      if (splitParts.length > 1 && splitParts.some((p) => p.trim() === fText)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Busca si un área conocida del catálogo encabeza el texto (por cantidad descendente de palabras,
+ * luego prioridad organigrama → carriles → catálogo → texto ":"), ya sea con ":" o seguida de verbo.
+ */
+function matchKnownRolePrefix(text: string, catalog: RoleCatalogEntry[]): RoleSplit | null {
+  const candidates = orderedCatalog(catalog)
+    .flatMap((r) => {
+      const names = [r.organizationUnit, r.name].filter((n): n is string => Boolean(n && n.trim()));
+      return names.map((n) => ({
+        entry: r,
+        displayName: entryAreaName(r) || n.trim(),
+        matchText: n.trim(),
+        wordCount: n.trim().split(/\s+/).length,
+        priority: r.priority ?? 3
+      }));
+    })
+    .sort((a, b) => b.wordCount - a.wordCount || a.priority - b.priority);
+
+  const words = text.trim().split(/\s+/);
+  for (const cand of candidates) {
+    if (words.length <= cand.wordCount) continue;
+    const slice = words.slice(0, cand.wordCount).join(' ');
+    const bareSlice = slice.replace(/[,:]$/, '');
+    if (fold(bareSlice) !== fold(cand.matchText)) continue;
+
+    const restWords = words.slice(cand.wordCount);
+    const rest = restWords.join(' ').trim();
+    if (!rest) continue;
+
+    const hasColon = slice.endsWith(':');
+    const firstNextFold = fold((restWords[0] || '').replace(/[,:]$/, ''));
+    const secondNext = restWords[1] || '';
+    const startsWithVerbOrClitic =
+      looksLikeVerb(restWords[0]) ||
+      (['se', 'le', 'les', 'lo', 'la', 'los', 'las'].includes(firstNextFold) && Boolean(secondNext) && looksLikeVerb(secondNext));
+
+    if (hasColon || startsWithVerbOrClitic) {
+      return {
+        role: { name: cand.displayName, catalog: cand.entry },
+        action: rest.charAt(0).toLowerCase() + rest.slice(1)
+      };
+    }
   }
   return null;
 }
@@ -105,6 +246,16 @@ function leadingSubject(text: string): { subject: string; rest: string } | null 
       }
     } else if (ROLE_LINKERS.has(fold(w)) && words[i + 1] && isCapitalized(words[i + 1]) && subject.length > 0) {
       subject.push(w);
+    } else if (
+      ['y', 'e'].includes(fold(w)) &&
+      subject.length > 0 &&
+      words[i + 1] &&
+      isCapitalized(words[i + 1]) &&
+      !looksLikeVerb(words[i + 1]) &&
+      words[i + 2]
+    ) {
+      // Nombre de área compuesta con "y"/"e" sin verbo previo ("Compras y Abastecimiento verifica...", "Administración y Finanzas programa...")
+      subject.push(w);
     } else break;
   }
   const rest = words.slice(i).join(' ').trim();
@@ -126,16 +277,78 @@ function leadingSubject(text: string): { subject: string; rest: string } | null 
   return { subject: subject.join(' '), rest };
 }
 
-/** Etapa 3: separa el rol de la acción. */
+/**
+ * Escanea todas las oraciones recolectando áreas declaradas como "Área: acción" (prioridad 4).
+ * Camina hacia atrás desde cada ":" manteniendo solo palabras capitalizadas y conectores internos ("de", "y", "e"...)
+ * para no absorber verbos anteriores (ej. "... depósito y Administración y Finanzas:" → "Administración y Finanzas").
+ */
+export function extractDeclaredColonAreas(sentences: ReadonlyArray<{ text: string }>): RoleCatalogEntry[] {
+  const seen = new Set<string>();
+  const found: RoleCatalogEntry[] = [];
+
+  for (const s of sentences) {
+    const raw = s.text || '';
+    let searchFrom = 0;
+    while (true) {
+      const colonIdx = raw.indexOf(':', searchFrom);
+      if (colonIdx <= 0) break;
+      searchFrom = colonIdx + 1;
+
+      const beforeColon = raw.slice(0, colonIdx).trimEnd();
+      // Cortar en el último delimitador claro (inicio, coma, punto y coma, paréntesis)
+      const tailMatch = /(?:^|[;,(])\s*([^;,(]+)$/.exec(beforeColon);
+      const fragment = (tailMatch ? tailMatch[1] : beforeColon).trim();
+      if (!fragment) continue;
+
+      const words = fragment.split(/\s+/);
+      const collected: string[] = [];
+      for (let i = words.length - 1; i >= 0; i--) {
+        const w = words[i];
+        const bare = w.replace(/^[("'«]+|[)"'».,]+$/g, '');
+        if (!bare) break;
+        const f = fold(bare);
+        if (isCapitalized(bare) && !ROLE_STOPWORDS.has(f)) {
+          collected.unshift(bare);
+          continue;
+        }
+        const isLinker = ROLE_LINKERS.has(f) || f === 'y' || f === 'e';
+        const prevWord = i > 0 ? words[i - 1].replace(/^[("'«]+|[)"'».,]+$/g, '') : '';
+        if (isLinker && collected.length > 0 && prevWord && isCapitalized(prevWord) && !ROLE_STOPWORDS.has(fold(prevWord))) {
+          collected.unshift(bare);
+          continue;
+        }
+        break;
+      }
+
+      if (collected.length > 0 && collected.length <= 8) {
+        const candidate = collected.join(' ');
+        const key = fold(candidate);
+        if (key && !ROLE_STOPWORDS.has(key) && !seen.has(key)) {
+          seen.add(key);
+          found.push({ name: candidate, priority: 4 });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/** Etapa 3: separa el rol de la acción siguiendo la prioridad C7. */
 export function extractRole(clause: string, catalog: RoleCatalogEntry[] = []): RoleSplit {
   const text = clause.trim();
 
+  // (0) Coincidencia exacta contra áreas conocidas (organigrama → carriles → catálogo → texto ":")
+  const knownPrefix = matchKnownRolePrefix(text, catalog);
+  if (knownPrefix) {
+    return knownPrefix;
+  }
+
   // (a) "Rol: acción"
-  const colon = /^([^:]{2,60}):\s*(.+)$/.exec(text);
+  const colon = /^([^:]{2,80}):\s*(.+)$/.exec(text);
   if (colon) {
     const head = colon[1].trim();
     const headWords = head.split(/\s+/);
-    if (isCapitalized(head) && !ROLE_STOPWORDS.has(fold(headWords[0])) && headWords.length <= 7) {
+    if (isCapitalized(head) && !ROLE_STOPWORDS.has(fold(headWords[0])) && headWords.length <= 8) {
       const action = colon[2].trim();
       return { role: findInCatalog(head, catalog) || { name: head }, action: action.charAt(0).toLowerCase() + action.slice(1) };
     }
@@ -149,7 +362,7 @@ export function extractRole(clause: string, catalog: RoleCatalogEntry[] = []): R
 
   // (b) catálogo al inicio del texto aunque esté en minúscula ("mesa de entradas recibe…")
   const words = text.split(/\s+/);
-  for (let n = Math.min(6, words.length - 1); n >= 1; n--) {
+  for (let n = Math.min(7, words.length - 1); n >= 1; n--) {
     const candidate = words.slice(0, n).join(' ');
     const found = findInCatalog(candidate, catalog);
     if (found && looksLikeVerb(words[n])) return { role: found, action: words.slice(n).join(' ') };

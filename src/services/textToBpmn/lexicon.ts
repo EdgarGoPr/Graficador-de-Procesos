@@ -29,6 +29,19 @@ export const ROLE_STOPWORDS = new Set(
 /** Palabras de enlace permitidas dentro del nombre de un rol ("Mesa de Entradas", "Solicitante del Área"). */
 export const ROLE_LINKERS = new Set(['de', 'del', 'la', 'las', 'los', 'el']);
 
+/** Sustantivos frecuentes terminados en -a/-e que nunca funcionan como verbo finito tras artículo o en área (C7). */
+export const NON_VERB_NOUNS = new Set(
+  [
+    'area', 'gerencia', 'direccion', 'mesa', 'oficina', 'unidad', 'departamento', 'sector', 'jefatura',
+    'presidencia', 'secretaria', 'subsecretaria', 'tesoreria', 'contaduria', 'compras', 'finanzas', 'calidad',
+    'produccion', 'abastecimiento', 'logistica', 'infraestructura', 'sistema', 'persona', 'empresa', 'gente',
+    'parte', 'base', 'clase', 'fase', 'etapa', 'ruta', 'lista', 'acta', 'carta', 'orden', 'fecha', 'hora',
+    'nota', 'tarjeta', 'regla', 'meta', 'obra', 'fila', 'rama', 'salida', 'entrada', 'forma', 'vista',
+    'prueba', 'causa', 'norma', 'guia', 'hoja', 'caja', 'linea', 'solicitud', 'cotizacion', 'especificacion',
+    'necesidad', 'evaluacion', 'conformidad', 'monto', 'pago', 'deposito'
+  ].map(fold)
+);
+
 /** Palabras funcionales: nunca son el verbo que cierra el sujeto. */
 export const FUNCTION_WORDS = new Set(
   [
@@ -158,7 +171,7 @@ export function toParticiple(infinitive: string, feminine: boolean, plural: bool
 /** ¿Parece un verbo conjugado en 3.ª persona? Se usa para cortar el sujeto. */
 export function looksLikeVerb(word: string): boolean {
   const w = fold(word.replace(/[,.;:]$/, ''));
-  if (!w || FUNCTION_WORDS.has(w) || /\d/.test(w)) return false;
+  if (!w || FUNCTION_WORDS.has(w) || NON_VERB_NOUNS.has(w) || /\d/.test(w)) return false;
   if (IRREGULAR_3RD[w]) return true;
   return /(a|e|an|en)$/.test(w) && w.length >= 3;
 }

@@ -140,3 +140,57 @@ export function setNodeLane(draft: DraftDiagram, nodeId: string, laneKey: string
     warnings: draft.warnings.filter((w) => !(w.code === 'ROLE_INFERRED' && w.nodeId === nodeId))
   };
 }
+
+/** Renombra el título de un paso en la vista previa (C7). */
+export function renameDraftNodeTitle(draft: DraftDiagram, nodeId: string, newTitle: string): DraftDiagram {
+  const clean = newTitle.trim();
+  const target = draft.nodes.find((n) => n.id === nodeId);
+  if (!target) return draft;
+  if (!clean && !target.type.includes('Gateway')) return draft;
+  return {
+    ...draft,
+    nodes: draft.nodes.map((n) => (n.id === nodeId ? { ...n, title: clean } : n))
+  };
+}
+
+/**
+ * Quita un paso en la vista previa manteniendo la continuidad del flujo:
+ * conecta todas las aristas entrantes hacia cada arista saliente y limpia duplicados (C7).
+ */
+export function removeDraftStep(draft: DraftDiagram, nodeId: string): DraftDiagram {
+  const target = draft.nodes.find((n) => n.id === nodeId);
+  if (!target) return draft;
+
+  const incoming = draft.edges.filter((e) => e.target === nodeId);
+  const outgoing = draft.edges.filter((e) => e.source === nodeId);
+  const remainingEdges = draft.edges.filter((e) => e.source !== nodeId && e.target !== nodeId);
+
+  const edgeKey = (e: { source: string; target: string; label?: string }) =>
+    `${e.source}->${e.target}::${e.label || ''}`;
+  const seen = new Set(remainingEdges.map(edgeKey));
+
+  const bridged = [...remainingEdges];
+  for (const eIn of incoming) {
+    for (const eOut of outgoing) {
+      if (eIn.source === eOut.target) continue;
+      const nextEdge = {
+        source: eIn.source,
+        target: eOut.target,
+        label: eIn.label || eOut.label,
+        isLoop: Boolean(eIn.isLoop || eOut.isLoop)
+      };
+      const k = edgeKey(nextEdge);
+      if (!seen.has(k)) {
+        seen.add(k);
+        bridged.push(nextEdge);
+      }
+    }
+  }
+
+  return {
+    ...draft,
+    nodes: draft.nodes.filter((n) => n.id !== nodeId),
+    edges: bridged,
+    warnings: draft.warnings.filter((w) => w.nodeId !== nodeId)
+  };
+}

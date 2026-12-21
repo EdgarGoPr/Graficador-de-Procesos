@@ -10,6 +10,8 @@ import {
   lintDraft,
   mergeLanes,
   parseToDraft,
+  removeDraftStep,
+  renameDraftNodeTitle,
   renameLane,
   setNodeLane,
   type DraftDiagram
@@ -204,5 +206,21 @@ describe('Texto a BPMN · aplicar al proyecto', () => {
     expect(findOverlaps(work(res), NODE_MARGIN)).toEqual([]);
     const laneNodes = res.nodes.filter((n) => n.type === 'PoolLane');
     expect(laneNodes).toHaveLength(after.length);
+  });
+
+  it('C7 · vista previa permite editar título y quitar un paso manteniendo la continuidad del flujo', () => {
+    const rawDraft = draftFrom(['1. Compras recibe solicitud.', '2. Compras analiza monto.', '3. Compras archiva solicitud.'].join('\n'));
+    const tasks = rawDraft.nodes.filter((n) => n.type === 'UserTask' || n.type === 'QualityCheckpointEvent');
+    expect(tasks.length).toBeGreaterThanOrEqual(2);
+
+    const renamed = renameDraftNodeTitle(rawDraft, tasks[0].id, '  Recibir solicitud validada  ');
+    expect(renamed.nodes.find((n) => n.id === tasks[0].id)?.title).toBe('Recibir solicitud validada');
+
+    // Quitar el segundo paso conecta el primero directo con el paso siguiente (sin huérfanos)
+    const removed = removeDraftStep(renamed, tasks[1].id);
+    expect(removed.nodes.some((n) => n.id === tasks[1].id)).toBe(false);
+    const afterLint = lintDraft(removed);
+    expect(afterLint.warnings.filter((w) => w.code === 'ORPHAN_NODE' || w.code === 'END_UNREACHABLE')).toEqual([]);
+    expect(removed.edges.some((e) => e.source === tasks[0].id)).toBe(true);
   });
 });

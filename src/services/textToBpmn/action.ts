@@ -80,11 +80,15 @@ export function buildTitle(action: string): string {
       out.push(toInfinitive(w));
       continue;
     }
-    // Destinatarios: "al ciudadano", "a proveedores"
+    // Destinatarios: "al ciudadano", "a proveedores aprobados"
     if ((f === 'al' || f === 'a') && t[i + 1]) {
       let j = i + 1;
       if (ARTICLES.has(fold(t[j]))) j++;
       if (t[j] && RECIPIENT_NOUNS.has(fold(t[j].replace(/[,.]$/, '')))) {
+        const adj = t[j + 1] ? fold(t[j + 1].replace(/[,.]$/, '')) : '';
+        if (adj && /(?:ad[oa]s?|id[oa]s?|ables?|entes?|antes?)$/.test(adj) && !looksLikeVerb(t[j + 1])) {
+          j++;
+        }
         i = j;
         continue;
       }
@@ -119,8 +123,10 @@ export function withPreviousObject(verbOnly: string, previousAction: string | un
 export function participlePhrase(action: string): string {
   const t = tokens(stripNoise(action));
   let i = 0;
-  // Sujeto en minúscula antes del verbo ("un ciudadano presenta …")
-  const verbAt = t.findIndex((w, idx) => idx >= 0 && looksLikeVerb(w) && !CLITICS.has(fold(w)) && !ARTICLES.has(fold(w)));
+  // Sujeto tras artículo ("un área detecta…", "un ciudadano presenta…"): el verbo recién puede empezar después del sustantivo.
+  const searchFrom = t[0] && ARTICLES.has(fold(t[0])) && t[1] && !CLITICS.has(fold(t[1])) && t[2] ? 2 : 0;
+  const relVerbAt = t.slice(searchFrom).findIndex((w) => looksLikeVerb(w) && !CLITICS.has(fold(w)) && !ARTICLES.has(fold(w)));
+  const verbAt = relVerbAt >= 0 ? searchFrom + relVerbAt : -1;
   if (verbAt > 0 && !CLITICS.has(fold(t[0]))) i = verbAt;
   while (t[i] && CLITICS.has(fold(t[i]))) i++;
   const verb = t[i];

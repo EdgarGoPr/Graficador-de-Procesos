@@ -20,9 +20,17 @@ export type { DraftDiagram, DraftLane, DraftNode, DraftEdge, DraftWarning } from
 export type { RoleCatalogEntry } from './roles';
 export { parseToDraft, splitSegments } from './flow';
 export { draftToDiagram } from './build';
-export { lintDraft, renameLane, mergeLanes, setNodeLane, type LintResult } from './lint';
+export {
+  lintDraft,
+  renameLane,
+  mergeLanes,
+  setNodeLane,
+  renameDraftNodeTitle,
+  removeDraftStep,
+  type LintResult
+} from './lint';
 export { splitIntoSentences, splitClauses, stripLeadingConnectors } from './normalize';
-export { extractRole, roleKey, sameRole } from './roles';
+export { extractRole, roleKey, sameRole, mergePrioritizedRoleCatalog } from './roles';
 export { buildTitle, classifyTask, conditionToQuestion, participlePhrase } from './action';
 export { extractSla, extractTool } from './attributes';
 export { toInfinitive, toParticiple } from './lexicon';

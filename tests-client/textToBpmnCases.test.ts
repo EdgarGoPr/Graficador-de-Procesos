@@ -8,6 +8,7 @@ import {
   extractRole,
   extractSla,
   extractTool,
+  mergePrioritizedRoleCatalog,
   participlePhrase,
   stripLeadingConnectors,
   toInfinitive,
@@ -273,5 +274,121 @@ describe('Generador Texto a BPMN: casos borde (PST-123)', () => {
     )!;
     expect(res.nodes[1].type).toBe('UserTask');
     expect(res.nodes[2].type).toBe('ServiceTask');
+  });
+});
+
+describe('C7 · Áreas compuestas con «y», prioridad de fuentes y textos A.1 / A.2 del Anexo A', () => {
+  const TEXTO_A1_COMPRAS = [
+    '1. El proceso comienza cuando un área detecta una necesidad de compra.',
+    '2. Producción registra la solicitud de compra en el sistema ERP en un plazo de 24 horas.',
+    '3. Compras y Abastecimiento verifica que la solicitud esté completa.',
+    '4. Si la solicitud no está completa, Compras y Abastecimiento devuelve la solicitud y vuelve al paso 2.',
+    '5. Compras y Abastecimiento solicita tres cotizaciones a proveedores aprobados por correo electrónico dentro de los 5 días hábiles.',
+    '6. Compras y Abastecimiento evalúa las ofertas según precio, plazo y calidad.',
+    '7. Si el monto supera $1.000.000, Gerencia General autoriza la compra; si no, Administración y Finanzas autoriza la compra.',
+    '8. Compras y Abastecimiento emite la orden de compra en el sistema ERP.',
+    '9. En paralelo, Producción prepara el espacio de depósito y Administración y Finanzas programa el pago.',
+    '10. Calidad inspecciona el material recibido dentro de los 2 días hábiles.',
+    '11. Si el material no cumple la especificación, Calidad registra la no conformidad y vuelve al paso 8.',
+    '12. Compras y Abastecimiento actualiza la evaluación del proveedor.',
+    '13. Fin: compra cerrada y proveedor evaluado.'
+  ].join('\n');
+
+  const TEXTO_A2_COMPRAS_DOS_PUNTOS = [
+    '1. El proceso comienza cuando un área detecta una necesidad de compra.',
+    '2. Producción: registra la solicitud de compra en el sistema ERP en un plazo de 24 horas.',
+    '3. Compras y Abastecimiento: verifica que la solicitud esté completa.',
+    '4. Si la solicitud no está completa, Compras y Abastecimiento: devuelve la solicitud y vuelve al paso 2.',
+    '5. Compras y Abastecimiento: solicita tres cotizaciones por correo electrónico dentro de los 5 días hábiles.',
+    '6. Compras y Abastecimiento: evalúa las ofertas.',
+    '7. Si el monto supera $1.000.000, Gerencia General: autoriza la compra; si no, Administración y Finanzas: autoriza la compra.',
+    '8. Compras y Abastecimiento: emite la orden de compra en el sistema ERP.',
+    '9. En paralelo, Producción: prepara el espacio de depósito y Administración y Finanzas: programa el pago.',
+    '10. Calidad: inspecciona el material recibido dentro de los 2 días hábiles.',
+    '11. Si el material no cumple la especificación, Calidad: registra la no conformidad y vuelve al paso 8.',
+    '12. Compras y Abastecimiento: actualiza la evaluación del proveedor.',
+    '13. Fin: compra cerrada y proveedor evaluado.'
+  ].join('\n');
+
+  it.each([
+    ['A.1 (texto natural)', TEXTO_A1_COMPRAS],
+    ['A.2 (formato Área: acción)', TEXTO_A2_COMPRAS_DOS_PUNTOS]
+  ])('%s reproduce exactamente los 5 carriles, 21 figuras y 24 conectores (2 retornos) del Anexo A.3 sin tareas falsas', (_label, text) => {
+    const res = buildDiagramFromText(text)!;
+    const laneNames = res.lanes.map((l) => l.name);
+    expect(laneNames).toEqual([
+      'Producción',
+      'Compras y Abastecimiento',
+      'Gerencia General',
+      'Administración y Finanzas',
+      'Calidad'
+    ]);
+
+    // Ninguna tarea falsa con nombre partido o fragmento de área
+    const titles = res.nodes.map((n) => n.data.title);
+    expect(titles).not.toContain('Compras');
+    expect(titles).not.toContain('Abastecimiento');
+    expect(titles).not.toContain('Administración');
+    expect(titles).not.toContain('Finanzas');
+
+    // Sin deformaciones en inicio ni en cotizaciones
+    expect(titles.some((t) => /areada/i.test(t))).toBe(false);
+    expect(titles.some((t) => /cotizaciones aprobados/i.test(t))).toBe(false);
+    expect(res.nodes.find((n) => n.type === 'StartEvent')!.data.title).toBe('Necesidad de compra detectada');
+
+    // Conteos exactos del Anexo A.3
+    const byType = (t: string) => res.nodes.filter((n) => n.type === t).length;
+    expect(res.nodes).toHaveLength(21);
+    expect(byType('StartEvent')).toBe(1);
+    expect(byType('UserTask') + byType('ServiceTask') + byType('ManualTask')).toBe(11);
+    expect(byType('QualityCheckpointEvent')).toBe(2);
+    expect(byType('ExclusiveGateway')).toBe(4); // 3 decisiones + 1 unión de decisión
+    expect(byType('ParallelGateway')).toBe(2);
+    expect(byType('EndEvent')).toBe(1);
+
+    expect(res.edges).toHaveLength(24);
+    expect(res.edges.filter((e) => e.data?.strokeColor === '#F59E0B')).toHaveLength(2);
+  });
+
+  it('prioriza áreas en orden: organigrama vinculado → carriles del proyecto → catálogo → texto ":", ignorando tildes y mayúsculas', () => {
+    const catalog = mergePrioritizedRoleCatalog({
+      orgChartNodes: [
+        { name: 'Dirección de Compras y Abastecimiento', roleTitle: 'Director de Compras' },
+        { name: 'Área de Tecnología e Innovación', roleTitle: 'Líder TI' }
+      ],
+      projectLanes: [
+        { name: 'Dirección de Compras y Abastecimiento', role: 'Carril Viejo', system: 'ERP' },
+        { name: 'Mesa de Entradas y Salidas', role: 'Recepción' }
+      ],
+      catalogRoles: [
+        { name: 'Catálogo Compras', organizationUnit: 'Dirección de Compras y Abastecimiento', defaultSystem: 'SAP' },
+        { name: 'Tesorero', organizationUnit: 'Tesorería General', defaultSystem: 'RAFAM' }
+      ]
+    });
+
+    // Ignora tildes y mayúsculas al comparar, conservando el nombre original prioritario (organigrama)
+    const text = [
+      'direccion de compras y abastecimiento: registra el pedido.',
+      'mesa de entradas y salidas recibe el remito.',
+      'tesoreria general: programa el pago.',
+      'Auditoría Externa: emite el dictamen.'
+    ].join('\n');
+
+    const res = buildDiagramFromText(text, catalog)!;
+    expect(res.lanes.map((l) => l.name)).toEqual([
+      'Dirección de Compras y Abastecimiento',
+      'Mesa de Entradas y Salidas',
+      'Tesorería General',
+      'Auditoría Externa'
+    ]);
+    // El organigrama (prioridad 1) prevaleció sobre el carril y el catálogo ABM en "Dirección de Compras y Abastecimiento"
+    expect(res.lanes[0].role).toBe('Director de Compras');
+  });
+
+  it('sigue separando por "y" cuando une dos acciones o dos responsables distintos', () => {
+    const res = buildDiagramFromText(
+      'Compras y Abastecimiento revisa la orden y emite la aprobación. Fin: orden cerrada.'
+    )!;
+    expect(res.lanes.map((l) => l.name)).toEqual(['Compras y Abastecimiento']);
   });
 });

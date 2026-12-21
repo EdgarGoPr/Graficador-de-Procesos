@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.8 – Reconocimiento de Áreas con «y» por Prioridad, Títulos Limpios y Vista Previa Editable en Texto a BPMN (`C7` · 2026-12-21) · `PST-153`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 3** (`fix`) para que el generador local reconozca áreas compuestas sin partirlas ni deformar títulos y permita editar o quitar pasos en la vista previa.
+
+**Qué cambió**
+- **Reconocimiento priorizado de áreas (`src/services/textToBpmn/roles.ts`, `flow.ts`, `TextToDiagramModal.tsx`):** `mergePrioritizedRoleCatalog` combina fuentes en orden **organigrama vinculado → carriles del proyecto → catálogo → texto a la izquierda de `:`**, comparando insensible a mayúsculas y tildes (`fold`) y conservando el nombre original. `splitSegments` y `leadingSubject` ya no parten `"Compras y Abastecimiento"` ni `"Administración y Finanzas"` ni crean tareas falsas sin acción, manteniendo la separación cuando `"y"` une dos acciones o responsables distintos.
+- **Títulos sin deformaciones (`src/services/textToBpmn/lexicon.ts`, `action.ts`):** `participlePhrase` y `looksLikeVerb` evitan tomar sustantivos tras artículo (`un área`) como verbo (`"Necesidad de compra detectada"` en vez de *"Detecta areada..."*), y `buildTitle` limpia adjetivos inmediatos de destinatarios omitidos (*"a proveedores aprobados"*).
+- **Vista previa editable (`src/services/textToBpmn/lint.ts`, `TextToDiagramModal.tsx`):** `renameDraftNodeTitle` y `removeDraftStep` permiten editar el título de cada paso y quitar pasos manteniendo la continuidad de conectores y etiquetas.
+- **Tests (`tests-client/textToBpmnCases.test.ts`, `textToBpmnPreview.test.ts`):** cobertura de los casos **A.1** y **A.2** completos (`5` carriles, `21` figuras, `24` conectores, `2` retornos del Anexo A.3), prioridad de fuentes y edición/borrado en vista previa.
+
 ## 3.15.7 – Etiquetas Completas sin Truncamiento (`Sí`/`No`) y Carriles sin Íconos de Edición en PNG/PDF (`U3` · 2026-12-21) · `PST-152`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 2** (`fix`) para que las etiquetas cortas no se corten en PNG/PDF y los carriles exporten sin botones interactivos.

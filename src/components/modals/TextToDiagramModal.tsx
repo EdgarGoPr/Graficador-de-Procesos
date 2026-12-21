@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
+import { OrgChartService } from '../../services/orgChartService';
 import { applyGeneratedDiagram, type GeneratedApplyMode } from '../../services/autoLayoutAndGeneratorService';
 import { DocumentExtractorService } from '../../services/documentExtractorService';
 import { MasterCatalogsService } from '../../services/masterCatalogsService';
@@ -8,7 +10,10 @@ import {
   draftToDiagram,
   lintDraft,
   mergeLanes,
+  mergePrioritizedRoleCatalog,
   parseToDraft,
+  removeDraftStep,
+  renameDraftNodeTitle,
   renameLane,
   setNodeLane,
   type DraftDiagram,
@@ -41,7 +46,8 @@ import {
   Replace,
   SquarePlus,
   Sparkles,
-  BookOpen
+  BookOpen,
+  Trash2
 } from 'lucide-react';
 import { TextToBpmnCommandsView } from './TextToBpmnCommandsView';
 
@@ -159,7 +165,28 @@ export const TextToDiagramModal: React.FC = () => {
       showNotification('Escribe, pega o carga un documento con la descripción del proceso.', 'warning');
       return;
     }
-    const roles = MasterCatalogsService.getCatalogsSync().roles;
+    const orgChartId = currentProject.linkedOrgChartId;
+    let orgChartNodes =
+      orgChartId && useOrgChartStore.getState().currentOrgChart?.id === orgChartId
+        ? useOrgChartStore.getState().currentOrgChart?.nodes
+        : orgChartId
+        ? useOrgChartStore.getState().nodesCacheByChartId[orgChartId]
+        : undefined;
+
+    if (orgChartId && (!orgChartNodes || orgChartNodes.length === 0)) {
+      try {
+        const res = await OrgChartService.get(orgChartId);
+        orgChartNodes = res.orgChart?.nodes;
+      } catch {
+        // Sin acceso o desconectado: continúa con carriles del proyecto y catálogo
+      }
+    }
+
+    const roles = mergePrioritizedRoleCatalog({
+      orgChartNodes,
+      projectLanes: currentProject.pools[0]?.lanes,
+      catalogRoles: MasterCatalogsService.getCatalogsSync().roles
+    });
 
     if (useAi && aiAvailable) {
       setIsAnalyzing(true);
@@ -511,10 +538,25 @@ export const TextToDiagramModal: React.FC = () => {
                           <Icon className="w-3.5 h-3.5 shrink-0" />
                           {typeLabel(n)}
                         </span>
-                        <span className="flex-1 min-w-[10rem] text-xs font-semibold text-theme-text break-words">
-                          {n.title || <em className="text-theme-text-muted font-normal">(unión de ramas)</em>}
+                        <div className="flex-1 min-w-[12rem] space-y-1">
+                          {n.type.includes('Gateway') && !n.title ? (
+                            <span className="text-xs text-theme-text-muted italic">(unión de ramas)</span>
+                          ) : (
+                            <input
+                              key={`${n.id}-${n.title}`}
+                              type="text"
+                              defaultValue={n.title}
+                              aria-label={`Título del paso ${n.stepNumber}: ${n.title}`}
+                              onBlur={(e) =>
+                                e.target.value.trim() !== n.title &&
+                                setDraft((d) => (d ? renameDraftNodeTitle(d, n.id, e.target.value) : d))
+                              }
+                              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                              className="w-full px-2.5 py-1 rounded-lg bg-theme-surface border border-theme-border text-xs font-semibold text-theme-text focus:border-theme-accent outline-none select-text"
+                            />
+                          )}
                           {labels && <span className="block text-[11px] font-normal text-theme-text-muted">Salidas: {labels}</span>}
-                        </span>
+                        </div>
                         {isTaskLike(n) ? (
                           <select
                             value={n.laneKey || ''}
@@ -543,6 +585,17 @@ export const TextToDiagramModal: React.FC = () => {
                         )}
                         {n.tool && (
                           <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border text-sky-300">{n.tool}</span>
+                        )}
+                        {view.nodes.length > 1 && !(n.type === 'StartEvent' && view.nodes.filter((x) => x.type === 'StartEvent').length <= 1) && (
+                          <button
+                            type="button"
+                            onClick={() => setDraft((d) => (d ? removeDraftStep(d, n.id) : d))}
+                            aria-label={`Quitar paso ${n.title || typeLabel(n)}`}
+                            title="Quitar este paso manteniendo la continuidad del flujo"
+                            className="p-1.5 rounded-lg text-theme-text-muted hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/30 transition-colors cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
                       </li>
                     );

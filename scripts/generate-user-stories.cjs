@@ -1365,6 +1365,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Etiquetas «Sí», «No» y condiciones largas renderizan completas sin «...» ni clase truncate.\n2. SwimlaneNode omite candado, rotación y lápiz bajo ExportRenderContext conservándolos en el lienzo interactivo.\n3. Validado con exportStageU3.test.ts (V 03.15.07).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-153',
+      modulo: 'Generador Texto a BPMN (C7)',
+      titulo: 'Reconocimiento de áreas compuestas con «y» por prioridad, títulos sin deformar y vista previa editable',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que el generador reconozca nombres de áreas con «y» según prioridad (organigrama, carriles, catálogo, «:»), sin crear tareas falsas ni deformar títulos, y me permita editar títulos o quitar pasos en la vista previa manteniendo el flujo unido.',
+      criteriosAceptacion: '1. Áreas compuestas («Compras y Abastecimiento», «Administración y Finanzas») no se parten ni generan tareas fantasma.\n2. Prioridad organigrama vinculado → carriles → catálogo → «:», ignorando tildes y mayúsculas y conservando el nombre original.\n3. A.1 y A.2 generan 5 carriles, 21 figuras y 24 conectores (2 retornos) sin títulos deformados.\n4. Vista previa permite renombrar pasos y quitar pasos conservando conectores (V 03.15.08).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

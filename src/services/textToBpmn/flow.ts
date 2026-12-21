@@ -19,7 +19,14 @@ import {
 import { extractSla, extractTool, slaLabel } from './attributes';
 import { QUALITY_VERBS, TERMINAL_VERBS, capitalize, fold, toInfinitive } from './lexicon';
 import { isElseClause, splitIntoSentences, stripLeadingConnectors, type SourceSentence } from './normalize';
-import { extractRole, sameRole, type RoleCatalogEntry, type RoleMatch } from './roles';
+import {
+  extractDeclaredColonAreas,
+  extractRole,
+  isKnownAreaOrFragment,
+  sameRole,
+  type RoleCatalogEntry,
+  type RoleMatch
+} from './roles';
 
 export type WarningCode =
   | 'ROLE_INFERRED'
@@ -149,20 +156,37 @@ function similarity(a: string, b: string): number {
   return inter / Math.min(A.size, B.size);
 }
 
-/** Separa "acción y acción" solo donde empieza un bucle, un cierre, un control o un rol distinto. */
-export function splitSegments(action: string): string[] {
+/** Separa "acción y acción" solo donde empieza un bucle, un cierre, un control o un rol distinto, sin partir áreas conocidas con "y". */
+export function splitSegments(action: string, catalog: RoleCatalogEntry[] = []): string[] {
   const parts: string[] = [];
-  let rest = action.trim();
+  const rest = action.trim();
   const splitter = /\s+(?:y|e)\s+/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = splitter.exec(rest))) {
+    const leftSlice = rest.slice(last, m.index).trim();
     const after = rest.slice(m.index + m[0].length);
+
+    // Si la "y"/"e" forma parte de un área reconocida al comienzo del segmento actual (ej. "Compras y Abastecimiento: ..."), no dividir aquí.
+    const segmentRoleSpan = extractRole(rest.slice(last), catalog);
+    if (segmentRoleSpan.role) {
+      const idxInSlice = fold(rest.slice(last)).indexOf(fold(segmentRoleSpan.role.name));
+      const matchedNameLen = segmentRoleSpan.role.name.length;
+      if (idxInSlice >= 0 && m.index - last >= idxInSlice && m.index - last < idxInSlice + matchedNameLen) {
+        continue;
+      }
+    }
+
+    // Nunca partir si el fragmento izquierdo quedaría solo como parte de un área conocida sin acción/verbo.
+    if (leftSlice && isKnownAreaOrFragment(leftSlice, catalog)) {
+      continue;
+    }
+
     const firstWords = after.split(/\s+/);
     const w0 = fold(firstWords[0] || '');
     const verbWord = w0 === 'se' ? firstWords[1] || '' : firstWords[0] || '';
     const verb = toInfinitive(verbWord);
-    const startsRole = /^[A-ZÁÉÍÓÚÑ]/.test(after) && extractRole(after).role !== null;
+    const startsRole = /^[A-ZÁÉÍÓÚÑ]/.test(after) && extractRole(after, catalog).role !== null;
     const isBoundary =
       LOOP_RE.test(after) ||
       REPEAT_RE.test(after) ||
@@ -176,13 +200,18 @@ export function splitSegments(action: string): string[] {
     }
   }
   parts.push(rest.slice(last).trim());
-  rest = '';
   return parts.filter(Boolean);
 }
 
 export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []): DraftDiagram | null {
   const sentences = splitIntoSentences(rawText);
   if (sentences.length === 0) return null;
+
+  // Combinar fuentes de áreas con prioridad: catálogo recibido (organigrama/carriles/ABM, prioridad 1..3) → áreas "Área:" del texto (prioridad 4).
+  const declaredColon = extractDeclaredColonAreas(sentences).filter(
+    (col) => !catalog.some((c) => fold(c.organizationUnit || c.name) === fold(col.name))
+  );
+  const effectiveCatalog: RoleCatalogEntry[] = [...catalog, ...declaredColon];
 
   const lanes: DraftLane[] = [];
   const nodes: DraftNode[] = [];
@@ -201,7 +230,9 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
     if (!role) return { key: lastLaneKey, inferred: true };
     let lane = lanes.find((l) => sameRole(l.name, role.name));
     if (!lane) {
-      lane = { key: `lane_${lanes.length + 1}`, name: role.name, catalog: role.catalog };
+      // No arrastrar al atributo responsable áreas sintéticas detectadas solo desde texto ":" (priority 4)
+      const persistedCatalog = role.catalog && (role.catalog.priority ?? 3) <= 3 ? role.catalog : undefined;
+      lane = { key: `lane_${lanes.length + 1}`, name: role.name, catalog: persistedCatalog };
       lanes.push(lane);
     }
     lastLaneKey = lane.key;
@@ -256,13 +287,19 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
   };
 
   const makeTask = (segment: string, inherited: { key: string | null; inferred: boolean }, sentence: string, stepNumber: number) => {
-    const { role, action } = extractRole(segment, catalog);
+    const { role, action } = extractRole(segment, effectiveCatalog);
     const lane = role ? laneFor(role) : inherited;
     const { text: noSla, sla } = extractSla(action);
     const { text: withActor, tool } = extractTool(noSla);
     const type = classifyTask(withActor, sentence, !lane.inferred);
-    const clean = withActor.replace(SYSTEM_ACTOR_RE, '');
+    const clean = withActor.replace(SYSTEM_ACTOR_RE, '').trim();
+    if (!clean || isKnownAreaOrFragment(clean, effectiveCatalog)) {
+      return null;
+    }
     const title = buildTitle(clean) || capitalize(clean).slice(0, MAX_TITLE_CHARS);
+    if (!title || isKnownAreaOrFragment(title, effectiveCatalog)) {
+      return null;
+    }
     return addNode({
       type,
       title,
@@ -310,7 +347,7 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
     let laneCtx = inherited;
     let hasTask = false;
     let lastAction: string | undefined;
-    const segments = splitSegments(body);
+    const segments = splitSegments(body, effectiveCatalog);
     for (let s = 0; s < segments.length; s++) {
       const seg = segments[s].replace(/^(?:y|e)\s+/i, '').trim();
       const plain = seg.replace(/[.]$/, '');
@@ -353,7 +390,7 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
       }
 
       // Verbo de cierre ("se archiva el expediente", "archiva el expediente") en una rama o en el último paso
-      const { role: segRole, action: segAction } = extractRole(plain, catalog);
+      const { role: segRole, action: segAction } = extractRole(plain, effectiveCatalog);
       const verb = leadingVerb(segAction);
       const terminal = TERMINAL_VERBS.has(verb) && (opts.inBranch || (opts.isLastSentence && s === segments.length - 1));
       if (terminal) {
@@ -364,6 +401,7 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
       }
 
       const id = makeTask(plain, laneCtx, sentence, stepNumber);
+      if (!id) continue;
       const created = nodes[nodes.length - 1];
       lastAction = created.action;
       laneCtx = { key: created.laneKey, inferred: created.laneInferred };
@@ -595,7 +633,7 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
       if (decision) {
         closeGroup();
         ensureStart(src.stepNumber);
-        const { role } = extractRole(`${decision[1].trim()} decide`, catalog);
+        const { role } = extractRole(`${decision[1].trim()} decide`, effectiveCatalog);
         const lane = role ? laneFor(role) : { key: lastLaneKey, inferred: true };
         openGroup(src.stepNumber, lane.key, conditionToQuestion(decision[3]), sentence);
         return;
@@ -622,12 +660,12 @@ export function parseToDraft(rawText: string, catalog: RoleCatalogEntry[] = []):
       ensureStart(src.stepNumber);
 
       // --- Paralelo: marca explícita o dos roles distintos unidos por "y"
-      const { role: mainRole, action: mainAction } = extractRole(clause, catalog);
-      const segments = splitSegments(clause);
-      const roleSegments = segments.filter((seg) => extractRole(seg, catalog).role !== null);
-      const distinctRoles = new Set(roleSegments.map((seg) => fold(extractRole(seg, catalog).role!.name)));
+      const { role: mainRole, action: mainAction } = extractRole(clause, effectiveCatalog);
+      const segments = splitSegments(clause, effectiveCatalog);
+      const roleSegments = segments.filter((seg) => extractRole(seg, effectiveCatalog).role !== null);
+      const distinctRoles = new Set(roleSegments.map((seg) => fold(extractRole(seg, effectiveCatalog).role!.name)));
       if ((parallel && segments.length >= 2) || (distinctRoles.size >= 2 && roleSegments.length === segments.length)) {
-        const firstLane = laneFor(extractRole(segments[0], catalog).role);
+        const firstLane = laneFor(extractRole(segments[0], effectiveCatalog).role);
         const splitId = addNode({
           type: 'ParallelGateway',
           title: 'En paralelo',
