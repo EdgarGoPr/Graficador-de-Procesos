@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.2 – Métricas Unificadas, Exclusión de Carriles/Uniones y Plazos en Español (`C6` · 2026-12-21) · `PST-147`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por unificación del conteo de etapas, filas RACI, controles QC, tiempo de ciclo (`D1`) y formato español de plazos (`fix`).
+
+**Qué cambió**
+- **Cálculo único y plazos en español (`src/services/leadTimeCalculator.ts`):** `computeUnifiedProcessStats` y `calculateTotalLeadTime` aplican la regla `D1` (`8 h = 1 día hábil` redondeando hacia arriba) excluyendo carriles, notas y SLAs deshabilitados (`enabled === false`); `formatSlaDurationEs` formatea `"24 horas"`, `"5 días hábiles"`, `"2 días hábiles"` sin unidades técnicas (`HOURS`/`BUSINESS_DAYS`) ni sufijos ISO (`(PT24H)`).
+- **Secuencia sin carriles ni compuertas de unión (`src/services/topologicalSort.ts`):** `generateTechnicalReport` excluye `PoolLane`, `StickyNote` y compuertas de unión (`in > 1 && out <= 1`) de `chronologicalSteps` (`19` pasos en Compras), cuenta controles `QualityCheckpointEvent` (`2` QC) y omite títulos vacíos de compuertas en `decisionGateways` y condiciones previas.
+- **Matriz RACI (`src/services/raciCalculator.ts`):** excluye `ParallelGateway`, compuertas de unión y decisiones sin título manteniendo las decisiones con título (`16` filas en Compras).
+- **Vistas y exportaciones alineadas (`TechnicalReportView.tsx`, `pdfFullManualExportService.ts`, `docxExportService.ts`, `server/routes/projects.ts`):** la Vista Previa, el Manual PDF, el Word y el Listado comparten las mismas métricas (`21` elementos, `19` etapas, `10` días hábiles / `80` horas, `2` QC, `0` riesgos en Compras).
+- **Tests (`tests-client/processMetricsC6.test.ts`):** validación integral de los valores esperados en Compras A.3 y regla `D1`.
+
 ## 3.15.1 – Flujograma Secuencial con Detección de Retornos (`C1` · 2026-12-21) · `PST-146`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por corrección del cálculo de niveles del flujograma secuencial ante ciclos/retornos (`fix`).

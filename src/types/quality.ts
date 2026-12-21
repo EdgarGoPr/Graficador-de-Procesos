@@ -42,6 +42,8 @@ export interface TechnicalReportSummary {
   totalDirectCycleTimeHours: number;
   totalDirectCycleTimeDays: number;
   maxLegalPrescriptionDays: number;
+  totalElementsCount?: number;
+  checkpointCount?: number;
   sipocEntries: SipocEntry[];
   chronologicalSteps: ChronologicalStep[];
   riskMatrix: RiskControlRow[];
@@ -63,6 +65,7 @@ export interface ChronologicalStep {
   deliverables: string;
   legalArticle: string;
   qualityCheck?: string;
+  isQualityControl?: boolean;
 }
 
 export interface DecisionGatewayReport {

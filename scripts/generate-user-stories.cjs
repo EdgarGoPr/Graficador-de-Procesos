@@ -1311,6 +1311,15 @@ function generateExcel() {
       criteriosAceptacion: '1. detectFlowchartBackEdges identifica retornos por DFS desde StartEvent y los excluye solo del cálculo de rangos.\n2. En el lienzo interactivo los retornos se dibujan como línea ámbar punteada sin cruzar las tarjetas y sin variar procesos sin retornos.\n3. FlowchartPrintDocument comparte computeFlowchartLayout e indica cada retorno con texto "Vuelve a ...".\n4. Verificado en flowchartLayout.test.ts con casos A.3, A.4 y A.5 (V 03.15.01).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-147',
+      modulo: 'Reportes, RACI, Manual y Listado (C6)',
+      titulo: 'Unificación de métricas, secuencia sin carriles/uniones, RACI sin paralelos y plazos en español',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que el listado, la vista previa, el manual PDF, la RACI y el Word cuenten las mismas etapas, controles, riesgos y tiempo de ciclo y muestren los plazos en español limpio.',
+      criteriosAceptacion: '1. generateTechnicalReport excluye PoolLane, StickyNote y compuertas de unión, cuenta QualityCheckpointEvent y omite títulos vacíos de compuertas.\n2. computeRaciMatrix excluye ParallelGateway, compuertas de unión y decisiones sin título.\n3. Tiempo de ciclo unificado con D1 (8 h = 1 día hábil hacia arriba) y formatSlaDurationEs en español.\n4. Validado con processMetricsC6.test.ts sobre caso Compras A.3 (V 03.15.02).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

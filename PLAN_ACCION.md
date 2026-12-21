@@ -3873,5 +3873,9 @@ Al revisar el código de [pdfDiagramExportService.ts](file:///d:/Proyectos/Grafi
 - **Causa confirmada:** Ambos archivos asignaban rangos mediante BFS *longest-path* con límite `MAX_VISITS` sin detectar aristas de retorno (`back-edges`), por lo que los lazos de retorno incrementaban los rangos del ciclo y desplazaban nodos tempranos al final y el `FIN-01` al medio.
 - **Cambio mínimo aplicado:** Detección de retornos vía DFS desde `StartEvent` (o raíces sin entradas) excluyéndolos únicamente del cálculo de rangos/capas en ambos modos, trazado lateral ámbar punteado en lienzo interactivo e indicación `"Vuelve a ..."` en vista paginada.
 
-### 48.4. Siguiente punto en espera de aprobación (`C6` — Pasos e indicadores mal contados)
-- *En espera de aprobación del usuario para diagnosticar y proponer cambio mínimo.*
+### 48.4. Segundo punto a intervenir (`C6` — Pasos e indicadores mal contados)
+- **Estado:** ✅ Implementado en `V 3.15.2` (`PST-147`), pendiente de revisión en pantalla y aprobación de Edgar para avanzar a `C4`.
+- **Archivos modificados:** [leadTimeCalculator.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/leadTimeCalculator.ts), [quality.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/types/quality.ts), [topologicalSort.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/topologicalSort.ts), [raciCalculator.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/raciCalculator.ts), [TechnicalReportView.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/report/TechnicalReportView.tsx), [pdfFullManualExportService.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/pdfFullManualExportService.ts), [docxExportService.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/docxExportService.ts), [server/routes/projects.ts](file:///d:/Proyectos/Graficador-de-Procesos/server/routes/projects.ts) y [processMetricsC6.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/processMetricsC6.test.ts).
+
+### 48.5. Siguiente punto en espera (`C4` — Datos que nadie cargó)
+- *Pendiente de aprobación de Edgar para diagnosticar y proponer cambio mínimo tras validar `C6`.*

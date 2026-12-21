@@ -2,8 +2,17 @@ import { Node, Edge } from '@xyflow/react';
 import { BpmnNodeData, SequenceFlowData, PoolDefinition } from '../types/process';
 import { ChronologicalStep, DecisionGatewayReport, RiskControlRow, SystemRoleMapping, TechnicalReportSummary } from '../types/quality';
 import { generateSipocMatrix } from './sipocEngine';
-import { calculateTotalLeadTime } from './leadTimeCalculator';
+import { computeUnifiedProcessStats, formatSlaDurationEs, isFunctionalProcessNode } from './leadTimeCalculator';
 import { ProjectDocumentControl } from '../types/project';
+
+function isGatewayNode(node: Node<BpmnNodeData>): boolean {
+  const t = node.type || node.data?.nodeType;
+  return t === 'ExclusiveGateway' || t === 'ParallelGateway';
+}
+
+function isJoinGatewayNode(node: Node<BpmnNodeData>, inCount: number, outCount: number): boolean {
+  return isGatewayNode(node) && inCount > 1 && outCount <= 1;
+}
 
 /**
  * Topological Sort & Technical Specification Generator (ISO 19510 + ISO 9001)
@@ -22,28 +31,38 @@ export function generateTechnicalReport(
     });
   });
 
-  // 2. Build In-Degree & Adjacency List for Kahn's Algorithm
+  // 2. Build In-Degree & Adjacency List for Kahn's Algorithm (solo elementos funcionales: sin PoolLane ni StickyNote)
+  const functionalNodes = nodes.filter(isFunctionalProcessNode);
+  const functionalIds = new Set(functionalNodes.map((n) => n.id));
+  const functionalEdges = edges.filter((e) => functionalIds.has(e.source) && functionalIds.has(e.target));
+
   const inDegree = new Map<string, number>();
+  const initialInCount = new Map<string, number>();
+  const initialOutCount = new Map<string, number>();
   const adj = new Map<string, string[]>();
   const incomingEdgesMap = new Map<string, Edge<SequenceFlowData>[]>();
 
-  nodes.forEach(n => {
+  functionalNodes.forEach(n => {
     inDegree.set(n.id, 0);
+    initialInCount.set(n.id, 0);
+    initialOutCount.set(n.id, 0);
     adj.set(n.id, []);
     incomingEdgesMap.set(n.id, []);
   });
 
-  edges.forEach(e => {
+  functionalEdges.forEach(e => {
     if (adj.has(e.source) && inDegree.has(e.target)) {
       adj.get(e.source)!.push(e.target);
       inDegree.set(e.target, (inDegree.get(e.target) || 0) + 1);
+      initialInCount.set(e.target, (initialInCount.get(e.target) || 0) + 1);
+      initialOutCount.set(e.source, (initialOutCount.get(e.source) || 0) + 1);
       incomingEdgesMap.get(e.target)!.push(e);
     }
   });
 
   // 3. Kahn's Topological Order traversal
   const queue: string[] = [];
-  nodes.forEach(n => {
+  functionalNodes.forEach(n => {
     if ((inDegree.get(n.id) || 0) === 0) {
       queue.push(n.id);
     }
@@ -51,8 +70,8 @@ export function generateTechnicalReport(
 
   // Sort queue by x-coordinate to maintain natural left-to-right flow for parallel starts
   queue.sort((a, b) => {
-    const nodeA = nodes.find(n => n.id === a);
-    const nodeB = nodes.find(n => n.id === b);
+    const nodeA = functionalNodes.find(n => n.id === a);
+    const nodeB = functionalNodes.find(n => n.id === b);
     return (nodeA?.position.x || 0) - (nodeB?.position.x || 0);
   });
 
@@ -76,19 +95,23 @@ export function generateTechnicalReport(
   }
 
   // Add any unvisited nodes (e.g. disconnected components or cyclic loops)
-  nodes.forEach(n => {
+  functionalNodes.forEach(n => {
     if (!visited.has(n.id)) {
       sortedNodeIds.push(n.id);
     }
   });
 
-  // 4. Chronological Step generation
+  // 4. Chronological Step generation (sin carriles ni compuertas de unión)
   const chronologicalSteps: ChronologicalStep[] = [];
   let stepIndex = 1;
 
   sortedNodeIds.forEach(id => {
-    const node = nodes.find(n => n.id === id);
+    const node = functionalNodes.find(n => n.id === id);
     if (!node || !node.data) return;
+
+    const inCount = initialInCount.get(node.id) || 0;
+    const outCount = initialOutCount.get(node.id) || 0;
+    if (isJoinGatewayNode(node, inCount, outCount)) return;
 
     const data = node.data;
     const laneInfo = laneMap.get(data.laneId) || {
@@ -102,20 +125,21 @@ export function generateTechnicalReport(
     let precedingConditions = '';
     if (incoming.length > 0) {
       precedingConditions = incoming.map(e => {
-        const srcNode = nodes.find(sn => sn.id === e.source);
+        const srcNode = functionalNodes.find(sn => sn.id === e.source);
         const cond = e.data?.conditionText ? ` (${e.data.conditionText})` : '';
-        return `${srcNode?.data?.standardId || 'Nodo'} - ${srcNode?.data?.title || ''}${cond}`;
+        const srcTitle = srcNode?.data?.title?.trim();
+        const srcId = srcNode?.data?.standardId || 'Nodo';
+        return srcTitle ? `${srcId} - ${srcTitle}${cond}` : `${srcId}${cond}`;
       }).join('; ');
     } else {
       precedingConditions = 'Recepción inicial / Trámite de inicio';
     }
 
-    let slaFormatted = 'Inmediato / Sin plazo perentorio';
-    if (data.slaDuration) {
-      const unitLabel = data.slaDuration.unit === 'BUSINESS_DAYS' ? 'días hábiles'
-        : data.slaDuration.unit === 'CALENDAR_DAYS' ? 'días corridos' : 'horas';
-      slaFormatted = `${data.slaDuration.value} ${unitLabel} (${data.slaDuration.iso8601String})`;
-    }
+    const slaFormatted = formatSlaDurationEs(data.slaDuration) || 'Inmediato / Sin plazo perentorio';
+    const isQualityControl =
+      node.type === 'QualityCheckpointEvent' ||
+      data.nodeType === 'QualityCheckpointEvent' ||
+      Boolean(data.qualityCheckpoint);
 
     chronologicalSteps.push({
       stepNumber: stepIndex++,
@@ -130,7 +154,8 @@ export function generateTechnicalReport(
       precedingConditions,
       deliverables: (data.outputs && data.outputs.length > 0) ? data.outputs.join(', ') : 'Pase a siguiente etapa',
       legalArticle: data.legalFramework || 'Conforme normativa general',
-      qualityCheck: data.qualityCheckpoint ? `${data.qualityCheckpoint.checkpointCode}: ${data.qualityCheckpoint.inspectionCriteria}` : undefined
+      qualityCheck: data.qualityCheckpoint ? `${data.qualityCheckpoint.checkpointCode}: ${data.qualityCheckpoint.inspectionCriteria}` : undefined,
+      isQualityControl
     });
   });
 
@@ -156,34 +181,43 @@ export function generateTechnicalReport(
     }
   });
 
-  // 6. Decision Gateways Matrix
+  // 6. Decision Gateways Matrix (solo compuertas de decisión con título y no de unión)
   const decisionGateways: DecisionGatewayReport[] = [];
-  nodes.filter(n => n.data?.nodeType.includes('Gateway')).forEach(gw => {
-    const laneInfo = laneMap.get(gw.data.laneId);
-    const outgoing = edges.filter(e => e.source === gw.id);
-    const resolutionOptions = outgoing.map(e => {
-      const targetNode = nodes.find(tn => tn.id === e.target);
-      return {
-        targetStep: `${targetNode?.data?.standardId || 'TSK'} - ${targetNode?.data?.title || 'Destino'}`,
-        condition: e.data?.conditionText || 'Por defecto / Sin condición explícita',
-        outcomeType: targetNode?.data?.gatewayResolutionType || 'Resolución procesal'
-      };
-    });
+  functionalNodes
+    .filter(n => {
+      const gwTitle = n.data?.title?.trim();
+      const inCount = initialInCount.get(n.id) || 0;
+      const outCount = initialOutCount.get(n.id) || 0;
+      return isGatewayNode(n) && !isJoinGatewayNode(n, inCount, outCount) && Boolean(gwTitle);
+    })
+    .forEach(gw => {
+      const laneInfo = laneMap.get(gw.data.laneId);
+      const outgoing = functionalEdges.filter(e => e.source === gw.id);
+      const resolutionOptions = outgoing.map(e => {
+        const targetNode = functionalNodes.find(tn => tn.id === e.target);
+        const tgtTitle = targetNode?.data?.title?.trim();
+        const tgtId = targetNode?.data?.standardId || 'TSK';
+        return {
+          targetStep: tgtTitle ? `${tgtId} - ${tgtTitle}` : tgtId,
+          condition: e.data?.conditionText || 'Por defecto / Sin condición explícita',
+          outcomeType: targetNode?.data?.gatewayResolutionType || 'Resolución procesal'
+        };
+      });
 
-    decisionGateways.push({
-      standardId: gw.data.standardId || 'GTW',
-      gatewayTitle: gw.data.title,
-      gatewayType: gw.data.nodeType,
-      evaluatingRole: laneInfo?.roleName || 'Autoridad Competente',
-      resolutionOptions
+      decisionGateways.push({
+        standardId: gw.data.standardId || 'GTW',
+        gatewayTitle: gw.data.title.trim(),
+        gatewayType: gw.data.nodeType,
+        evaluatingRole: laneInfo?.roleName || 'Autoridad Competente',
+        resolutionOptions
+      });
     });
-  });
 
   // 7. Systems and Roles Mapping
   const systemsAndRoles: SystemRoleMapping[] = [];
   pools.forEach(p => {
     p.lanes.forEach(l => {
-      const laneNodes = nodes.filter(n => n.data?.laneId === l.id);
+      const laneNodes = functionalNodes.filter(n => n.data?.laneId === l.id);
       const systems = Array.from(new Set(laneNodes.map(n => n.data.itSystem || l.system).filter(Boolean)));
       systemsAndRoles.push({
         laneName: l.name,
@@ -194,9 +228,9 @@ export function generateTechnicalReport(
     });
   });
 
-  // 8. Lead Times
-  const leadTimes = calculateTotalLeadTime(nodes);
-  const sipocEntries = generateSipocMatrix(nodes, edges, pools);
+  // 8. Unified Metrics & SIPOC (C6)
+  const stats = computeUnifiedProcessStats(nodes);
+  const sipocEntries = generateSipocMatrix(functionalNodes, functionalEdges, pools);
 
   return {
     projectTitle: documentControl.documentTitle,
@@ -207,9 +241,11 @@ export function generateTechnicalReport(
     timestampUtc: new Date().toISOString(),
     objective: documentControl.processObjective,
     normativeFramework: documentControl.legalNormativeBasis,
-    totalDirectCycleTimeHours: leadTimes.totalHours,
-    totalDirectCycleTimeDays: leadTimes.businessDays,
+    totalDirectCycleTimeHours: stats.leadTime.totalHours,
+    totalDirectCycleTimeDays: stats.leadTime.businessDays,
     maxLegalPrescriptionDays: 365, // Plazo de prescripción de ley
+    totalElementsCount: stats.elementCount,
+    checkpointCount: stats.checkpointCount,
     sipocEntries,
     chronologicalSteps,
     riskMatrix,

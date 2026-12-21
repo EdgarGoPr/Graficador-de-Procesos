@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
 import { generateTechnicalReport } from '../../services/topologicalSort';
+import { formatSlaDurationEs, isFunctionalProcessNode } from '../../services/leadTimeCalculator';
 import { ProcessDiagramPrintView } from './ProcessDiagramPrintView';
 import {
   autoGenerateManualMetadataFromGraph,
@@ -57,7 +58,7 @@ export const TechnicalReportView: React.FC = () => {
 
     return defaultPool.lanes.map((lane) => {
       const laneNodes = currentProject.nodes
-        .filter((n) => n.type !== 'PoolLane' && (n.data?.laneId === lane.id || (!n.data?.laneId && lane.order === 0)))
+        .filter((n) => isFunctionalProcessNode(n) && (n.data?.laneId === lane.id || (!n.data?.laneId && lane.order === 0)))
         .sort((a, b) => (a.position?.x || 0) - (b.position?.x || 0));
 
       return {
@@ -582,7 +583,7 @@ export const TechnicalReportView: React.FC = () => {
                   Control de Calidad & Riesgos
                 </div>
                 <div className="text-xl font-bold text-[#10B981] mt-1 font-mono print:text-slate-900">
-                  {report.riskMatrix.length} Riesgos / {report.chronologicalSteps.filter(s => s.qualityCheck).length} QC
+                  {report.riskMatrix.length} Riesgos / {report.checkpointCount ?? report.chronologicalSteps.filter(s => s.isQualityControl || s.qualityCheck).length} QC
                 </div>
                 <div className="text-[10px] text-theme-text-muted mt-0.5 font-mono print:text-slate-600">
                   (Controles Mitigantes)
@@ -722,7 +723,7 @@ export const TechnicalReportView: React.FC = () => {
                               <div>
                                 <span className="block text-[9px] uppercase text-theme-text-muted/70 print:text-slate-500">Plazo / SLA</span>
                                 <span className="text-[#F59E0B] print:text-slate-800">
-                                  {data?.slaDuration ? `${data.slaDuration.value} ${data.slaDuration.unit}` : 'Inmediato'}
+                                  {formatSlaDurationEs(data?.slaDuration) || 'Inmediato'}
                                 </span>
                               </div>
                               <div>

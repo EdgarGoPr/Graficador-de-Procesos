@@ -31,11 +31,17 @@ interface ProjectMetrics {
 }
 
 export function computeMetrics(project: any): ProjectMetrics {
-  const nodes: any[] = Array.isArray(project?.nodes) ? project.nodes : [];
+  const rawNodes: any[] = Array.isArray(project?.nodes) ? project.nodes : [];
+  const nodes = rawNodes.filter((n) => {
+    const t = n?.type || n?.data?.nodeType;
+    return t !== 'PoolLane' && t !== 'StickyNote';
+  });
   let totalHours = 0;
   for (const n of nodes) {
     const sla = n?.data?.slaDuration;
+    if (!sla || sla.enabled === false) continue;
     const value = Number(sla?.value) || 0;
+    if (value <= 0) continue;
     if (sla?.unit === 'HOURS') totalHours += value;
     else if (sla?.unit === 'BUSINESS_DAYS') totalHours += value * 8;
     else if (sla?.unit === 'CALENDAR_DAYS') totalHours += value * 24;
@@ -44,7 +50,7 @@ export function computeMetrics(project: any): ProjectMetrics {
     nodeCount: nodes.length,
     totalLeadTimeMinutes: Math.round(totalHours * 60),
     riskCount: nodes.reduce((acc, n) => acc + (Array.isArray(n?.data?.operationalRisks) ? n.data.operationalRisks.length : 0), 0),
-    checkpointCount: nodes.filter((n) => n?.data?.qualityCheckpoint || n?.data?.nodeType === 'QualityCheckpointEvent').length
+    checkpointCount: nodes.filter((n) => n?.data?.qualityCheckpoint || n?.type === 'QualityCheckpointEvent' || n?.data?.nodeType === 'QualityCheckpointEvent').length
   };
 }
 
@@ -107,7 +113,7 @@ function rowToSummary(r: any, user: DbUser) {
     updatedAt: toIso(r.updated_at),
     nodeCount: Number(r.node_count) || 0,
     totalLeadTimeHours: Math.round((minutes / 60) * 10) / 10,
-    totalLeadTimeBusinessDays: Math.round((minutes / (60 * 8)) * 10) / 10,
+    totalLeadTimeBusinessDays: minutes > 0 ? Math.ceil(minutes / (60 * 8)) : 0,
     riskCount: Number(r.risk_count) || 0,
     checkpointCount: Number(r.checkpoint_count) || 0
   };

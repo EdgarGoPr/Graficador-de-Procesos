@@ -55,9 +55,12 @@ export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile)
     `Toda actuación dentro del procedimiento "${dc.documentTitle}" debe registrarse en los sistemas oficiales dejando trazabilidad de fecha, hora y responsable.`,
     `Los plazos de nivel de servicio (SLA) definidos en cada etapa revisten carácter obligatorio; cualquier desvío superior al 75% del plazo deberá ser informado al responsable del proceso (${dc.authorName}).`
   ];
-  if (gateways.length > 0) {
+  const titledGateways = gateways
+    .map((g) => g.data?.title?.trim())
+    .filter((t): t is string => Boolean(t));
+  if (titledGateways.length > 0) {
     autoPolicies.push(
-      `Las decisiones operativas en las ${gateways.length} compuerta(s) de control (${gateways.map((g) => g.data?.title).join(', ')}) deberán contar con fundamentación documental previa a su derivación.`
+      `Las decisiones operativas en las ${titledGateways.length} compuerta(s) de control (${titledGateways.join(', ')}) deberán contar con fundamentación documental previa a su derivación.`
     );
   }
   const checkpoints = workNodes.filter((n) => n.data?.qualityCheckpoint || n.type === 'QualityCheckpointEvent');
@@ -275,7 +278,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     },
     {
       label: 'CONTROLES Y RIESGOS',
-      val: `${report.chronologicalSteps.filter((s) => Boolean(s.qualityCheck)).length} QC / ${report.riskMatrix.length} Riesgos`
+      val: `${report.checkpointCount ?? report.chronologicalSteps.filter((s) => s.isQualityControl || Boolean(s.qualityCheck)).length} QC / ${report.riskMatrix.length} Riesgos`
     }
   ];
 

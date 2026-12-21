@@ -1,11 +1,18 @@
 import { ProcessProjectFile } from '../types/project';
+import { generateTechnicalReport } from './topologicalSort';
+import { isFunctionalProcessNode } from './leadTimeCalculator';
 
 /**
  * Exports formal Technical Procedure Manual as an editable Microsoft Word document (.doc / .docx compatible HTML package)
  */
 export function downloadDocxManual(project: ProcessProjectFile) {
   const docControl = project.documentControl;
-  const nodes = project.nodes.filter((n) => n.type !== 'PoolLane' && n.type !== 'StickyNote');
+  const nodes = project.nodes.filter(isFunctionalProcessNode);
+  const report = generateTechnicalReport(docControl, project.nodes, project.edges || [], project.pools || []);
+  const stepNodeMap = new Map(nodes.map((n) => [n.data?.standardId, n]));
+  const cycleText = report.totalDirectCycleTimeDays > 0
+    ? `${report.totalDirectCycleTimeDays} días hábiles (${report.totalDirectCycleTimeHours} horas)`
+    : `${report.totalDirectCycleTimeHours} horas`;
 
   const content = `
 <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -41,6 +48,13 @@ export function downloadDocxManual(project: ProcessProjectFile) {
         </td>
       </tr>
     </table>
+    <div style="margin-top: 8pt; padding-top: 6pt; border-top: 1pt solid #cbd5e1; font-size: 9pt; color: #334155;">
+      <strong>Tiempo de ciclo:</strong> ${cycleText} &nbsp;|&nbsp;
+      <strong>Elementos:</strong> ${report.totalElementsCount ?? nodes.length} &nbsp;|&nbsp;
+      <strong>Etapas:</strong> ${report.chronologicalSteps.length} &nbsp;|&nbsp;
+      <strong>Controles (QC):</strong> ${report.checkpointCount ?? 0} &nbsp;|&nbsp;
+      <strong>Riesgos:</strong> ${report.riskMatrix.length}
+    </div>
   </div>
 
   <h2>1. Objetivo y Alcance</h2>
@@ -57,22 +71,27 @@ export function downloadDocxManual(project: ProcessProjectFile) {
       <tr>
         <th style="width: 60pt;">ID</th>
         <th>Actividad / Descripción</th>
-        <th style="width: 120pt;">Responsable</th>
-        <th style="width: 90pt;">Sistema TI</th>
+        <th style="width: 110pt;">Responsable</th>
+        <th style="width: 85pt;">Sistema TI</th>
+        <th style="width: 85pt;">Plazo / SLA</th>
       </tr>
     </thead>
     <tbody>
-      ${nodes.map((node) => `
+      ${report.chronologicalSteps.map((step) => {
+        const matchedNode = stepNodeMap.get(step.standardId);
+        return `
         <tr>
-          <td><span class="badge">${node.data?.standardId || 'ID'}</span></td>
+          <td><span class="badge">${step.standardId}</span></td>
           <td>
-            <strong>${node.data?.title || 'Actividad'}</strong><br/>
-            <span style="font-size: 9pt; color: #475569;">${node.data?.description || ''}</span>
+            <strong>${step.title || 'Actividad'}</strong><br/>
+            <span style="font-size: 9pt; color: #475569;">${matchedNode?.data?.description || ''}</span>
           </td>
-          <td>${node.data?.roleName || 'Responsable de Área'}</td>
-          <td>${node.data?.itSystem || 'Sistema General'}</td>
+          <td>${step.role || 'Responsable de Área'}</td>
+          <td>${matchedNode?.data?.itSystem || step.itSystem || 'Sistema General'}</td>
+          <td>${step.sla}</td>
         </tr>
-      `).join('')}
+      `;
+      }).join('')}
     </tbody>
   </table>
 
@@ -113,6 +132,13 @@ export function downloadDocxManual(project: ProcessProjectFile) {
         </td>
       </tr>
     </table>
+    <div style="margin-top: 8pt; padding-top: 6pt; border-top: 1pt solid #cbd5e1; font-size: 9pt; color: #334155;">
+      <strong>Tiempo de ciclo:</strong> ${cycleText} &nbsp;|&nbsp;
+      <strong>Elementos:</strong> ${report.totalElementsCount ?? nodes.length} &nbsp;|&nbsp;
+      <strong>Etapas:</strong> ${report.chronologicalSteps.length} &nbsp;|&nbsp;
+      <strong>Controles (QC):</strong> ${report.checkpointCount ?? 0} &nbsp;|&nbsp;
+      <strong>Riesgos:</strong> ${report.riskMatrix.length}
+    </div>
   </div>
 </body>
 </html>

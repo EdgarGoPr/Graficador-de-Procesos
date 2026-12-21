@@ -3,11 +3,11 @@ import { BpmnNodeData, SequenceFlowData, PoolDefinition } from '../types/process
 import { RaciAccountableWarning, RaciMatrixData, RaciTaskRow, RaciRoleType } from '../types/raci';
 import * as XLSX from 'xlsx';
 
-const EXCLUDED_RACI_TYPES = new Set(['PoolLane', 'StickyNote', 'StartEvent', 'EndEvent']);
+const EXCLUDED_RACI_TYPES = new Set(['PoolLane', 'StickyNote', 'StartEvent', 'EndEvent', 'ParallelGateway']);
 
 export function computeRaciMatrix(
   nodes: Node<BpmnNodeData>[],
-  _edges: Edge<SequenceFlowData>[],
+  edges: Edge<SequenceFlowData>[],
   pools: PoolDefinition[],
   raciOverrides?: Record<string, Record<string, RaciRoleType>>
 ): RaciMatrixData {
@@ -21,9 +21,27 @@ export function computeRaciMatrix(
     colorHex: lane.colorHex || '#3B82F6'
   }));
 
-  // Solo actividades (tareas, subprocesos, controles de calidad y decisiones): se excluyen carriles, notas e inicio/fin.
+  const incomingCount = new Map<string, number>();
+  const outgoingCount = new Map<string, number>();
+  edges.forEach((e) => {
+    incomingCount.set(e.target, (incomingCount.get(e.target) || 0) + 1);
+    outgoingCount.set(e.source, (outgoingCount.get(e.source) || 0) + 1);
+  });
+
+  // Solo actividades, controles de calidad y decisiones con título; excluir carriles, notas, inicio/fin,
+  // compuertas paralelas y compuertas de unión (C6).
   const taskNodes = nodes
-    .filter((n) => !EXCLUDED_RACI_TYPES.has(n.type || n.data?.nodeType || ''))
+    .filter((n) => {
+      const nodeType = n.type || n.data?.nodeType || '';
+      if (EXCLUDED_RACI_TYPES.has(nodeType)) return false;
+      if (nodeType === 'ExclusiveGateway') {
+        const inC = incomingCount.get(n.id) || 0;
+        const outC = outgoingCount.get(n.id) || 0;
+        const isJoin = inC > 1 && outC <= 1;
+        if (isJoin || !n.data?.title?.trim()) return false;
+      }
+      return true;
+    })
     .sort((a, b) => (a.position?.x || 0) - (b.position?.x || 0));
 
   const statsByRole: Record<string, { R: number; A: number; C: number; I: number }> = {};
