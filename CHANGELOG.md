@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.6 – Puntas de Flecha Vectoriales Visibles y con Color Heredado en Lienzo, PNG y PDF Multi-Hoja (`C2` · 2026-12-21) · `PST-151`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 2** (`fix`) para mostrar la punta direccional en el destino de todo conector de flujo de secuencia en lienzo, PNG y PDF multi-hoja.
+
+**Qué cambió**
+- **Cálculo geométrico de punta de flecha (`src/utils/edgeArrowhead.ts`):** `extractPathArrivalVector` y `computeArrowheadPath` calculan el punto final y tangente de llegada de cualquier trazado SVG (curvo o ortogonal, avance o retorno) con respaldo por `targetPosition` y retroceso configurable (`tipBackoffPx`).
+- **Renderizado unificado en `SequenceFlowEdge.tsx`:** todo conector no asociativo (`!data?.isAssociation`, existentes o creados a mano) dibuja su punta vectorial heredando dinámicamente el color del conector (`defaultStroke` en tema claro/oscuro, selección y color personalizado), despejada `2 px` del círculo `<Handle>` en el lienzo y apoyada en el borde real de la figura en exportaciones PNG y PDF multi-hoja.
+- **Tests (`tests-client/edgeArrowheadC2.test.ts`):** validación sobre trazados curvos, ortogonales, retornos hacia atrás, casos degenerados y flujo de 24 conectores.
+
 ## 3.15.5 – Ancho Máximo `320 px` (`D4`) con Salto de Línea, Medición Real en Auto-Ordenar y `+`, y Resguardo del Encabezado de Carril (`C3` · 2026-12-21) · `PST-150`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 2** (`fix`) para evitar tarjetas encimadas o sobre el rótulo del carril al auto-ordenar o conectar elementos con `+`.

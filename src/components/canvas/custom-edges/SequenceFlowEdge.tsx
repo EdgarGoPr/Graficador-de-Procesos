@@ -17,6 +17,7 @@ import { useProjectStore } from '../../../store/useProjectStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { GripVertical } from 'lucide-react';
 import { useIsExportRender, useExportEdgeStyle } from '../../export/ExportRenderContext';
+import { computeArrowheadPath } from '../../../utils/edgeArrowhead';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const SequenceFlowEdge = memo(({
@@ -30,7 +31,6 @@ export const SequenceFlowEdge = memo(({
   sourcePosition,
   targetPosition,
   style = {},
-  markerEnd,
   data,
   selected: selectedProp
 }: EdgeProps<any>) => {
@@ -367,6 +367,13 @@ export const SequenceFlowEdge = memo(({
   const selectedEdgeId = useCanvasStore((state) => state.selectedEdgeId);
   const isEdgeSelected = !isExportRender && Boolean(selected || selectedEdgeId === id);
   const showHandles = !isExportRender && (isEdgeSelected || isHovered || draggingIndex !== null);
+  const arrowhead = !data?.isAssociation
+    ? computeArrowheadPath(edgePath, {
+        targetPosition,
+        strokeWidth: customWidth,
+        tipBackoffPx: isExportRender ? 0 : 2
+      })
+    : null;
 
   return (
     <>
@@ -389,7 +396,7 @@ export const SequenceFlowEdge = memo(({
       <BaseEdge
         id={id}
         path={edgePath}
-        markerEnd={data?.isAssociation ? undefined : markerEnd}
+        markerEnd={undefined}
         style={{
           ...style,
           strokeWidth: customWidth,
@@ -399,6 +406,20 @@ export const SequenceFlowEdge = memo(({
           transition: draggingIndex !== null || isDraggingLabel ? 'none' : 'stroke 0.15s, stroke-width 0.15s',
         }}
       />
+
+      {/* Directional Arrowhead in Target (inherits stroke color, clear of handles in canvas & snapped to border in PNG/PDF) */}
+      {arrowhead && (
+        <path
+          d={arrowhead.d}
+          className="react-flow__edge-path"
+          style={{
+            fill: defaultStroke,
+            stroke: 'none',
+            pointerEvents: 'none',
+            transition: draggingIndex !== null || isDraggingLabel ? 'none' : 'fill 0.15s',
+          }}
+        />
+      )}
 
       {/* Interactive Control Point Handles (zoom-compensated: >=24px hit area, 14px visible dot) */}
       {showHandles && (

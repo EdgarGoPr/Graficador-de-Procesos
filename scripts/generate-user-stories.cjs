@@ -1347,6 +1347,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Tarjetas de tarea, subproceso y control acotadas automáticamente a 320 px (D4) con salto de línea, respetando tamaños manuales.\n2. Auto-Ordenar y + calculan ubicaciones con las dimensiones reales medidas en memoria sin ensuciar el estado guardado al abrir.\n3. Evento de inicio y nodos nuevos respetan los 256 px del encabezado del carril horizontal.\n4. Validado con layoutGeometry.test.ts y Ctrl+Z restaurable (V 03.15.05).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-151',
+      modulo: 'Conectores y Exportación PNG/PDF (C2)',
+      titulo: 'Puntas de flecha visibles en el destino heredando el color del conector',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que todo conector de flujo de secuencia muestre una punta de flecha clara en el extremo destino con el mismo color de la línea y sin quedar tapada por los círculos de conexión, tanto en el lienzo como en PNG y PDF multi-hoja.',
+      criteriosAceptacion: '1. Todos los conectores no asociativos dibujan punta de flecha orientada al destino en curvo, ortogonal y retornos.\n2. Hereda color del tema claro/oscuro, estado seleccionado o color personalizado.\n3. Despejada del círculo de conexión en lienzo y apoyada en el borde real en PNG y PDF multi-hoja.\n4. Validado con edgeArrowheadC2.test.ts incluyendo caso de 24 conectores (V 03.15.06).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');
