@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.4 – Matrices SIPOC y RACI Tabulares, Orientación Apaisada Adaptativa y Firmantes sin Cortes en Manual PDF (`C5` · 2026-12-21) · `PST-149`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por refactorización tabular de las secciones SIPOC, RACI, Firmantes y foliado adaptable en el Manual PDF ISO 9001 (`fix`).
+
+**Qué cambió**
+- **Helpers puros de diagramación (`src/utils/pdfTableLayout.ts`):** `sanitizePdfText` reemplaza flechas Unicode fuera de WinAnsi (`➔`, `→`) evitando glifos rotos en `jsPDF`; `computeSipocTableColumns`, `planRaciTableBlocks`, `computeWrappedRowHeight` y `computeSignatureCardsHeight` calculan anchos, bloques horizontales y alturas multilínea.
+- **Matriz SIPOC tabular (`src/services/pdfFullManualExportService.ts`):** reemplaza la línea concatenada truncada en `splitLine[0]` por una tabla de 6 columnas (`ID`, `Proveedor`, `Entrada`, `Actividad`, `Salida`, `Cliente`) con ajuste de texto completo, alto dinámico y repetición de encabezado al cambiar de página.
+- **Matriz RACI tabular y apaisada adaptativa (`src/services/pdfFullManualExportService.ts`):** hasta 4 áreas se dibuja en A4 vertical y desde 5 áreas pasa automáticamente a A4 apaisado (`landscape`); si excede 6 áreas se divide en bloques horizontales balanceados repitiendo siempre `ID` y `Actividad`, volviendo luego a vertical para Control de Cambios y Firmas.
+- **Firmantes y foliado por página (`src/services/pdfFullManualExportService.ts`):** elimina los recortes `.substring(0, 28)` y `.substring(0, 32)` en firmas usando tarjetas de alto dinámico con `splitTextToSize`, y adapta encabezado y pie foliado al ancho y alto real de cada página (`getWidth()` / `getHeight()`).
+- **Tests (`tests-client/pdfTableLayoutC5.test.ts`):** verificación unitaria y de integración real con `jsPDF` para SIPOC, 4 y 10 áreas RACI, regreso a vertical, firmantes largos y ausencia de `➔`.
+
 ## 3.15.3 – Reemplazo de Datos Inventados por «Sin definir», Sugerencias Explícitas y Aviso Pre-Exportación (`C4` · 2026-12-21) · `PST-148`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** por reemplazo de textos ficticios por `"Sin definir"`, separación de sugerencias documentales bajo aceptación del usuario, celdas RACI vacías por defecto y aviso previo antes de exportar Manual PDF o Word (`fix`).

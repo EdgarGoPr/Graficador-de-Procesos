@@ -1,0 +1,303 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { Edge, Node } from '@xyflow/react';
+import {
+  sanitizePdfText,
+  computeSipocTableColumns,
+  planRaciTableBlocks,
+  computeWrappedRowHeight,
+  computeSignatureCardsHeight,
+  A4_PORTRAIT_WIDTH_MM,
+  A4_LANDSCAPE_WIDTH_MM,
+  MANUAL_PDF_MARGIN_X_MM
+} from '../src/utils/pdfTableLayout';
+import type { BpmnNodeData, PoolDefinition, SequenceFlowData } from '../src/types/process';
+import type { ProcessProjectFile } from '../src/types/project';
+
+const pdfSpyLog = vi.hoisted(() => ({
+  texts: [] as string[],
+  pageEvents: [] as Array<{ format?: unknown; orientation?: unknown; width?: number; height?: number }>,
+  savedFiles: [] as string[]
+}));
+
+vi.mock('jspdf', async () => {
+  const actual = await vi.importActual<typeof import('jspdf')>('jspdf');
+  const RealJsPdf = actual.jsPDF;
+  const WrappedJsPdf = function (this: unknown, ...args: unknown[]) {
+    const doc = new RealJsPdf(...(args as ConstructorParameters<typeof RealJsPdf>));
+    const origText = doc.text.bind(doc);
+    doc.text = ((text: string | string[], x: number, y: number, opts?: unknown) => {
+      if (Array.isArray(text)) {
+        pdfSpyLog.texts.push(...text.map((t) => String(t)));
+      } else {
+        pdfSpyLog.texts.push(String(text));
+      }
+      return origText(text as never, x, y, opts as never);
+    }) as typeof doc.text;
+
+    const origAddPage = doc.addPage.bind(doc);
+    doc.addPage = ((format?: unknown, orientation?: unknown) => {
+      const res = origAddPage(format as never, orientation as never);
+      pdfSpyLog.pageEvents.push({
+        format,
+        orientation,
+        width: doc.internal.pageSize.getWidth(),
+        height: doc.internal.pageSize.getHeight()
+      });
+      return res;
+    }) as typeof doc.addPage;
+
+    doc.save = ((fileName?: string) => {
+      pdfSpyLog.savedFiles.push(String(fileName || ''));
+      return doc;
+    }) as typeof doc.save;
+
+    return doc;
+  };
+  return { ...actual, jsPDF: WrappedJsPdf };
+});
+
+vi.mock('../src/services/imageExportService', () => ({
+  renderProjectToPngDataUrl: vi.fn().mockResolvedValue(null)
+}));
+
+import { exportFullStandardizedManualPdf } from '../src/services/pdfFullManualExportService';
+
+function buildMultiAreaProject(areaCount: number): ProcessProjectFile {
+  const lanes = Array.from({ length: areaCount }, (_, i) => ({
+    id: `lane_${i + 1}`,
+    name: `Área Funcional Número ${i + 1}`,
+    role: `Gerencia Área ${i + 1}`,
+    system: 'ERP',
+    colorHex: '#0284C7',
+    order: i
+  }));
+
+  const pools: PoolDefinition[] = [
+    { id: 'pool_1', name: 'Compras Corporativas', organization: 'Org', lanes }
+  ];
+
+  const nodes: Node<BpmnNodeData>[] = [
+    {
+      id: 'ini',
+      type: 'StartEvent',
+      position: { x: 80, y: 100 },
+      data: {
+        standardId: 'INI-01',
+        title: 'Inicio de requisición',
+        description: '',
+        nodeType: 'StartEvent',
+        laneId: 'lane_1',
+        laneName: lanes[0].name,
+        roleName: lanes[0].role,
+        itSystem: 'ERP',
+        legalFramework: '',
+        inputs: [],
+        outputs: [],
+        operationalRisks: []
+      }
+    },
+    {
+      id: 't1',
+      type: 'UserTask',
+      position: { x: 260, y: 100 },
+      data: {
+        standardId: 'TSK-01',
+        title: 'Inspeccionar material recibido',
+        description: '',
+        nodeType: 'UserTask',
+        laneId: 'lane_1',
+        laneName: lanes[0].name,
+        roleName: lanes[0].role,
+        itSystem: 'ERP',
+        legalFramework: '',
+        inputs: ['Orden de compra aprobada y remito de entrega completo del proveedor'],
+        outputs: ['Acta de conformidad técnica y habilitación de pago en tesorería'],
+        operationalRisks: []
+      }
+    },
+    {
+      id: 't2',
+      type: 'UserTask',
+      position: { x: 460, y: 100 },
+      data: {
+        standardId: 'TSK-02',
+        title: 'Programar pago a proveedor habilitado',
+        description: '',
+        nodeType: 'UserTask',
+        laneId: lanes[lanes.length - 1].id,
+        laneName: lanes[lanes.length - 1].name,
+        roleName: lanes[lanes.length - 1].role,
+        itSystem: 'ERP',
+        legalFramework: '',
+        inputs: ['Acta de conformidad técnica'],
+        outputs: ['Orden de pago emitida y notificada al destinatario final del proceso'],
+        operationalRisks: []
+      }
+    }
+  ];
+
+  const edges: Edge<SequenceFlowData>[] = [
+    { id: 'e1', source: 'ini', target: 't1', type: 'sequenceFlow', data: { id: 'e1', source: 'ini', target: 't1' } },
+    { id: 'e2', source: 't1', target: 't2', type: 'sequenceFlow', data: { id: 'e2', source: 't1', target: 't2' } }
+  ];
+
+  return {
+    formatVersion: '1.0',
+    documentControl: {
+      documentCode: 'PRC-COM-10',
+      documentTitle: 'Proceso Integral de Compras con Diez Áreas',
+      version: '1.0',
+      status: 'DRAFT',
+      authorName: 'María Constanza Echeverría de Villalobos',
+      organizationUnit: 'Gerencia de Abastecimiento y Finanzas',
+      updatedAt: '2026-12-21T10:00:00Z',
+      processObjective: 'Asegurar la trazabilidad completa de compras.',
+      legalNormativeBasis: [],
+      revisionHistory: [],
+      manualMetadata: {
+        preparedByRole: 'Jefatura Corporativa de Procesos Administrativos y Control',
+        reviewedByName: 'Dr. Roberto Alejandro Santamaría Benítez',
+        reviewedByRole: 'Dirección General de Auditoría Interna y Cumplimiento Normativo',
+        approvedByName: 'Ing. Patricia Carolina Domínguez Salvatierra',
+        approvedByRole: 'Gerencia Ejecutiva de Operaciones y Finanzas Estratégicas'
+      }
+    },
+    pools,
+    nodes,
+    edges,
+    raciOverrides: {
+      [`t1::${lanes[lanes.length - 1].id}`]: 'C',
+      [`t2::${lanes[0].id}`]: 'I'
+    }
+  };
+}
+
+describe('C5 · Helpers de Diagramación Tabular para Manual PDF', () => {
+  it('reemplaza flechas Unicode fuera de WinAnsi como "➔" sin alterar tildes ni eñes', () => {
+    const dirty = 'Proveedor A  ➔  Entrada B  →  Salida C  ➔  Cliente Ñandú (Atención)';
+    const clean = sanitizePdfText(dirty);
+    expect(clean).not.toContain('➔');
+    expect(clean).not.toContain('→');
+    expect(clean).toContain('->');
+    expect(clean).toContain('Ñandú');
+    expect(clean).toContain('Atención');
+  });
+
+  it('distribuye las 6 columnas SIPOC cubriendo exactamente el ancho útil de la hoja', () => {
+    const usable = A4_PORTRAIT_WIDTH_MM - MANUAL_PDF_MARGIN_X_MM * 2;
+    const cols = computeSipocTableColumns(usable);
+    expect(cols.map((c) => c.key)).toEqual([
+      'standardId',
+      'supplier',
+      'input',
+      'processStage',
+      'output',
+      'customer'
+    ]);
+    const total = cols.reduce((acc, c) => acc + c.width, 0);
+    expect(total).toBeCloseTo(usable, 1);
+  });
+
+  it('mantiene RACI en vertical hasta 4 áreas y cambia a apaisado desde 5 áreas sin perder columnas', () => {
+    const roles4 = Array.from({ length: 4 }, (_, i) => ({ id: `r${i}`, name: `Área ${i + 1}` }));
+    const plan4 = planRaciTableBlocks(roles4);
+    expect(plan4.orientation).toBe('portrait');
+    expect(plan4.pageWidthMm).toBe(A4_PORTRAIT_WIDTH_MM);
+    expect(plan4.blocks).toHaveLength(1);
+    expect(plan4.blocks[0].roles).toHaveLength(4);
+    expect(plan4.blocks[0].columns.slice(0, 2).map((c) => c.key)).toEqual(['standardId', 'title']);
+
+    const roles5 = Array.from({ length: 5 }, (_, i) => ({ id: `r${i}`, name: `Área ${i + 1}` }));
+    const plan5 = planRaciTableBlocks(roles5);
+    expect(plan5.orientation).toBe('landscape');
+    expect(plan5.pageWidthMm).toBe(A4_LANDSCAPE_WIDTH_MM);
+    expect(plan5.blocks).toHaveLength(1);
+    expect(plan5.blocks[0].roles).toHaveLength(5);
+    const totalWidth5 = plan5.blocks[0].columns.reduce((s, c) => s + c.width, 0);
+    expect(totalWidth5).toBeCloseTo(plan5.usableWidthMm, 1);
+  });
+
+  it('parte matrices RACI de 10 áreas en bloques horizontales apaisados repitiendo ID y Actividad en cada bloque', () => {
+    const roles10 = Array.from({ length: 10 }, (_, i) => ({
+      id: `area_${i + 1}`,
+      name: `Gerencia Operativa de Área ${i + 1}`
+    }));
+    const plan10 = planRaciTableBlocks(roles10);
+    expect(plan10.orientation).toBe('landscape');
+    expect(plan10.blocks.length).toBe(2);
+
+    const renderedRoleIds: string[] = [];
+    for (const blk of plan10.blocks) {
+      expect(blk.columns[0].key).toBe('standardId');
+      expect(blk.columns[1].key).toBe('title');
+      const blkSum = blk.columns.reduce((s, c) => s + c.width, 0);
+      expect(blkSum).toBeCloseTo(plan10.usableWidthMm, 1);
+      blk.roles.forEach((r) => renderedRoleIds.push(r.id));
+    }
+
+    expect(renderedRoleIds).toEqual(roles10.map((r) => r.id));
+  });
+
+  it('calcula alto dinámico de filas y tarjetas de firmantes para evitar cortes de texto largo', () => {
+    const singleLine = computeWrappedRowHeight([1, 1, 1, 1]);
+    const wrapped = computeWrappedRowHeight([1, 4, 2, 1]);
+    expect(wrapped).toBeGreaterThan(singleLine);
+
+    const compactSig = computeSignatureCardsHeight([{ nameLineCount: 1, roleLineCount: 1 }]);
+    const longSig = computeSignatureCardsHeight([
+      { nameLineCount: 1, roleLineCount: 1 },
+      { nameLineCount: 2, roleLineCount: 3 }
+    ]);
+    expect(compactSig).toBeGreaterThanOrEqual(26);
+    expect(longSig).toBeGreaterThan(compactSig);
+  });
+
+  it('exporta Manual PDF con 10 áreas pasando RACI a apaisado en bloques, volviendo a vertical, sin "➔" ni recortes en firmantes', async () => {
+    pdfSpyLog.texts = [];
+    pdfSpyLog.pageEvents = [];
+    pdfSpyLog.savedFiles = [];
+
+    const project10 = buildMultiAreaProject(10);
+    const fileName = await exportFullStandardizedManualPdf(project10);
+    expect(fileName).toBe('Manual_Procedimiento_PRC-COM-10_v1.0.pdf');
+    expect(pdfSpyLog.savedFiles).toEqual(['Manual_Procedimiento_PRC-COM-10_v1.0.pdf']);
+
+    // 1. No queda ningún carácter Unicode "➔" roto
+    const fullBlob = pdfSpyLog.texts.join('\n');
+    expect(fullBlob).not.toContain('➔');
+
+    // 2. RACI cambió a landscape (~297mm) para 10 áreas y volvió a portrait (~210mm) para Firmas
+    expect(pdfSpyLog.pageEvents.some((p) => p.orientation === 'landscape' && (p.width ?? 0) > 290)).toBe(true);
+    expect(pdfSpyLog.pageEvents.some((p) => p.orientation === 'portrait' && (p.width ?? 0) < 220)).toBe(true);
+
+    // 3. Aparecen las 10 áreas (no se cortó en la 3ra) y los bloques repiten cabeceras
+    for (let i = 1; i <= 10; i++) {
+      expect(fullBlob).toContain(`Gerencia Área ${i}`);
+    }
+    expect(fullBlob).toContain('Bloque 1 de 2');
+    expect(fullBlob).toContain('Bloque 2 de 2');
+    expect(fullBlob).toContain('Programar pago a proveedor habilitado');
+    expect(fullBlob).toContain('final del proceso');
+
+    // 4. Firmantes completos sin truncamiento de 28/32 caracteres
+    expect(fullBlob).toContain('Villalobos');
+    expect(fullBlob).toContain('Santamaría Benítez'.split(' ')[1]);
+    expect(fullBlob).toContain('Domínguez Salvatierra'.split(' ')[1]);
+    expect(fullBlob).toContain('Estratégicas');
+  });
+
+  it('exporta Manual PDF con 4 áreas manteniéndose completamente en vertical y sin cortar Cliente en SIPOC', async () => {
+    pdfSpyLog.texts = [];
+    pdfSpyLog.pageEvents = [];
+    pdfSpyLog.savedFiles = [];
+
+    const project4 = buildMultiAreaProject(4);
+    await exportFullStandardizedManualPdf(project4);
+
+    const fullBlob = pdfSpyLog.texts.join('\n');
+    expect(pdfSpyLog.pageEvents.some((p) => p.orientation === 'landscape')).toBe(false);
+    expect(fullBlob).toContain('Gerencia Área 4');
+    expect(fullBlob).not.toContain('Bloque 1 de');
+    expect(fullBlob).not.toContain('➔');
+  });
+});

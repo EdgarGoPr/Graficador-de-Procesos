@@ -1329,6 +1329,15 @@ function generateExcel() {
       criteriosAceptacion: '1. SIPOC, Reporte, Vista Previa, Manual PDF y Word muestran «Sin definir» ante faltantes y conservan datos cargados.\n2. RACI solo asigna A/R por defecto al carril dueño y deja vacías las demás celdas.\n3. Sugerencias de objetivo, alcance, políticas, KPIs y firmantes visibles solo en Datos Complementarios & Firmas.\n4. Modal accesible lista datos faltantes al exportar Manual PDF o Word permitiendo continuar (V 03.15.03).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-149',
+      modulo: 'Manual PDF ISO 9001 (C5)',
+      titulo: 'Matrices SIPOC y RACI tabulares sin cortes, RACI apaisada por bloques y firmantes completos',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero que las matrices SIPOC y RACI y el cuadro de firmas del Manual PDF se muestren en tablas legibles sin recortes ni glifos rotos, pasando automáticamente a apaisado si hay muchas áreas, para poder imprimir y presentar el manual sin información truncada.',
+      criteriosAceptacion: '1. SIPOC se exporta en tabla de 6 columnas con texto multilínea, sin el glifo ➔ y con cabecera repetida por página.\n2. RACI muestra todas las áreas y filas en columnas: vertical hasta 4 áreas, apaisado desde 5 y dividido en bloques repitiendo ID y Actividad en matrices anchas.\n3. Cuadro de firmas ajusta su altura con wrap completo sin truncar nombres ni cargos, y encabezado/pie foliado respeta la orientación de cada hoja.\n4. Verificado con pdfTableLayoutC5.test.ts sobre casos de 4 y 10 áreas (V 03.15.04).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

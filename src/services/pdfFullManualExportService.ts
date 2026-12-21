@@ -5,6 +5,16 @@ import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { renderProjectToPngDataUrl } from './imageExportService';
 import { isFunctionalProcessNode, formatSlaDurationEs } from './leadTimeCalculator';
+import {
+  MANUAL_PDF_MARGIN_X_MM,
+  PdfPageOrientation,
+  PdfTableColumnSpec,
+  computeSipocTableColumns,
+  computeSignatureCardsHeight,
+  computeWrappedRowHeight,
+  planRaciTableBlocks,
+  sanitizePdfText
+} from '../utils/pdfTableLayout';
 
 /**
  * Calcula un sello hash SHA-256 (o fallback determinista) para certificar el Manual PDF ISO 9001
@@ -254,9 +264,13 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     format: 'a4'
   });
 
-  const pageWidth = pdf.internal.pageSize.getWidth(); // 210
-  const pageHeight = pdf.internal.pageSize.getHeight(); // 297
-  const marginX = 14;
+  const pageState: { orientation: PdfPageOrientation } = { orientation: 'portrait' };
+  const marginX = MANUAL_PDF_MARGIN_X_MM;
+  const getPageWidth = () => pdf.internal.pageSize.getWidth();
+  const getPageHeight = () => pdf.internal.pageSize.getHeight();
+  const getContentWidth = () => getPageWidth() - marginX * 2;
+  // Compatibilidad para secciones fijas iniciales en vertical (Portada)
+  const pageWidth = getPageWidth(); // 210
   const contentWidth = pageWidth - marginX * 2;
   let cursorY = 32;
 
@@ -267,35 +281,177 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     EFFECTIVE: 'VIGENTE / PUBLICADO'
   };
 
-  const ensureSpace = (neededMm: number) => {
-    if (cursorY + neededMm > pageHeight - 20) {
-      pdf.addPage();
-      cursorY = 32;
+  const addManualPage = (orientation: PdfPageOrientation = pageState.orientation) => {
+    pdf.addPage('a4', orientation);
+    pageState.orientation = orientation;
+    cursorY = 32;
+  };
+
+  const ensureSpace = (neededMm: number, onNewPage?: () => void) => {
+    if (cursorY + neededMm > getPageHeight() - 20) {
+      addManualPage(pageState.orientation);
+      onNewPage?.();
     }
   };
 
   const drawSectionHeading = (num: string, title: string) => {
     ensureSpace(16);
     cursorY += 3;
+    const cw = getContentWidth();
     pdf.setFillColor(15, 23, 42); // Slate 900
-    pdf.roundedRect(marginX, cursorY, contentWidth, 8.5, 1.5, 1.5, 'F');
+    pdf.roundedRect(marginX, cursorY, cw, 8.5, 1.5, 1.5, 'F');
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(9.5);
     pdf.setTextColor(255, 255, 255);
-    pdf.text(`${num}. ${title.toUpperCase()}`, marginX + 3.5, cursorY + 5.7);
+    pdf.text(sanitizePdfText(`${num}. ${title.toUpperCase()}`), marginX + 3.5, cursorY + 5.7);
     pdf.setTextColor(15, 23, 42);
     cursorY += 12;
   };
 
   const drawParagraph = (text: string, fontSize = 9, bold = false) => {
     if (!text) return;
+    const cw = getContentWidth();
     pdf.setFont('helvetica', bold ? 'bold' : 'normal');
     pdf.setFontSize(fontSize);
     pdf.setTextColor(30, 41, 59);
-    const lines = pdf.splitTextToSize(text, contentWidth - 2);
+    const lines = pdf.splitTextToSize(sanitizePdfText(text), cw - 2);
     ensureSpace(lines.length * 4.5 + 3);
     pdf.text(lines, marginX + 1, cursorY);
     cursorY += lines.length * 4.5 + 2;
+  };
+
+  const drawDataTable = (
+    columns: PdfTableColumnSpec[],
+    rows: Array<Record<string, string>>,
+    options?: {
+      fontSize?: number;
+      headerFontSize?: number;
+      lineHeightMm?: number;
+      highlightRaciCells?: boolean;
+    }
+  ) => {
+    const bodyFontSize = options?.fontSize ?? 7;
+    const headerFontSize = options?.headerFontSize ?? 7;
+    const lineHeightMm = options?.lineHeightMm ?? 3.4;
+    const padX = 1.8;
+    const padY = 2.0;
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(headerFontSize);
+    const headerWrapped = columns.map((col) =>
+      pdf.splitTextToSize(sanitizePdfText(col.label), Math.max(8, col.width - padX * 2)) as string[]
+    );
+    const headerHeight = computeWrappedRowHeight(
+      headerWrapped.map((l) => l.length),
+      lineHeightMm,
+      2.0,
+      7.5
+    );
+
+    const drawHeaderRow = () => {
+      let x = marginX;
+      columns.forEach((col, cIdx) => {
+        pdf.setFillColor(30, 41, 59); // Slate 800
+        pdf.setDrawColor(148, 163, 184);
+        pdf.rect(x, cursorY, col.width, headerHeight, 'FD');
+
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(headerFontSize);
+        pdf.setTextColor(255, 255, 255);
+        const lines = headerWrapped[cIdx];
+        const textBlockH = lines.length * lineHeightMm;
+        const startY = cursorY + (headerHeight - textBlockH) / 2 + lineHeightMm * 0.78;
+        if (col.align === 'center') {
+          lines.forEach((ln, lIdx) => {
+            pdf.text(ln, x + col.width / 2, startY + lIdx * lineHeightMm, { align: 'center' });
+          });
+        } else {
+          pdf.text(lines, x + padX, startY);
+        }
+        x += col.width;
+      });
+      cursorY += headerHeight;
+    };
+
+    // Asegurar al menos encabezado + primera fila en la misma página
+    ensureSpace(headerHeight + 10);
+    drawHeaderRow();
+
+    rows.forEach((rowObj, rIdx) => {
+      pdf.setFontSize(bodyFontSize);
+      const cellLines = columns.map((col, colIdx) => {
+        pdf.setFont('helvetica', colIdx === 0 ? 'bold' : 'normal');
+        const rawVal = rowObj[col.key] ?? '';
+        const textVal = sanitizePdfText(rawVal);
+        return pdf.splitTextToSize(textVal || ' ', Math.max(8, col.width - padX * 2)) as string[];
+      });
+
+      const rowHeight = computeWrappedRowHeight(
+        cellLines.map((l) => l.length),
+        lineHeightMm,
+        padY,
+        7.5
+      );
+
+      if (cursorY + rowHeight > getPageHeight() - 20) {
+        addManualPage(pageState.orientation);
+        drawHeaderRow();
+      }
+
+      let x = marginX;
+      columns.forEach((col, colIdx) => {
+        const rawVal = sanitizePdfText(rowObj[col.key] ?? '');
+        const isRaciBadge =
+          Boolean(options?.highlightRaciCells) &&
+          col.key.startsWith('role:') &&
+          ['A/R', 'R', 'A', 'C', 'I'].includes(rawVal);
+
+        if (isRaciBadge) {
+          if (rawVal === 'A/R' || rawVal === 'A') {
+            pdf.setFillColor(224, 242, 254); // Sky 100
+          } else if (rawVal === 'R') {
+            pdf.setFillColor(220, 252, 231); // Emerald 100
+          } else {
+            pdf.setFillColor(241, 245, 249); // Slate 100
+          }
+        } else if (rIdx % 2 === 0) {
+          pdf.setFillColor(255, 255, 255);
+        } else {
+          pdf.setFillColor(248, 250, 252);
+        }
+
+        pdf.setDrawColor(203, 213, 225);
+        pdf.rect(x, cursorY, col.width, rowHeight, 'FD');
+
+        pdf.setFont('helvetica', colIdx === 0 || isRaciBadge ? 'bold' : 'normal');
+        pdf.setFontSize(bodyFontSize);
+        if (isRaciBadge && (rawVal === 'A/R' || rawVal === 'A')) {
+          pdf.setTextColor(3, 105, 161);
+        } else if (isRaciBadge && rawVal === 'R') {
+          pdf.setTextColor(4, 120, 87);
+        } else if (colIdx === 0) {
+          pdf.setTextColor(15, 23, 42);
+        } else {
+          pdf.setTextColor(51, 65, 85);
+        }
+
+        const lines = cellLines[colIdx];
+        const textStartY = cursorY + padY + lineHeightMm * 0.78;
+        if (col.align === 'center') {
+          lines.forEach((ln, lIdx) => {
+            pdf.text(ln, x + col.width / 2, textStartY + lIdx * lineHeightMm, { align: 'center' });
+          });
+        } else {
+          pdf.text(lines, x + padX, textStartY);
+        }
+
+        x += col.width;
+      });
+
+      cursorY += rowHeight;
+    });
+
+    cursorY += 4;
   };
 
   // ==========================================================================
@@ -521,59 +677,75 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   if (sipocRows.length === 0) {
     drawParagraph('No se registran filas SIPOC adicionales.', 8.5);
   } else {
-    sipocRows.forEach((row, idx) => {
-      ensureSpace(14);
-      pdf.setFillColor(idx % 2 === 0 ? 255 : 248, idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 255 : 252);
-      pdf.setDrawColor(226, 232, 240);
-      pdf.rect(marginX, cursorY, contentWidth, 12, 'FD');
-
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(7.5);
-      pdf.setTextColor(15, 23, 42);
-      pdf.text(`${idx + 1}. Actividad: ${row.processStage} (${row.laneName})`, marginX + 2, cursorY + 4.5);
-
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(7);
-      pdf.setTextColor(71, 85, 105);
-      const line = `Proveedor: ${row.supplier || 'Sin definir'}  ➔  Entrada: ${row.input || 'Sin definir'}  ➔  Salida: ${row.output || 'Sin definir'}  ➔  Cliente: ${row.customer || 'Sin definir'}`;
-      const splitLine = pdf.splitTextToSize(line, contentWidth - 4);
-      pdf.text(splitLine[0] || '', marginX + 2, cursorY + 9.5);
-      cursorY += 12.5;
+    const sipocColumns = computeSipocTableColumns(getContentWidth());
+    const sipocTableRows = sipocRows.map((row, idx) => ({
+      standardId: row.standardId || String(idx + 1),
+      supplier: row.supplier || 'Sin definir',
+      input: row.input || 'Sin definir',
+      processStage: `${row.processStage || 'Sin definir'}\n(${row.laneName || 'Sin definir'})`,
+      output: row.output || 'Sin definir',
+      customer: row.customer || 'Sin definir'
+    }));
+    drawDataTable(sipocColumns, sipocTableRows, {
+      fontSize: 6.8,
+      headerFontSize: 7,
+      lineHeightMm: 3.2
     });
-    cursorY += 3;
   }
 
   // ==========================================================================
   // SECCIÓN 6: MATRIZ DE RESPONSABILIDADES RACI
   // ==========================================================================
-  drawSectionHeading('6', 'Matriz de Asignación de Responsabilidades (RACI)');
-  if (raciData.rows.length > 0 && raciData.roles.length > 0) {
-    raciData.rows.forEach((rRow, idx) => {
-      ensureSpace(10);
-      pdf.setFillColor(idx % 2 === 0 ? 255 : 248, idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 255 : 252);
-      pdf.setDrawColor(226, 232, 240);
-      pdf.rect(marginX, cursorY, contentWidth, 8.5, 'FD');
+  const raciPlan = planRaciTableBlocks(raciData.roles, { marginX });
+  if (raciData.rows.length > 0 && raciPlan.blocks.length > 0) {
+    if (raciPlan.orientation === 'landscape' && pageState.orientation !== 'landscape') {
+      addManualPage('landscape');
+    }
+    drawSectionHeading('6', 'Matriz de Asignación de Responsabilidades (RACI)');
+    drawParagraph(
+      'Leyenda ISO 9001: R = Responsable de ejecución | A = Aprobador / Autoridad única | A/R = Ejecuta y aprueba | C = Consultado | I = Informado.',
+      7.8
+    );
 
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(7.5);
-      pdf.setTextColor(15, 23, 42);
-      pdf.text(`[${rRow.standardId}] ${rRow.title.substring(0, 48)}`, marginX + 2, cursorY + 5.5);
+    raciPlan.blocks.forEach((block) => {
+      if (block.totalBlocks > 1) {
+        if (block.blockIndex > 0) {
+          ensureSpace(22);
+        }
+        drawParagraph(
+          `Bloque ${block.blockIndex + 1} de ${block.totalBlocks} — Áreas incluidas: ${block.roles
+            .map((r) => sanitizePdfText(r.name || r.laneName))
+            .join(', ')}`,
+          8,
+          true
+        );
+      }
 
-      const assignmentsText = raciData.roles
-        .map((roleObj) => {
-          const code = rRow.assignments[roleObj.id];
-          return code ? `${roleObj.name}: [${code}]` : null;
-        })
-        .filter(Boolean)
-        .join('  |  ');
+      const blockRows = raciData.rows.map((rRow) => {
+        const record: Record<string, string> = {
+          standardId: rRow.standardId || '-',
+          title: rRow.title || 'Sin definir'
+        };
+        block.roles.forEach((roleObj) => {
+          record[`role:${roleObj.id}`] = rRow.assignments[roleObj.id] || '';
+        });
+        return record;
+      });
 
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(7);
-      pdf.setTextColor(2, 132, 199);
-      pdf.text(assignmentsText.substring(0, 75), marginX + 82, cursorY + 5.5);
-      cursorY += 9;
+      drawDataTable(block.columns, blockRows, {
+        fontSize: 6.8,
+        headerFontSize: 6.8,
+        lineHeightMm: 3.2,
+        highlightRaciCells: true
+      });
     });
-    cursorY += 3;
+
+    if (pageState.orientation === 'landscape') {
+      addManualPage('portrait');
+    }
+  } else {
+    drawSectionHeading('6', 'Matriz de Asignación de Responsabilidades (RACI)');
+    drawParagraph('No se registran actividades ni áreas asignadas para la matriz RACI.', 8.5);
   }
 
   // ==========================================================================
@@ -591,21 +763,42 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     });
   }
 
-  // Cuadro de 3 firmas (Elaboró / Revisó / Aprobó)
-  ensureSpace(38);
+  // Cuadro de 3 firmas (Elaboró / Revisó / Aprobó) con wrap completo sin cortes
   cursorY += 4;
-  const sigW = (contentWidth - 8) / 3;
-  const signatures = [
-    { header: 'ELABORÓ', name: dc.authorName?.trim() || 'Sin definir', role: meta.preparedByRole?.trim() || 'Sin definir' },
-    { header: 'REVISÓ', name: meta.reviewedByName?.trim() || 'Sin definir', role: meta.reviewedByRole?.trim() || 'Sin definir' },
-    { header: 'APROBÓ', name: meta.approvedByName?.trim() || 'Sin definir', role: meta.approvedByRole?.trim() || 'Sin definir' }
+  const sigContentW = getContentWidth();
+  const sigW = (sigContentW - 8) / 3;
+  const rawSignatures = [
+    { header: 'ELABORÓ', name: sanitizePdfText(dc.authorName?.trim() || 'Sin definir'), role: sanitizePdfText(meta.preparedByRole?.trim() || 'Sin definir') },
+    { header: 'REVISÓ', name: sanitizePdfText(meta.reviewedByName?.trim() || 'Sin definir'), role: sanitizePdfText(meta.reviewedByRole?.trim() || 'Sin definir') },
+    { header: 'APROBÓ', name: sanitizePdfText(meta.approvedByName?.trim() || 'Sin definir'), role: sanitizePdfText(meta.approvedByRole?.trim() || 'Sin definir') }
   ];
 
-  signatures.forEach((sig, i) => {
+  const wrappedSignatures = rawSignatures.map((sig) => {
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
+    const nameLines = pdf.splitTextToSize(sig.name, sigW - 6) as string[];
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(6.8);
+    const roleLines = pdf.splitTextToSize(sig.role, sigW - 6) as string[];
+    return { ...sig, nameLines, roleLines };
+  });
+
+  const sigCardHeight = computeSignatureCardsHeight(
+    wrappedSignatures.map((s) => ({ nameLineCount: s.nameLines.length, roleLineCount: s.roleLines.length })),
+    17.5,
+    3.5,
+    3.1,
+    2.5,
+    26
+  );
+
+  ensureSpace(sigCardHeight + 10);
+
+  wrappedSignatures.forEach((sig, i) => {
     const x = marginX + i * (sigW + 4);
     pdf.setFillColor(248, 250, 252);
     pdf.setDrawColor(203, 213, 225);
-    pdf.roundedRect(x, cursorY, sigW, 26, 1.5, 1.5, 'FD');
+    pdf.roundedRect(x, cursorY, sigW, sigCardHeight, 1.5, 1.5, 'FD');
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
@@ -613,25 +806,27 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     pdf.text(sig.header, x + 3, cursorY + 5);
 
     pdf.setDrawColor(148, 163, 184);
-    pdf.line(x + 4, cursorY + 16, x + sigW - 4, cursorY + 16);
+    pdf.line(x + 4, cursorY + 15.5, x + sigW - 4, cursorY + 15.5);
 
-    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
     pdf.setTextColor(15, 23, 42);
-    pdf.text((sig.name || '').substring(0, 28), x + 3, cursorY + 20.5);
+    pdf.text(sig.nameLines, x + 3, cursorY + 19.5);
 
+    const roleY = cursorY + 19.5 + sig.nameLines.length * 3.5 + 0.5;
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7);
+    pdf.setFontSize(6.8);
     pdf.setTextColor(100, 116, 139);
-    pdf.text((sig.role || '').substring(0, 32), x + 3, cursorY + 24.2);
+    pdf.text(sig.roleLines, x + 3, roleY);
   });
 
-  cursorY += 30;
+  cursorY += sigCardHeight + 4;
 
   // Sello SHA-256
   ensureSpace(14);
   pdf.setFillColor(241, 245, 249);
   pdf.setDrawColor(203, 213, 225);
-  pdf.roundedRect(marginX, cursorY, contentWidth, 10, 1, 1, 'FD');
+  pdf.roundedRect(marginX, cursorY, getContentWidth(), 10, 1, 1, 'FD');
   pdf.setFont('courier', 'bold');
   pdf.setFontSize(7);
   pdf.setTextColor(51, 65, 85);
@@ -643,10 +838,13 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   const totalPages = pdf.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     pdf.setPage(p);
+    const pWidth = pdf.internal.pageSize.getWidth();
+    const pHeight = pdf.internal.pageSize.getHeight();
+    const pContentWidth = pWidth - marginX * 2;
 
-    // Header institucional
+    // Header institucional adaptado al ancho real (vertical o apaisado)
     pdf.setFillColor(15, 23, 42);
-    pdf.rect(marginX, 10, contentWidth, 16, 'F');
+    pdf.rect(marginX, 10, pContentWidth, 16, 'F');
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(9.5);
@@ -656,32 +854,33 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.5);
     pdf.setTextColor(186, 230, 253);
-    pdf.text(
-      `${dc.documentCode}  |  Versión ${dc.version}  |  ${dc.documentTitle.substring(0, 55)}`,
-      marginX + 4,
-      22
-    );
+    const headerSubtitleMaxLen = pWidth > 240 ? 95 : 55;
+    const cleanTitle = sanitizePdfText(dc.documentTitle);
+    const headerSub = `${sanitizePdfText(dc.documentCode)}  |  Versión ${dc.version}  |  ${
+      cleanTitle.length > headerSubtitleMaxLen ? `${cleanTitle.slice(0, headerSubtitleMaxLen - 1)}…` : cleanTitle
+    }`;
+    pdf.text(headerSub, marginX + 4, 22);
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8);
     pdf.setTextColor(255, 255, 255);
-    pdf.text(`PÁGINA ${p} DE ${totalPages}`, pageWidth - marginX - 4, 19, { align: 'right' });
+    pdf.text(`PÁGINA ${p} DE ${totalPages}`, pWidth - marginX - 4, 19, { align: 'right' });
 
     // Footer institucional
     pdf.setDrawColor(203, 213, 225);
-    pdf.line(marginX, pageHeight - 13, pageWidth - marginX, pageHeight - 13);
+    pdf.line(marginX, pHeight - 13, pWidth - marginX, pHeight - 13);
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7);
     pdf.setTextColor(100, 116, 139);
     pdf.text(
-      `${dc.organizationUnit} • Emitido: ${new Date().toISOString().slice(0, 10)} • Folio ${p}/${totalPages}`,
+      `${sanitizePdfText(dc.organizationUnit)} • Emitido: ${new Date().toISOString().slice(0, 10)} • Folio ${p}/${totalPages}`,
       marginX,
-      pageHeight - 8.5
+      pHeight - 8.5
     );
     pdf.text(
       `SHA-256: ${integrityHash.substring(0, 20)}...`,
-      pageWidth - marginX,
-      pageHeight - 8.5,
+      pWidth - marginX,
+      pHeight - 8.5,
       { align: 'right' }
     );
   }
