@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
-import { bumpVersion, generateRevisionFilename } from '../../services/processVersionManager';
+import {
+  bumpVersion,
+  generateRevisionFilename,
+  validateRevisionReason
+} from '../../services/processVersionManager';
 import {
   GitCommit,
-  Sparkles,
-  Laptop,
-  Building2,
   FileCode2,
   X,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 
 interface NewRevisionModalProps {
@@ -17,39 +19,79 @@ interface NewRevisionModalProps {
   onClose: () => void;
 }
 
-export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onClose }) => {
-  const { currentProject, saveProjectAsNewRevision, isSaving } = useProjectStore();
-  const { showNotification } = useUiStore();
+export interface NewRevisionDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  documentTitle: string;
+  currentVersion: string;
+  isSaving: boolean;
+  onSaveRevision: (options: {
+    bumpType: 'minor' | 'patch' | 'major';
+    changeDescription: string;
+  }) => Promise<string | null>;
+  onSaved?: (fileName: string) => void;
+  onSaveFailed?: () => void;
+}
 
+export const NewRevisionDialog: React.FC<NewRevisionDialogProps> = ({
+  isOpen,
+  onClose,
+  documentTitle,
+  currentVersion,
+  isSaving,
+  onSaveRevision,
+  onSaved,
+  onSaveFailed
+}) => {
   const [bumpType, setBumpType] = useState<'minor' | 'patch' | 'major'>('minor');
-  const [deviceTag, setDeviceTag] = useState<'casa' | 'trabajo' | 'personalizado'>('casa');
-  const [customTag, setCustomTag] = useState('');
   const [changeDescription, setChangeDescription] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const reasonInputRef = useRef<HTMLInputElement>(null);
 
-  if (!isOpen || !currentProject) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) {
+        setChangeDescription('');
+        setReasonError(null);
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSaving, onClose]);
 
-  const currentVersion = currentProject.documentControl.version || '1.0';
-  const nextVersion = bumpVersion(currentVersion, bumpType);
-  const activeTag = deviceTag === 'personalizado' ? customTag : deviceTag;
-  const previewFilename = generateRevisionFilename(
-    currentProject.documentControl.documentTitle,
-    nextVersion,
-    activeTag || undefined
-  );
+  if (!isOpen) return null;
+
+  const normalizedVersion = currentVersion || '1.0';
+  const nextVersion = bumpVersion(normalizedVersion, bumpType);
+  const previewFilename = generateRevisionFilename(documentTitle, nextVersion);
+
+  const handleClose = () => {
+    setChangeDescription('');
+    setReasonError(null);
+    onClose();
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const fileName = await saveProjectAsNewRevision({
+    const validation = validateRevisionReason(changeDescription);
+    if (!validation.valid) {
+      setReasonError(validation.error);
+      reasonInputRef.current?.focus();
+      return;
+    }
+
+    const fileName = await onSaveRevision({
       bumpType,
-      customTag: activeTag || undefined,
-      changeDescription: changeDescription || `Revisión ${nextVersion} creada desde equipo (${deviceTag})`
+      changeDescription: validation.trimmed
     });
 
     if (fileName) {
-      showNotification(`Nueva versión guardada: ${fileName}`, 'success');
-      onClose();
+      onSaved?.(fileName);
+      handleClose();
     } else {
-      showNotification('Error al guardar la nueva revisión', 'error');
+      onSaveFailed?.();
     }
   };
 
@@ -64,15 +106,16 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
             </div>
             <div>
               <h2 className="text-base font-bold text-theme-text">
-                Guardar Nueva Versión (Multi-Equipo)
+                Guardar Nueva Versión
               </h2>
               <p className="text-xs text-theme-text-muted">
-                Crea un archivo inmutable que evita conflictos de Git entre Casa y Trabajo.
+                Genera una versión inmutable del proceso y registra el motivo en el control de cambios.
               </p>
             </div>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={handleClose}
             aria-label="Cerrar"
             className="p-1 rounded-lg hover:bg-theme-surface-subtle text-theme-text-muted hover:text-theme-text transition-colors"
           >
@@ -80,7 +123,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="ps-modal-body space-y-4 max-md:px-4 max-md:pt-4 [--ps-modal-pad:1rem]">
+        <form noValidate onSubmit={handleSave} className="ps-modal-body space-y-4 max-md:px-4 max-md:pt-4 [--ps-modal-pad:1rem]">
           {/* Version Increment */}
           <div>
             <label className="block text-xs font-semibold text-theme-text mb-2">
@@ -99,7 +142,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
                 <div className="text-xs font-bold flex items-center justify-between">
                   <span>Menor (+0.1)</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border">
-                    v{bumpVersion(currentVersion, 'minor')}
+                    v{bumpVersion(normalizedVersion, 'minor')}
                   </span>
                 </div>
                 <div className="text-[10px] mt-1 text-theme-text-muted">Edición de flujo estándar</div>
@@ -117,7 +160,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
                 <div className="text-xs font-bold flex items-center justify-between">
                   <span>Parche (+0.0.1)</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border">
-                    v{bumpVersion(currentVersion, 'patch')}
+                    v{bumpVersion(normalizedVersion, 'patch')}
                   </span>
                 </div>
                 <div className="text-[10px] mt-1 text-theme-text-muted">Ajuste menor / texto</div>
@@ -135,7 +178,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
                 <div className="text-xs font-bold flex items-center justify-between">
                   <span>Mayor (+1.0)</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border">
-                    v{bumpVersion(currentVersion, 'major')}
+                    v{bumpVersion(normalizedVersion, 'major')}
                   </span>
                 </div>
                 <div className="text-[10px] mt-1 text-theme-text-muted">Reestructuración total</div>
@@ -143,89 +186,54 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
             </div>
           </div>
 
-          {/* Device / Location Tag */}
+          {/* Mandatory Change Reason */}
           <div>
-            <label className="block text-xs font-semibold text-theme-text mb-2">
-              Origen / Equipo Actual
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setDeviceTag('casa')}
-                className={`flex items-center space-x-2 p-2.5 rounded-xl border text-xs font-medium transition-all ${
-                  deviceTag === 'casa'
-                    ? 'border-theme-accent bg-theme-accent/10 ring-1 ring-theme-accent text-theme-text'
-                    : 'border-theme-border bg-theme-surface-subtle text-theme-text-muted'
-                }`}
-              >
-                <Laptop className="w-4 h-4 text-sky-400" />
-                <span>PC Casa</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDeviceTag('trabajo')}
-                className={`flex items-center space-x-2 p-2.5 rounded-xl border text-xs font-medium transition-all ${
-                  deviceTag === 'trabajo'
-                    ? 'border-theme-accent bg-theme-accent/10 ring-1 ring-theme-accent text-theme-text'
-                    : 'border-theme-border bg-theme-surface-subtle text-theme-text-muted'
-                }`}
-              >
-                <Building2 className="w-4 h-4 text-emerald-400" />
-                <span>PC Trabajo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDeviceTag('personalizado')}
-                className={`flex items-center space-x-2 p-2.5 rounded-xl border text-xs font-medium transition-all ${
-                  deviceTag === 'personalizado'
-                    ? 'border-theme-accent bg-theme-accent/10 ring-1 ring-theme-accent text-theme-text'
-                    : 'border-theme-border bg-theme-surface-subtle text-theme-text-muted'
-                }`}
-              >
-                <Sparkles className="w-4 h-4 text-purple-400" />
-                <span>Personalizado</span>
-              </button>
-            </div>
-
-            {deviceTag === 'personalizado' && (
-              <input
-                type="text"
-                value={customTag}
-                onChange={(e) => setCustomTag(e.target.value)}
-                placeholder="Ej. oficina-norte, sprint2..."
-                className="mt-2 w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:ring-2 focus:ring-theme-accent"
-              />
-            )}
-          </div>
-
-          {/* Change Description */}
-          <div>
-            <label className="block text-xs font-semibold text-theme-text mb-1">
-              Descripción del Cambio (Historial de Revisiones)
+            <label htmlFor="revision-change-reason" className="block text-xs font-semibold text-theme-text mb-1">
+              Motivo del cambio (Control de Cambios) *
             </label>
             <input
+              ref={reasonInputRef}
+              id="revision-change-reason"
               type="text"
+              required
+              aria-invalid={Boolean(reasonError)}
+              aria-describedby={reasonError ? 'revision-change-reason-error' : undefined}
               value={changeDescription}
-              onChange={(e) => setChangeDescription(e.target.value)}
-              placeholder="Descripción detallada de la modificación realizada..."
-              className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text focus:outline-none focus:ring-2 focus:ring-theme-accent"
+              onChange={(e) => {
+                setChangeDescription(e.target.value);
+                if (reasonError && e.target.value.trim()) {
+                  setReasonError(null);
+                }
+              }}
+              placeholder="Describí brevemente qué cambió en esta versión..."
+              className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none focus:ring-2 ${
+                reasonError
+                  ? 'border-red-500 focus:ring-red-500/40'
+                  : 'border-theme-border focus:ring-theme-accent'
+              }`}
             />
+            <div className="min-h-[18px] mt-1">
+              {reasonError && (
+                <p id="revision-change-reason-error" role="alert" className="text-[11px] text-red-400 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{reasonError}</span>
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Live File Preview */}
           <div className="p-3 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-1.5">
             <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-theme-text">
               <FileCode2 className="w-3.5 h-3.5 text-theme-accent" />
-              <span>Nombre del nuevo archivo generado:</span>
+              <span>Identificador de la nueva versión:</span>
             </div>
             <div className="font-mono text-xs text-theme-accent break-all bg-theme-surface p-2 rounded-lg border border-theme-border">
               {previewFilename}
             </div>
             <div className="text-[10px] text-theme-text-muted flex items-center space-x-1">
               <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-              <span>El archivo previo permanece intacto. Cero colisiones en Git.</span>
+              <span>La versión anterior se conserva intacta en el historial del proceso.</span>
             </div>
           </div>
 
@@ -233,7 +241,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
           <div className="ps-modal-footer flex items-center justify-end space-x-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="px-4 py-2 rounded-xl border border-theme-border text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle transition-colors"
             >
               Cancelar
@@ -241,7 +249,7 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
             <button
               type="submit"
               disabled={isSaving}
-              className="flex items-center space-x-2 px-5 py-2 rounded-xl bg-theme-accent hover:bg-theme-accent-hover text-white text-xs font-bold shadow-lg transition-all"
+              className="flex items-center space-x-2 px-5 py-2 rounded-xl bg-theme-accent hover:bg-theme-accent-hover text-white text-xs font-bold shadow-lg transition-all disabled:opacity-60"
             >
               <GitCommit className="w-4 h-4" />
               <span>{isSaving ? 'Guardando...' : 'Guardar Nueva Versión'}</span>
@@ -250,5 +258,25 @@ export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onCl
         </form>
       </div>
     </div>
+  );
+};
+
+export const NewRevisionModal: React.FC<NewRevisionModalProps> = ({ isOpen, onClose }) => {
+  const { currentProject, saveProjectAsNewRevision, isSaving } = useProjectStore();
+  const { showNotification } = useUiStore();
+
+  if (!isOpen || !currentProject) return null;
+
+  return (
+    <NewRevisionDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      documentTitle={currentProject.documentControl.documentTitle}
+      currentVersion={currentProject.documentControl.version || '1.0'}
+      isSaving={isSaving}
+      onSaveRevision={(options) => saveProjectAsNewRevision(options)}
+      onSaved={(fileName) => showNotification(`Nueva versión guardada: ${fileName}`, 'success')}
+      onSaveFailed={() => showNotification('No se pudo guardar la nueva versión.', 'error')}
+    />
   );
 };

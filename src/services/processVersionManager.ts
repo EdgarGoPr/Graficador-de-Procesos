@@ -179,3 +179,19 @@ export function detectNewerVersionAvailable(
 
   return null;
 }
+
+/**
+ * Valida que toda nueva versión registrada manualmente cuente con motivo explícito (A4).
+ */
+export function validateRevisionReason(
+  reason?: string | null
+): { valid: true; trimmed: string } | { valid: false; error: string } {
+  const trimmed = (reason || '').trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      error: 'Ingresá el motivo del cambio para guardar esta versión.'
+    };
+  }
+  return { valid: true, trimmed };
+}

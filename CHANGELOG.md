@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.12 – Motivo Obligatorio de Cambio y Eliminación de Referencias a Equipos/Git al Guardar Versión (`A4` · 2026-12-21) · `PST-157`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 4** (`fix`) para exigir motivo explícito al registrar una nueva versión y quitar referencias a equipos personales y a Git.
+
+**Qué cambió**
+- **Validación compartida de motivo (`src/services/processVersionManager.ts`):** `validateRevisionReason` recorta espacios y exige una descripción no vacía antes de registrar una versión.
+- **Modal limpio de nueva versión (`src/components/modals/NewRevisionModal.tsx`):** elimina el selector de equipo (`PC Casa`, `PC Trabajo`, `Personalizado`), referencias a `Multi-Equipo`, `desde equipo` y `Git`, agrega soporte de cierre con `Escape`, etiqueta accesible `htmlFor` y marca obligatorio el campo **"Motivo del cambio (Control de Cambios) *"**.
+- **Resguardo en el store (`src/store/useProjectStore.ts`):** `saveProjectAsNewRevision` valida `validateRevisionReason`, elimina el texto autogenerado al quedar vacío y mantiene intactos el esquema de incrementos (`minor`/`patch`/`major`) y el historial ya guardado.
+- **Tests (`tests-client/revisionReasonA4.test.ts`):** validación de rechazo sin motivo, guardado con recorte en `revisionHistory` y ausencia de menciones a equipos/Git en el diálogo.
+
 ## 3.15.11 – Generador Texto a BPMN Vacío al Crear o Abrir Otro Proyecto (`U13` · 2026-12-21) · `PST-156`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 3** (`fix`) para que el generador no conserve el texto, título ni vista previa del proyecto anterior cuando se crea o abre otro proyecto.

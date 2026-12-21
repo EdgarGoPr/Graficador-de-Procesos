@@ -1401,6 +1401,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Al cambiar de proyecto activo (nuevo proyecto o apertura de otro), TextToDiagramModal reinicia inputText, customTitle, loadedFileName, draft, aiFallbackError y estado de confirmación.\n2. Dentro del mismo proyecto conserva el borrador si se cierra y reabre el modal.\n3. Validado en tests-client/textToBpmnAi.test.ts (V 03.15.11).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-157',
+      modulo: 'Control Documental & Versiones (A4)',
+      titulo: 'Motivo obligatorio de cambio al guardar versión sin referencias a equipos ni Git',
+      historiaUsuario: 'Como responsable de calidad, quiero que al guardar una nueva versión de proceso sea obligatorio ingresar el motivo del cambio y no aparezcan referencias a PC Casa, PC Trabajo ni Git, para que el control de cambios del manual refleje exactamente lo modificado.',
+      criteriosAceptacion: '1. NewRevisionModal elimina Origen/Equipo (PC Casa, PC Trabajo, Personalizado) y toda alusión a Multi-Equipo o Git.\n2. Tanto el modal como saveProjectAsNewRevision impiden guardar si falta motivo o solo hay espacios.\n3. El motivo recortado queda registrado en revisionHistory y aparece en el control de cambios del manual sin afectar el historial previo ni los incrementos.\n4. Validado con tests-client/revisionReasonA4.test.ts (V 03.15.12).',
+      fechaImplementacion: '2026-12-21',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

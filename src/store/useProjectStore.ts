@@ -5,7 +5,8 @@ import { StorageService } from '../services/storageService';
 import { CanvasSnapshot, createSnapshot, pushToHistory } from '../services/historyManager';
 import {
   bumpVersion,
-  generateRevisionFilename
+  generateRevisionFilename,
+  validateRevisionReason
 } from '../services/processVersionManager';
 import { useAuthStore } from './useAuthStore';
 import { useUiStore } from './useUiStore';
@@ -221,11 +222,17 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const { currentProject } = get();
     if (!currentProject) return null;
 
+    const reasonValidation = validateRevisionReason(options?.changeDescription);
+    if (!reasonValidation.valid) {
+      useUiStore.getState().showNotification(reasonValidation.error, 'warning');
+      return null;
+    }
+
     set({ isSaving: true });
     const now = new Date().toISOString();
     const bumpType = options?.bumpType || 'minor';
     const newVersion = bumpVersion(currentProject.documentControl.version || '1.0', bumpType);
-    const changeDesc = options?.changeDescription || `Revisión guardada el ${new Date().toLocaleDateString('es-AR')}`;
+    const changeDesc = reasonValidation.trimmed;
 
     const updatedRevisions = [
       ...(currentProject.documentControl.revisionHistory || []),
