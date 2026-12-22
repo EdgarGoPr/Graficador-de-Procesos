@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.17 – Exportador BPMN 2.0 Completo con BPMNEdge, Participante, Temporizador, Subprocesos y Metadatos (`C8` · 2026-12-22) · `PST-162`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para que el archivo `.bpmn` valide contra BPMN 2.0 y abra completo en `bpmn.io`.
+
+**Qué cambió**
+- **Diagrama DI completo (`src/services/bpmnXmlExporter.ts`):** agrega `<bpmndi:BPMNShape id="Participant_1_di" isHorizontal="true">`, carriles horizontales, tamaños estándar centrados (`36×36` eventos, `50×50` compuertas, `120×80` tareas/subprocesos sin solapes) y un `<bpmndi:BPMNEdge>` con `<di:waypoint>` ortogonales reales y etiqueta por cada `sequenceFlow`.
+- **Semántica BPMN 2.0 y metadatos propios (`xmlns:processtudio`):** exporta `TimerBoundaryEvent` como `intermediateCatchEvent` con `timerEventDefinition`, incluye elementos internos de `SubProcess` con su diagrama secundario (`BPMNDiagram`), agrega `<bpmn:documentation>` por figura y `<bpmn:extensionElements>` con plazo, sistema, entradas/salidas, punto de control y riesgos, excluyendo `StickyNote` para evitar referencias rotas.
+- **Tests (`tests-client/bpmnXmlExporterC8.test.ts`):** validación completa del caso Compras (`5` carriles, `21` nodos `0` solapes, `24` `BPMNEdge`) y No Conformidades (`SUB-01` interno y temporizador).
+
 ## 3.15.16 – Aclaración de Alcance del Sello SHA-256 en el Manual PDF (`A14` · 2026-12-22) · `PST-161`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 4** (`fix`) para documentar junto al Sello de Integridad Documental exactamente qué contenido cubre el hash SHA-256.

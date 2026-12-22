@@ -1446,6 +1446,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Manual PDF imprime en una línea bajo el hash que cubre código, versión, título, cantidad de nodos y conectores y fecha de actualización del proyecto (no del archivo PDF).\n2. Se conserva sin cambios la fórmula del hash y no se agrega verificador externo.\n3. Validado en tests-client/manualSealA14.test.ts (V 03.15.16).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-162',
+      modulo: 'Exportación BPMN 2.0 XML (C8)',
+      titulo: 'Exportador BPMN 2.0 completo con BPMNEdge, Participante, tamaños estándar, subproceso, temporizador y extensionElements',
+      historiaUsuario: 'Como modelador de procesos, quiero que el archivo .bpmn exportado sea válido según ISO/IEC 19510 y abra en bpmn.io con sus carriles, líneas, tamaños estándar, subprocesos internos, temporizadores y metadatos de ProcesStudio.',
+      criteriosAceptacion: '1. Emite BPMNShape para Participant_1, carriles horizontales y figuras estándar (eventos 36×36, compuertas 50×50, tareas 120×80 sin solapes).\n2. Emite BPMNEdge con waypoints por cada sequenceFlow.\n3. Temporizador como intermediateCatchEvent + timerEventDefinition; SubProcess con elementos internos; documentation + extensionElements (namespace processtudio).\n4. Validado con Compras (5 carriles, 21 nodos, 24 líneas) y No Conformidades en bpmnXmlExporterC8.test.ts (V 03.15.17).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

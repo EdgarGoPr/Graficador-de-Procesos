@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.16`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.17`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.16` (`PST-161`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3 y 4** (`C1`, `C6`, `C4`, `C5`, `C3`, `C2`, `U3`, `C7`, `A1`, `A10`, `U13`, `A4`, `A5`, `A3`, `A13`, `A14`). Próximo punto a analizar: **`C8`** (inicio de **Etapa 5 — Archivos de salida**).
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.17` (`PST-162`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4** y **`C8`** de la **Etapa 5**. Próximo punto a analizar: **`A6`** (*Peso del Manual PDF < 5 MB*) en **Etapa 5 — Archivos de salida**.
 
 ---
 
@@ -28,11 +28,11 @@
 | Etapa | IDs pendientes | Criterio de cierre |
 | --- | --- | --- |
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
-| **5. Archivos de salida** | `C8`, `A6`, `A9`, `A8`, `A7` | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
+| **5. Archivos de salida** | `A6`, `A9`, `A8`, `A7` *(ya completado: `C8`)* | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | `A2`, `A12`, `A11` | Aprobación individual de Staff con dependientes, plantilla empresa y simulador |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **24 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **23 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -47,17 +47,10 @@
 ### 3.2. Etapa 5 — Archivos de Salida (`C8 → A6 → A9 → A8 → A7`)
 
 #### `C8` · Exportador BPMN 2.0 completo
-- **Problema actual:** el XML `.bpmn` omitía `BPMNEdge` (diagrama invisible), no generaba `BPMNShape` de participante, asignaba tamaño uniforme `210×120` causando solapes, exportaba temporizador como `userTask`, dejaba subprocesos vacíos y perdía plazos, sistemas, riesgos y descripciones.
-- **Objetivo:**
-  - Generar `BPMNEdge` con puntos de trazado (`waypoint`) para cada conector y `BPMNShape` para el participante.
-  - Respetar dimensiones estándar por tipo: eventos `36×36`, compuertas `50×50`, tareas/subprocesos acordes.
-  - Exportar temporizador como `intermediateCatchEvent` con `timerEventDefinition`.
-  - Incluir los elementos internos de cada subproceso y exportar descripción en `documentation`.
-  - Persistir plazo, sistema, riesgos y condición de punto de control en `extensionElements` con espacio de nombres (`namespace`) propio.
-- **Límites:** conservar identificadores de elementos, asignación a carriles y extensión `.bpmn`.
-- **Criterio de aceptación:** el XML valida contra el esquema BPMN 2.0; Compras abre en `bpmn.io` con sus 5 carriles y 24 líneas visibles sin figuras encimadas.
+- **Estado:** ✅ Completado en `V 3.15.17` (`PST-162`). Exportador BPMN 2.0 actualizado en [bpmnXmlExporter.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/bpmnXmlExporter.ts) con `<bpmndi:BPMNShape>` de participante y carriles, tamaños estándar sin solapes, `<bpmndi:BPMNEdge>` ortogonales con `<di:waypoint>` reales, `TimerBoundaryEvent` como `<bpmn:intermediateCatchEvent>` + `<bpmn:timerEventDefinition>`, subprocesos con su `<bpmndi:BPMNDiagram>` interno, `<bpmn:documentation>` + `<processtudio:metadata>` y exclusión de `StickyNote`. Validado con [bpmnXmlExporterC8.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/bpmnXmlExporterC8.test.ts).
 
 #### `A6` · Peso del Manual PDF (< 5 MB)
+- **Estado:** ⏳ Pendiente de análisis detallado antes de implementar.
 - **Problema actual:** los manuales PDF pesan decenas de megabytes (74,7 MB en Compras por una sola imagen sin comprimir de `9036×2754`).
 - **Objetivo:** insertar el diagrama en el manual como vector o como imagen comprimida eficientemente manteniendo nitidez.
 - **Límites:** conservar la legibilidad total del diagrama.
