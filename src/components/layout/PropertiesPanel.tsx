@@ -1023,6 +1023,9 @@ export const PropertiesPanel: React.FC = () => {
   };
 
   const isGateway = data.nodeType.includes('Gateway');
+  const isStartEvent = data.nodeType === 'StartEvent';
+  const isEndEvent = data.nodeType === 'EndEvent';
+  const isTerminalEvent = isStartEvent || isEndEvent;
   const isCheckpoint = data.nodeType === 'QualityCheckpointEvent' || !!data.qualityCheckpoint;
   const isSubProcess = data.nodeType === 'SubProcess';
 
@@ -2357,11 +2360,12 @@ export const PropertiesPanel: React.FC = () => {
           )}
         </div>
 
-        {/* Herramienta, Responsable & Marco (PST-100: Catálogos independientes por proceso con selector y botón +) */}
+        {/* Herramienta, Responsable & Marco (ocultos en Inicio/Fin sin borrar datos previos, U6) */}
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             {/* Herramienta */}
-            <div>
+            {!isTerminalEvent && (
+              <div>
               <div className="flex items-center justify-between">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono flex items-center space-x-1">
                   <Wrench className="w-3 h-3 text-theme-accent mr-1" />
@@ -2419,7 +2423,8 @@ export const PropertiesPanel: React.FC = () => {
                   <option key={t} value={t}>{t}</option>
                 ))}
               </select>
-            </div>
+              </div>
+            )}
 
             {/* Responsable */}
             <div>
@@ -2516,6 +2521,7 @@ export const PropertiesPanel: React.FC = () => {
           </div>
 
           {/* Marco */}
+          {!isTerminalEvent && (
           <div>
             <div className="flex items-center justify-between">
               <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono flex items-center space-x-1">
@@ -2575,8 +2581,10 @@ export const PropertiesPanel: React.FC = () => {
               ))}
             </select>
           </div>
+          )}
 
           {/* Link / Enlace Web con selector y botón + */}
+          {!isTerminalEvent && (
           <div>
             <div className="flex items-center justify-between">
               <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono flex items-center space-x-1">
@@ -2675,10 +2683,11 @@ export const PropertiesPanel: React.FC = () => {
               )}
             </div>
           </div>
+          )}
         </div>
 
         {/* Plazo de Ejecución (Activable / Desactivable) */}
-        {!isGateway && (
+        {!isGateway && !isTerminalEvent && (
           <div className="p-3 bg-theme-surface-subtle border border-theme-border rounded-xl space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono flex items-center space-x-2 cursor-pointer">
@@ -2854,6 +2863,7 @@ export const PropertiesPanel: React.FC = () => {
         )}
 
         {/* Insumos & Entregables (SIPOC) */}
+        {!isGateway && !isTerminalEvent && (
         <div className="space-y-3 pt-2 border-t border-theme-border">
           <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono block">
             Matriz SIPOC (Insumos y Entregables)
@@ -2923,8 +2933,10 @@ export const PropertiesPanel: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
 
         {/* Operational Risks (ISO 9001 Clause 6.1) */}
+        {!isTerminalEvent && (
         <div className="space-y-2 pt-3 border-t border-theme-border">
           <label className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444] font-mono flex items-center space-x-1">
             <AlertTriangle className="w-3.5 h-3.5 mr-1" />
@@ -3008,6 +3020,7 @@ export const PropertiesPanel: React.FC = () => {
             </button>
           </div>
         </div>
+        )}
       </div>
     )}
   </div>

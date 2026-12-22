@@ -33,6 +33,7 @@ import {
 } from '../services/processHierarchyService';
 import { detectLaneIdAtY, estimateNodeSize, placeNodeWithoutOverlap, Size } from '../utils/layoutGeometry';
 import { estimateEdgeEndpointsFromNodes, resolveEdgeControlPoints } from '../utils/edgeControlPoints';
+import { createBridgedSequenceEdge, findSingleBridgeCandidate } from '../utils/flowStitching';
 
 export interface BpmnConnectionValidation {
   ok: boolean;
@@ -226,6 +227,8 @@ interface CanvasStoreState {
   setActiveGraph: (nodes: Node<BpmnNodeData>[], edges: Edge<SequenceFlowData>[]) => void;
   pendingFocusNodeId: string | null;
   setPendingFocusNodeId: (id: string | null) => void;
+  lastCreatedNodeId: string | null;
+  clearLastCreatedNodeId: () => void;
 
   // React Flow Handlers
   onNodesChange: OnNodesChange<Node<BpmnNodeData>>;
@@ -305,6 +308,8 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
   subProcessPath: [],
   pendingFocusNodeId: null,
   setPendingFocusNodeId: (id: string | null) => set({ pendingFocusNodeId: id }),
+  lastCreatedNodeId: null,
+  clearLastCreatedNodeId: () => set({ lastCreatedNodeId: null }),
 
   getActiveGraph: () => {
     const project = useProjectStore.getState().currentProject;
@@ -1287,7 +1292,12 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     };
 
     get().setActiveGraph([...active.nodes, newNode], active.edges);
-    set({ selectedNodeId: newNodeId, selectedNodeIds: [newNodeId], selectedEdgeId: null });
+    set({
+      selectedNodeId: newNodeId,
+      selectedNodeIds: [newNodeId],
+      selectedEdgeId: null,
+      lastCreatedNodeId: isLane ? null : newNodeId
+    });
   },
 
   addConnectedNode: (sourceNodeId: string, nodeType: BpmnNodeType, targetPosition?: { x: number; y: number }) => {
@@ -1483,7 +1493,12 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     };
 
     get().setActiveGraph([...active.nodes, newNode], [...active.edges, newEdge]);
-    set({ selectedNodeId: newNodeId, selectedNodeIds: [newNodeId], selectedEdgeId: null });
+    set({
+      selectedNodeId: newNodeId,
+      selectedNodeIds: [newNodeId],
+      selectedEdgeId: null,
+      lastCreatedNodeId: newNodeId
+    });
     return newNodeId;
   },
 
@@ -1816,6 +1831,12 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       const nextEdges = active.edges.filter(
         e => !deleteSet.has(e.source) && !deleteSet.has(e.target)
       );
+      const singleDeleted =
+        targetNodeIds.length === 1 ? active.nodes.find((n) => n.id === targetNodeIds[0]) : undefined;
+      const bridgeCandidate = singleDeleted
+        ? findSingleBridgeCandidate(nextNodes, active.edges, singleDeleted)
+        : null;
+
       get().setActiveGraph(nextNodes, nextEdges);
       set({ selectedNodeId: null, selectedNodeIds: [] });
       useUiStore.getState().showNotification(
@@ -1826,7 +1847,18 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
           onClick: () => {
             useProjectStore.getState().undo();
           }
-        }
+        },
+        bridgeCandidate
+          ? {
+              label: `Unir ${bridgeCandidate.sourceLabel} → ${bridgeCandidate.targetLabel}`,
+              onClick: () => {
+                const currGraph = get().getActiveGraph();
+                const bridge = createBridgedSequenceEdge(bridgeCandidate.sourceId, bridgeCandidate.targetId);
+                useProjectStore.getState().pushSnapshot('Unir nodos tras eliminar');
+                get().setActiveGraph(currGraph.nodes, [...currGraph.edges, bridge]);
+              }
+            }
+          : undefined
       );
     } else if (selectedEdgeId) {
       if (isComments) return;

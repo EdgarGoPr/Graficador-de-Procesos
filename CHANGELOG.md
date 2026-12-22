@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.25 – Usabilidad del Lienzo, Minimapa, Paleta en Español, Puenteo al Eliminar y Panel Contextual (`U1`, `U2`, `U4`, `U5`, `U6` · 2026-12-22) · `PST-170`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 7 — Usabilidad** (`fix`).
+
+**Qué cambió**
+- **Zoom y encuadre al crear figuras (`U1` · `ProcessCanvas.tsx`, `useCanvasStore.ts`):** `fitViewOptions` acota `maxZoom: 1` para evitar zoom excesivo en la primera figura y el canvas conserva el zoom actual desplazando la vista únicamente si el nuevo nodo (`lastCreatedNodeId`) queda fuera del viewport.
+- **Minimapa visible (`U2` · `ProcessCanvas.tsx`, `CustomMiniMapNode.tsx`):** aporta `initialWidth`/`initialHeight` estimados por tipo (`estimateNodeSize`), `bgColor` acorde al tema y tamaños mínimos visibles en carriles y figuras.
+- **Puenteo al eliminar tareas secuenciales (`U4` · `src/utils/flowStitching.ts`, `useCanvasStore.ts`, `useUiStore.ts`, `App.tsx`, `tests-client/flowStitchingU4.test.ts`):** cuando el nodo borrado tiene 1 entrada y 1 salida, el aviso ofrece el botón **Unir anterior → siguiente** junto a **Deshacer**.
+- **Paleta 100 % en español (`U5` · `paletteItems.ts`):** traduce todas las etiquetas visibles (`Evento de Inicio`, `Evento de Fin`, `Tarea de Usuario`, `Tarea de Servicio`, `Tarea Manual`, `Subproceso`, `Control de Calidad`, `Decisión Exclusiva (XOR)`, `Compuerta Paralela (AND)`) manteniendo intactos los tipos `nodeType`.
+- **Panel lateral filtrado por tipo (`U6` · `PropertiesPanel.tsx`):** oculta herramienta, marco, enlace, plazo SLA, tiempo de trabajo, SIPOC y riesgos en `StartEvent`/`EndEvent` sin borrar datos ya guardados.
+
 ## 3.15.24 – Simulador de Flujos Realista: Tiempo de Trabajo por Tarea, Porcentaje por Rama XOR y Compuertas sin Carga (`A11` · 2026-12-22) · `PST-169`
 
 Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** cerrando la **Etapa 6 — Alcance para Empresas** (`fix`) para modelar cargas reales de trabajo sin alterar los plazos SLA existentes.

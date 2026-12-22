@@ -30,6 +30,7 @@ interface UiStoreState {
     message: string;
     type: 'success' | 'info' | 'error' | 'warning';
     action?: { label: string; onClick: () => void };
+    secondaryAction?: { label: string; onClick: () => void };
   } | null;
   isThemeModalOpen: boolean;
   isQualityAuditModalOpen: boolean;
@@ -83,7 +84,8 @@ interface UiStoreState {
   showNotification: (
     message: string,
     type?: 'success' | 'info' | 'error' | 'warning',
-    action?: { label: string; onClick: () => void }
+    action?: { label: string; onClick: () => void },
+    secondaryAction?: { label: string; onClick: () => void }
   ) => void;
   clearNotification: () => void;
 }
@@ -281,11 +283,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setConnectSource: (nodeId) => set({ connectSourceId: nodeId }),
   openSubProcessDetail: (nodeId) => set({ activeSubProcessNodeId: nodeId }),
   closeSubProcessDetail: () => set({ activeSubProcessNodeId: null }),
-  showNotification: (message, type = 'success', action) => {
-    set({ activeNotification: { message, type, action } });
+  showNotification: (message, type = 'success', action, secondaryAction) => {
+    set({ activeNotification: { message, type, action, secondaryAction } });
     setTimeout(() => {
       set({ activeNotification: null });
-    }, 4500);
+    }, 5500);
   },
   clearNotification: () => set({ activeNotification: null })
 }));

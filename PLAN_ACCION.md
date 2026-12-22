@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.24`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.25`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.24` (`PST-169`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5 y 6**. Próxima etapa: **Etapa 7 — Usabilidad** (`U1` → `U17` + diagnóstico `U18`).
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.25` (`PST-170`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5, 6** y **`U1`, `U2`, `U4`, `U5`, `U6`** de la **Etapa 7**. Próximo lote: **`U7` → `U17` + diagnóstico `U18`**.
 
 ---
 
@@ -30,9 +30,9 @@
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
 | **5. Archivos de salida** | ✅ Completada (`C8`, `A6`, `A9`, `A8`, `A7`) | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | ✅ Completada (`A2`, `A12`, `A11`) | Staff con dependientes, plantilla empresa y simulador realista |
-| **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
+| **7. Usabilidad** | `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* *(ya completados: `U1`, `U2`, `U4`, `U5`, `U6`)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **16 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **11 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -56,15 +56,12 @@
 
 ---
 
-### 3.4. Etapa 7 — Usabilidad (`U`, uno por vez)
+### 3.4. Etapa 7 — Usabilidad (`U`, Batch 1 completado: `U1, U2, U4, U5, U6`)
+
+- ✅ Completados en `V 3.15.25` (`PST-170`): **`U1`**, **`U2`**, **`U4`** ([flowStitchingU4.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/flowStitchingU4.test.ts)), **`U5`** y **`U6`**.
 
 | ID | Qué ocurre hoy | Qué falta implementar |
 | --- | --- | --- |
-| **`U1`** | Al agregar la primera figura el zoom se dispara y las siguientes quedan fuera de vista | Mantener el zoom actual y desplazar la vista únicamente si la figura agregada quedó fuera del viewport |
-| **`U2`** | El minimapa del lienzo de procesos no muestra las figuras (sí en organigramas) | Renderizar figuras y carriles visibles en el minimapa de procesos |
-| **`U4`** | Al borrar una tarea se corta la secuencia del flujo | Ofrecer unir automáticamente la figura anterior con la siguiente cuando tenga 1 entrada y 1 salida |
-| **`U5`** | La paleta de figuras mezcla términos en inglés y español | Mostrar todos los nombres de la paleta en español manteniendo intactos los tipos internos (`nodeType`) |
-| **`U6`** | Un evento de fin muestra campos propios de tarea (herramienta, plazo, SIPOC, riesgos) | Mostrar en el panel lateral únicamente los campos aplicables al tipo de nodo, sin borrar datos ya cargados |
 | **`U7`** | Al crear un subordinado en el organigrama hereda el tipo del superior y dispara aviso jerárquico | Proponer por defecto el nivel jerárquico inmediato inferior |
 | **`U8`** | «Sin titular» tiene mayor jerarquía visual que el nombre del área | Priorizar tipográfica y visualmente el nombre del área/unidad sobre «Sin titular» |
 | **`U9`** | El PNG del organigrama incluye el borde de selección, corta nombres largos y carece de membrete | Exportar sin recuadro de selección, sin truncar nombres y con encabezado (título, versión y fecha) |

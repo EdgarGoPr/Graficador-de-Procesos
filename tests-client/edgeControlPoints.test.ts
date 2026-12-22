@@ -418,7 +418,8 @@ describe('edgeControlPoints & trayectoria relativa (P0)', () => {
     expect(showNotificationMock).toHaveBeenCalledWith(
       'Nodo eliminado',
       'info',
-      expect.objectContaining({ label: 'Deshacer', onClick: expect.any(Function) })
+      expect.objectContaining({ label: 'Deshacer', onClick: expect.any(Function) }),
+      expect.objectContaining({ label: 'Unir n1 → n3', onClick: expect.any(Function) })
     );
 
     const action = showNotificationMock.mock.calls[0]?.[2];

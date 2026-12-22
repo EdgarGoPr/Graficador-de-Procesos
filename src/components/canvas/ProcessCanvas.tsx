@@ -30,6 +30,7 @@ import { getGraphForPath } from '../../store/useCanvasStore';
 import { BpmnNodeType, BpmnNodeData } from '../../types/process';
 import { getLayoutMode, useLayoutMode, useIsCoarsePointer } from '../../hooks/useBreakpoint';
 import { getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
+import { estimateNodeSize } from '../../utils/layoutGeometry';
 
 const ProcessCanvasInternal: React.FC = () => {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
@@ -56,7 +57,9 @@ const ProcessCanvasInternal: React.FC = () => {
     setCompressModalOpen,
     getActiveGraph,
     isCanvasLocked,
-    subProcessPath
+    subProcessPath,
+    lastCreatedNodeId,
+    clearLastCreatedNodeId
   } = useCanvasStore();
 
   const {
@@ -541,6 +544,43 @@ const ProcessCanvasInternal: React.FC = () => {
     return () => clearTimeout(timer);
   }, [subProcessPath, currentProject?.documentControl?.documentCode, setCenter, setViewport, getViewport]);
 
+  // U1: al agregar una figura, conservar el zoom actual y solo desplazar si quedó fuera de vista
+  useEffect(() => {
+    if (!lastCreatedNodeId) return;
+    const node = activeGraph?.nodes.find((n) => n.id === lastCreatedNodeId);
+    clearLastCreatedNodeId();
+    if (!node || !reactFlowWrapper.current) return;
+
+    const timer = setTimeout(() => {
+      const vp = getViewport();
+      const zoom = vp.zoom || 1;
+      const rect = reactFlowWrapper.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+
+      const size = estimateNodeSize(node);
+      const visLeft = -vp.x / zoom;
+      const visTop = -vp.y / zoom;
+      const visRight = visLeft + rect.width / zoom;
+      const visBottom = visTop + rect.height / zoom;
+      const pad = 32 / zoom;
+
+      const isVisible =
+        node.position.x >= visLeft + pad &&
+        node.position.x + size.width <= visRight - pad &&
+        node.position.y >= visTop + pad &&
+        node.position.y + size.height <= visBottom - pad;
+
+      if (!isVisible) {
+        setCenter(node.position.x + size.width / 2, node.position.y + size.height / 2, {
+          zoom,
+          duration: 250
+        });
+      }
+    }, 30);
+
+    return () => clearTimeout(timer);
+  }, [lastCreatedNodeId, activeGraph?.nodes, clearLastCreatedNodeId, getViewport, setCenter]);
+
   // Stable hierarchical sorting so sections/lanes are rendered in background (first in array),
   // and tasks, gateways, and events are rendered on top (foreground).
   // Dynamically set draggable to false if the canvas is locked, in read-only mode, or restricted to comments.
@@ -558,8 +598,11 @@ const ProcessCanvasInternal: React.FC = () => {
           canDrag = canDrag && node.type === 'StickyNote';
         }
         const isConnectSource = isConnectMode && node.id === connectSourceId;
+        const est = estimateNodeSize(node);
         return {
           ...node,
+          initialWidth: node.width ?? (node.style?.width as number | undefined) ?? est.width,
+          initialHeight: node.height ?? (node.style?.height as number | undefined) ?? est.height,
           selected: selectedNodeIds.includes(node.id),
           draggable: canDrag,
           // Resalta el origen elegido en el modo "Conectar" (PST-120)
@@ -704,7 +747,7 @@ const ProcessCanvasInternal: React.FC = () => {
         connectionRadius={isCoarsePointer ? 40 : 20}
         preventScrolling={true}
         fitView
-        fitViewOptions={{ padding: 0.1, ...(isCompact ? { minZoom: 0.35 } : {}) }}
+        fitViewOptions={{ padding: 0.1, maxZoom: 1, ...(isCompact ? { minZoom: 0.35 } : {}) }}
         minZoom={0.1}
         maxZoom={2.5}
         style={{ backgroundColor: activeColors.canvasBg }}
@@ -730,6 +773,7 @@ const ProcessCanvasInternal: React.FC = () => {
             zoomable={true}
             onClick={handleMiniMapClick}
             onNodeClick={handleMiniMapNodeClick}
+            bgColor={activeColors.isDark ? '#0F172A' : '#F8FAFC'}
             nodeComponent={CustomMiniMapNode}
             nodeColor={(node) => {
               // 1. Jerarquía base: Carril / Sección (Fondo traslúcido suave con borde distintivo para no tapar los elementos de encima)

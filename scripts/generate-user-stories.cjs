@@ -1518,6 +1518,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Campo opcional workTimeHours en BpmnNodeData prioritario sobre slaDuration sin modificar SLA.\n2. Campo opcional branchProbabilityPercent en conectores XOR.\n3. Compuertas excluidas del cálculo de carga y cuellos de botella.\n4. Supuestos visibles en SimulationModal cuando falta workTimeHours; validado en processSimulator.test.ts (V 03.15.24).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-170',
+      modulo: 'Usabilidad del Lienzo y Paleta (U1, U2, U4, U5, U6)',
+      titulo: 'Control de zoom al crear nodos, minimapa visible, puenteo al eliminar, paleta en español y panel según tipo',
+      historiaUsuario: 'Como modelador de procesos, quiero una paleta en español, que agregar nodos no dispare el zoom, ver las figuras en el minimapa, poder unir anterior y siguiente al borrar una tarea y ver solo campos aplicables en eventos de inicio/fin.',
+      criteriosAceptacion: '1. maxZoom=1 en fitView inicial y paneo sin cambiar zoom si lastCreatedNodeId queda fuera de vista (U1).\n2. Minimapa con initialWidth/initialHeight estimados y bgColor temático (U2).\n3. Botón de unión directa en aviso cuando un nodo borrado tiene 1 entrada y 1 salida (U4).\n4. Etiquetas de PALETTE_GROUPS 100 % en español sin tocar nodeType (U5).\n5. Ocultamiento no destructivo de campos de tarea en StartEvent/EndEvent (U6) (V 03.15.25).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

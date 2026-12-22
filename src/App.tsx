@@ -240,6 +240,22 @@ export const App: React.FC = () => {
                   </button>
                 </>
               )}
+              {activeNotification.secondaryAction && (
+                <>
+                  {' '}
+                  <span className="text-theme-text-muted">·</span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      activeNotification.secondaryAction?.onClick();
+                      clearNotification();
+                    }}
+                    className="font-bold text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    {activeNotification.secondaryAction.label}
+                  </button>
+                </>
+              )}
             </span>
             <button
               onClick={clearNotification}

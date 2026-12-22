@@ -102,21 +102,26 @@ const CustomMiniMapNodeComponent: React.FC<MiniMapNodeProps> = ({
     );
   }
 
+  const rectW = Math.max(width, 6);
+  const rectH = Math.max(height, 6);
+
   // 3. Carriles (Swimlanes / PoolLane)
   if (nodeType === 'PoolLane') {
     return (
       <rect
         x={x}
         y={y}
-        width={width}
-        height={height}
+        width={rectW}
+        height={rectH}
         rx={borderRadius}
         ry={borderRadius}
-        className={`react-flow__minimap-node opacity-40 ${selected ? 'selected' : ''} ${className || ''}`}
+        className={`react-flow__minimap-node ${selected ? 'selected' : ''} ${className || ''}`}
         style={{
           fill,
+          fillOpacity: 0.45,
           stroke: effectiveStrokeColor,
-          strokeWidth: effectiveStrokeWidth,
+          strokeOpacity: 0.85,
+          strokeWidth: Math.max(effectiveStrokeWidth, 1.5),
           strokeDasharray: '4 4',
           cursor: 'pointer',
         }}
@@ -132,8 +137,8 @@ const CustomMiniMapNodeComponent: React.FC<MiniMapNodeProps> = ({
       <rect
         x={x}
         y={y}
-        width={width}
-        height={height}
+        width={rectW}
+        height={rectH}
         rx={2}
         ry={2}
         className={`react-flow__minimap-node ${selected ? 'selected' : ''} ${className || ''}`}
@@ -155,8 +160,8 @@ const CustomMiniMapNodeComponent: React.FC<MiniMapNodeProps> = ({
     <rect
       x={x}
       y={y}
-      width={width}
-      height={height}
+      width={rectW}
+      height={rectH}
       rx={8}
       ry={8}
       className={`react-flow__minimap-node ${selected ? 'selected' : ''} ${className || ''}`}

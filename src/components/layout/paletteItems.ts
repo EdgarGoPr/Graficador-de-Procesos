@@ -33,15 +33,15 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
     items: [
       {
         type: BPMN_NODE_TYPES.START_EVENT,
-        title: 'Start Event',
-        subtitle: 'Inicio / Notificación',
+        title: 'Evento de Inicio',
+        subtitle: 'Inicio / Disparador del proceso',
         icon: Play,
         colorClass: 'text-[#10B981] border-[#10B981]/40',
         bgClass: 'bg-[#10B981]/10 hover:bg-[#10B981]/20'
       },
       {
         type: BPMN_NODE_TYPES.END_EVENT,
-        title: 'End Event',
+        title: 'Evento de Fin',
         subtitle: 'Fin / Cierre formal',
         icon: Square,
         colorClass: 'text-[#EF4444] border-[#EF4444]/40',
@@ -54,7 +54,7 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
     items: [
       {
         type: BPMN_NODE_TYPES.USER_TASK,
-        title: 'User Task',
+        title: 'Tarea de Usuario',
         subtitle: 'Intervención de operador',
         icon: User,
         colorClass: 'text-[#0284C7] border-[#0284C7]/40',
@@ -62,15 +62,15 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
       },
       {
         type: BPMN_NODE_TYPES.SERVICE_TASK,
-        title: 'Service Task',
-        subtitle: 'Servicio / Herramienta',
+        title: 'Tarea de Servicio',
+        subtitle: 'Servicio automático / sistema',
         icon: Cpu,
         colorClass: 'text-[#0D9488] border-[#0D9488]/40',
         bgClass: 'bg-[#0D9488]/10 hover:bg-[#0D9488]/20'
       },
       {
         type: BPMN_NODE_TYPES.MANUAL_TASK,
-        title: 'Manual Task',
+        title: 'Tarea Manual',
         subtitle: 'Acción física / Inspección',
         icon: Wrench,
         colorClass: 'text-[#EA580C] border-[#EA580C]/40',
@@ -78,7 +78,7 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
       },
       {
         type: BPMN_NODE_TYPES.SUB_PROCESS,
-        title: 'SubProcess',
+        title: 'Subproceso',
         subtitle: 'Subproceso anidado',
         icon: Layers,
         colorClass: 'text-[#6366F1] border-[#6366F1]/40',
@@ -91,7 +91,7 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
     items: [
       {
         type: BPMN_NODE_TYPES.QUALITY_CHECKPOINT_EVENT,
-        title: 'Quality Checkpoint',
+        title: 'Control de Calidad',
         subtitle: 'Punto de inspección y control',
         icon: ShieldCheck,
         colorClass: 'text-[#D946EF] border-[#D946EF]/40',
@@ -112,7 +112,7 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
     items: [
       {
         type: BPMN_NODE_TYPES.EXCLUSIVE_GATEWAY,
-        title: 'Exclusive Gateway (XOR)',
+        title: 'Decisión Exclusiva (XOR)',
         subtitle: 'Decisión excluyente',
         icon: X,
         colorClass: 'text-[#F59E0B] border-[#F59E0B]/40',
@@ -120,7 +120,7 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
       },
       {
         type: BPMN_NODE_TYPES.PARALLEL_GATEWAY,
-        title: 'Parallel Gateway (AND)',
+        title: 'Compuerta Paralela (AND)',
         subtitle: 'Bifurcación concurrente',
         icon: Plus,
         colorClass: 'text-[#8B5CF6] border-[#8B5CF6]/40',
@@ -133,7 +133,7 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
     items: [
       {
         type: BPMN_NODE_TYPES.POOL_LANE,
-        title: 'Carril (Swimlane)',
+        title: 'Carril Funcional',
         subtitle: 'Banda funcional redimensionable',
         icon: Layers,
         colorClass: 'text-[#38BDF8] border-[#38BDF8]/40',
@@ -146,7 +146,7 @@ export const PALETTE_GROUPS: { groupName: string; items: PaletteItem[] }[] = [
     items: [
       {
         type: BPMN_NODE_TYPES.STICKY_NOTE,
-        title: 'Nota Adhesiva (Post-it)',
+        title: 'Nota Adhesiva',
         subtitle: 'Comentario / Hallazgo de auditoría',
         icon: StickyNote,
         colorClass: 'text-[#EAB308] border-[#EAB308]/40',
