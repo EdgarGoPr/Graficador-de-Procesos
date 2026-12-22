@@ -199,4 +199,22 @@ describe('Motor de Layout de Organigramas (PST-129)', () => {
     expect(lrMap.get('stf_sub1')!.x).toBeGreaterThanOrEqual(lrMap.get('stf')!.x + 240);
     expect(lrMap.get('d1')!.x).toBeGreaterThanOrEqual(lrMap.get('stf_sub1')!.x + 240);
   });
+
+  it('A12: genera plantilla de empresa sin términos estatales y conserva intacta la plantilla pública', () => {
+    const companyNodes = buildOrgChartTemplateNodes('company', [], 'Gerencia General');
+    expect(companyNodes.length).toBe(5);
+    expect(findOrgNodeOverlaps(companyNodes)).toEqual([]);
+    const allCompanyText = companyNodes
+      .map((n) => `${n.name} ${n.roleTitle || ''} ${n.description || ''}`)
+      .join(' ')
+      .toLowerCase();
+    expect(allCompanyText).not.toContain('mesa de entradas');
+    expect(allCompanyText).not.toContain('trámite');
+    expect(allCompanyText).not.toContain('resoluci');
+
+    const publicNodes = buildOrgChartTemplateNodes('standard', [], 'Dirección General');
+    const allPublicText = publicNodes.map((n) => `${n.name} ${n.description || ''}`).join(' ').toLowerCase();
+    expect(allPublicText).toContain('mesa de entradas');
+    expect(allPublicText).toContain('resoluciones');
+  });
 });

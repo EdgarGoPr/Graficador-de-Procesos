@@ -442,11 +442,12 @@ export function findOrgNodeOverlaps(nodes: OrgChartNode[], margin = 8): Array<[s
 /**
  * Construye nodos iniciales para crear un organigrama nuevo:
  * - 'blank': una raíz vacía
- * - 'standard': Dirección + Asesoría Staff + 3 Departamentos
+ * - 'company': Gerencia General + Asesoría Staff + 3 áreas empresariales
+ * - 'standard': Dirección + Asesoría Staff + 3 Departamentos (Organismo Público)
  * - 'catalog': importa unidades activas desde el Catálogo ABM (ORG_UNITS) reconstruyendo jerarquía
  */
 export function buildOrgChartTemplateNodes(
-  template: 'blank' | 'standard' | 'catalog',
+  template: 'blank' | 'company' | 'standard' | 'catalog',
   catalogUnits: OrganizationUnitCatalogItem[] = [],
   rootName = 'Dirección General'
 ): OrgChartNode[] {
@@ -486,6 +487,70 @@ export function buildOrgChartTemplateNodes(
 
       return layoutOrgChartNodes(raw, 'TB');
     }
+  }
+
+  if (template === 'company') {
+    const companyRootName =
+      rootName && rootName !== 'Dirección General' ? rootName : 'Gerencia General';
+    const nodes: OrgChartNode[] = [
+      {
+        id: 'org_root',
+        code: 'UO-01',
+        name: companyRootName,
+        roleTitle: 'Dirección / Gerencia General',
+        unitKind: 'EXECUTIVE',
+        parentId: null,
+        colorHex: '#0284C7',
+        description: 'Conducción estratégica, objetivos del negocio y supervisión general.',
+        position: { x: 0, y: 0 }
+      },
+      {
+        id: 'org_staff_1',
+        code: 'STF-01',
+        name: 'Asesoría Legal y Calidad',
+        roleTitle: 'Asesoría Staff',
+        unitKind: 'STAFF',
+        isStaff: true,
+        parentId: 'org_root',
+        colorHex: '#8B5CF6',
+        description: 'Soporte jurídico, cumplimiento normativo, auditoría interna y mejora continua.',
+        position: { x: 0, y: 0 }
+      },
+      {
+        id: 'org_dept_1',
+        code: 'UO-02',
+        name: 'Comercial y Atención al Cliente',
+        roleTitle: 'Gerencia Comercial',
+        unitKind: 'DEPARTMENT',
+        parentId: 'org_root',
+        colorHex: '#10B981',
+        description: 'Gestión comercial, presupuestos, ventas y seguimiento posventa.',
+        position: { x: 0, y: 0 }
+      },
+      {
+        id: 'org_dept_2',
+        code: 'UO-03',
+        name: 'Administración y Finanzas',
+        roleTitle: 'Jefatura Administrativa',
+        unitKind: 'DEPARTMENT',
+        parentId: 'org_root',
+        colorHex: '#F59E0B',
+        description: 'Contabilidad, tesorería, compras, facturación y control presupuestario.',
+        position: { x: 0, y: 0 }
+      },
+      {
+        id: 'org_dept_3',
+        code: 'UO-04',
+        name: 'Operaciones y Producción',
+        roleTitle: 'Gerencia de Operaciones',
+        unitKind: 'DEPARTMENT',
+        parentId: 'org_root',
+        colorHex: '#06B6D4',
+        description: 'Planificación productiva, logística, ejecución operativa y control de entregas.',
+        position: { x: 0, y: 0 }
+      }
+    ];
+    return layoutOrgChartNodes(nodes, 'TB');
   }
 
   if (template === 'standard') {

@@ -1500,6 +1500,15 @@ function generateExcel() {
       criteriosAceptacion: '1. canBeParentUnit admite STAFF (manteniendo bloqueado POSITION).\n2. Botones de subordinados habilitados en OrgUnitNode y OrgChartPropertiesPanel.\n3. layoutOrgChartNodes ubica subárboles bajo Staff sin solapes en TB, LR ni PNG sin alterar organigramas sin hijos en Staff.\n4. Validado en orgChartLayout.test.ts (V 03.15.22).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-168',
+      modulo: 'Organigramas — Plantillas (A12)',
+      titulo: 'Plantilla de Empresa vs Organismo Público sin términos estatales y raíz sin ámbito',
+      historiaUsuario: 'Como usuario empresarial, quiero elegir una plantilla de Empresa al crear un organigrama sin textos de organismos públicos ni usar el ámbito como nombre de la raíz, manteniendo intacta la plantilla pública.',
+      criteriosAceptacion: '1. buildOrgChartTemplateNodes incorpora plantilla company sin Mesa de Entradas, trámites ni resoluciones.\n2. Plantilla Organismo Público (standard) y catálogo ABM conservados sin cambios.\n3. NewOrgChartModal separa ámbito de la raíz y ofrece selector Empresa / Organismo Público.\n4. Validado en orgChartLayout.test.ts (V 03.15.23).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -20,7 +20,7 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
   const [title, setTitle] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [scopeUnit, setScopeUnit] = useState('');
-  const [template, setTemplate] = useState<'standard' | 'catalog' | 'blank'>('standard');
+  const [template, setTemplate] = useState<'company' | 'standard' | 'catalog' | 'blank'>('company');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
@@ -34,10 +34,17 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
       return;
     }
     setIsSubmitting(true);
+    // A12: nunca usar el ámbito (scopeUnit) como nombre de la unidad raíz
+    const defaultRootLabel =
+      template === 'company'
+        ? 'Gerencia General'
+        : template === 'standard'
+          ? 'Dirección General'
+          : title.trim() || 'Dirección General';
     const nodes = buildOrgChartTemplateNodes(
       template,
       catalogUnits,
-      scopeUnit.trim() || title.trim()
+      defaultRootLabel
     );
     const created = await createOrgChart({
       title: title.trim(),
@@ -143,6 +150,31 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
               <div className="space-y-2">
                 <label
                   className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    template === 'company'
+                      ? 'bg-theme-accent/10 border-theme-accent/50'
+                      : 'bg-theme-surface-subtle border-theme-border hover:border-theme-accent/30'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="orgTemplate"
+                    checked={template === 'company'}
+                    onChange={() => setTemplate('company')}
+                    className="mt-1"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-theme-text flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-theme-accent" />
+                      <span>Plantilla de Empresa</span>
+                    </div>
+                    <p className="text-[11px] text-theme-text-muted mt-0.5">
+                      Gerencia general, asesoría Staff, Comercial, Administración/Finanzas y Operaciones.
+                    </p>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
                     template === 'standard'
                       ? 'bg-theme-accent/10 border-theme-accent/50'
                       : 'bg-theme-surface-subtle border-theme-border hover:border-theme-accent/30'
@@ -157,11 +189,11 @@ export const NewOrgChartModal: React.FC<NewOrgChartModalProps> = ({ isOpen, onCl
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-theme-text flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-theme-accent" />
-                      <span>Plantilla jerárquica estándar</span>
+                      <Building2 className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Plantilla de Organismo Público</span>
                     </div>
                     <p className="text-[11px] text-theme-text-muted mt-0.5">
-                      Dirección general, una asesoría Staff lateral y 3 áreas operativas listas para editar.
+                      Dirección general, asesoría Staff, Mesa de Entradas, Administración y Operaciones/Despacho.
                     </p>
                   </div>
                 </label>

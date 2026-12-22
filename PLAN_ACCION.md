@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.22`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.23`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.22` (`PST-167`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5** y **`A2`** de la **Etapa 6**. Próximo punto: **`A12`** (*Plantillas para Empresas en Organigramas*).
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.23` (`PST-168`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5** y **`A2`, `A12`** de la **Etapa 6**. Próximo punto: **`A11`** (*Simulador de Flujos realista*).
 
 ---
 
@@ -29,10 +29,10 @@
 | --- | --- | --- |
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
 | **5. Archivos de salida** | ✅ Completada (`C8`, `A6`, `A9`, `A8`, `A7`) | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
-| **6. Alcance para empresas** | `A12`, `A11` *(ya completado: `A2`)* | Plantilla empresa y simulador |
+| **6. Alcance para empresas** | `A11` *(ya completados: `A2`, `A12`)* | Simulador realista (tiempo de trabajo, % ramas, compuertas sin carga) |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **18 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **17 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -56,12 +56,7 @@
 - **Estado:** ✅ Completado en `V 3.15.22` (`PST-167`). `canBeParentUnit` admite `STAFF`, botones habilitados en tarjeta y panel, `layoutOrgChartNodes` ubica subárboles bajo Staff sin solapes en `TB`, `LR` y PNG manteniendo intactos los árboles sin hijos en Staff. Validado en [orgChartLayout.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/orgChartLayout.test.ts).
 
 #### `A12` · Plantillas para Empresas en Organigramas
-- **Problema actual:** la plantilla de organigrama carga estructura y textos de organismo público (*Mesa de Entradas*, *resoluciones*, *trámites*) y al renombrar un área queda descripción pública oculta.
-- **Objetivo:**
-  - Permitir elegir entre plantilla de **Empresa** y plantilla de **Organismo Público** al crear un organigrama.
-  - Mantener intacta la plantilla pública; en plantilla empresa eliminar términos estatales y en la raíz evitar usar el ámbito como nombre del área.
-- **Límites:** no tocar organigramas existentes ni el catálogo maestro.
-- **Criterio de aceptación:** un organigrama nuevo creado con plantilla empresa no contiene términos como «Mesa de Entradas», «trámites» o «resoluciones».
+- **Estado:** ✅ Completado en `V 3.15.23` (`PST-168`). Selector entre **Plantilla de Empresa** (`company`, sin términos estatales) y **Plantilla de Organismo Público** (`standard` intacta) en [NewOrgChartModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/orgchart/NewOrgChartModal.tsx) y [orgChartLayout.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/orgChartLayout.ts), sin usar el ámbito como nombre de la unidad raíz. Validado en [orgChartLayout.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/orgChartLayout.test.ts).
 
 #### `A11` · Simulador de Flujos realista
 - **Problema actual:** el simulador toma el plazo calendárico como horas activas de trabajo (5 días = 40 h de una persona), reparte decisiones en partes iguales y computa las compuertas como cuellos de botella.

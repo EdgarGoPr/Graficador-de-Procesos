@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.23 – Plantilla de Empresa vs Organismo Público en Organigramas (`A12` · 2026-12-22) · `PST-168`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 6 — Alcance para Empresas** (`fix`) para permitir crear organigramas empresariales limpios sin términos estatales manteniendo intacta la plantilla pública.
+
+**Qué cambió**
+- **Plantilla `'company'` (`src/services/orgChartLayout.ts`):** `buildOrgChartTemplateNodes` suma el modo `'company'` (`Gerencia General`, `Asesoría Legal y Calidad`, `Comercial y Atención al Cliente`, `Administración y Finanzas`, `Operaciones y Producción`) libre de términos como *Mesa de Entradas*, *trámites* o *resoluciones*, conservando `'standard'` sin cambios.
+- **Selector en creación (`src/components/orgchart/NewOrgChartModal.tsx`):** permite elegir **Plantilla de Empresa** o **Plantilla de Organismo Público**, además de Catálogo ABM y En blanco; y evita usar `scopeUnit` como nombre de la unidad raíz.
+- **Tests (`tests-client/orgChartLayout.test.ts`):** verificación de ausencia de términos estatales en plantilla empresa y preservación de la plantilla pública.
+
 ## 3.15.22 – Unidades Staff con Subordinados sin Superposición en Vertical, Horizontal y PNG (`A2` · 2026-12-22) · `PST-167`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 6 — Alcance para Empresas** (`fix`) para admitir dependientes debajo de áreas Staff conservando su ubicación lateral y conector punteado.
