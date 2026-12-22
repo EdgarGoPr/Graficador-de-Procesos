@@ -1,5 +1,13 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.16 – Aclaración de Alcance del Sello SHA-256 en el Manual PDF (`A14` · 2026-12-22) · `PST-161`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 4** (`fix`) para documentar junto al Sello de Integridad Documental exactamente qué contenido cubre el hash SHA-256.
+
+**Qué cambió**
+- **Aclaración junto al sello (`src/services/pdfFullManualExportService.ts`):** se extrajeron `buildManualSealPayload` y `MANUAL_SEAL_SCOPE_NOTE`, agregando una línea clara dentro del recuadro del sello explicando que representa el SHA-256 de código, versión, título, cantidad de nodos y conectores y fecha de actualización del proyecto (y no del archivo PDF binario), sin modificar la fórmula actual del hash ni agregar verificación.
+- **Tests (`tests-client/manualSealA14.test.ts`):** verificación del payload exacto de 6 campos y ajuste en una sola línea sobre A4 vertical.
+
 ## 3.15.15 – Edición Configurable de ISO 9001 (`2015` / `2026`) por Proyecto (`A13` · 2026-12-22) · `PST-160`
 
 Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** de la **Etapa 4** (`fix`) para permitir seleccionar la edición de ISO 9001 por proyecto (`2015` por defecto / `2026`) y reflejarla en todas las salidas.

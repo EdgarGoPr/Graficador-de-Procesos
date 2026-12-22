@@ -1437,6 +1437,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Campo opcional iso9001Edition en JSON con valor por defecto 2015 en proyectos existentes.\n2. Selectores D3 en NewProjectModal, EditProjectModal y TechnicalReportView.\n3. Propagación dinámica en pdfFullManualExportService, pdfDiagramExportService, docxExportService y Vista Previa sin afirmaciones de cumplimiento.\n4. Validado con tests-client/iso9001EditionA13.test.ts (V 03.15.15).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-161',
+      modulo: 'Exportación & Manual PDF (A14)',
+      titulo: 'Aclaración en una línea del alcance real del Sello SHA-256 en el Manual PDF',
+      historiaUsuario: 'Como responsable de calidad, quiero leer junto al Sello de Integridad Documental SHA-256 qué datos exactos del proyecto representa, para entender por qué difiere de la huella del archivo PDF descargado.',
+      criteriosAceptacion: '1. Manual PDF imprime en una línea bajo el hash que cubre código, versión, título, cantidad de nodos y conectores y fecha de actualización del proyecto (no del archivo PDF).\n2. Se conserva sin cambios la fórmula del hash y no se agrega verificador externo.\n3. Validado en tests-client/manualSealA14.test.ts (V 03.15.16).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

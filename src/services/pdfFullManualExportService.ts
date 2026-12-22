@@ -17,6 +17,21 @@ import {
   sanitizePdfText
 } from '../utils/pdfTableLayout';
 
+export const MANUAL_SEAL_SCOPE_NOTE =
+  'Alcance: SHA-256 de código, versión, título, cantidad de nodos y conectores y fecha de actualización del proyecto (no del archivo PDF).';
+
+export function buildManualSealPayload(project: ProcessProjectFile): string {
+  const dc = project.documentControl;
+  return JSON.stringify({
+    code: dc.documentCode,
+    version: dc.version,
+    title: dc.documentTitle,
+    nodes: project.nodes.length,
+    edges: project.edges.length,
+    updatedAt: dc.updatedAt
+  });
+}
+
 /**
  * Calcula un sello hash SHA-256 (o fallback determinista) para certificar el Manual PDF ISO 9001
  */
@@ -251,14 +266,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     console.warn('No se pudo rasterizar imagen del diagrama para PDF, continuando con tablas:', err);
   }
 
-  const hashPayload = JSON.stringify({
-    code: dc.documentCode,
-    version: dc.version,
-    title: dc.documentTitle,
-    nodes: project.nodes.length,
-    edges: project.edges.length,
-    updatedAt: dc.updatedAt
-  });
+  const hashPayload = buildManualSealPayload(project);
   const integrityHash = await computeManualHash(hashPayload);
 
   const pdf = new jsPDF({
@@ -826,14 +834,18 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   cursorY += sigCardHeight + 4;
 
   // Sello SHA-256
-  ensureSpace(14);
+  ensureSpace(16);
   pdf.setFillColor(241, 245, 249);
   pdf.setDrawColor(203, 213, 225);
-  pdf.roundedRect(marginX, cursorY, getContentWidth(), 10, 1, 1, 'FD');
+  pdf.roundedRect(marginX, cursorY, getContentWidth(), 13, 1, 1, 'FD');
   pdf.setFont('courier', 'bold');
   pdf.setFontSize(7);
   pdf.setTextColor(51, 65, 85);
-  pdf.text(`SELLO DE INTEGRIDAD DOCUMENTAL SHA-256: ${integrityHash}`, marginX + 3, cursorY + 6.2);
+  pdf.text(`SELLO DE INTEGRIDAD DOCUMENTAL SHA-256: ${integrityHash}`, marginX + 3, cursorY + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.2);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(MANUAL_SEAL_SCOPE_NOTE, marginX + 3, cursorY + 10.2);
 
   // ==========================================================================
   // ENCABEZADOS Y PIES DE PÁGINA FOLIADOS EN TODAS LAS HOJAS (Página X de Y)
