@@ -158,10 +158,17 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
     onClose();
   };
 
-  const runWordExport = () => {
-    downloadDocxManual(currentProject);
-    showNotification('Manual de Procedimientos en Word exportado', 'success');
-    onClose();
+  const runWordExport = async () => {
+    try {
+      setIsExporting('word');
+      const fileName = await downloadDocxManual(currentProject);
+      showNotification(`Manual de Procedimientos Word (.docx) exportado: ${fileName}`, 'success');
+      onClose();
+    } catch {
+      showNotification('Error al generar el Manual en formato Word (.docx)', 'error');
+    } finally {
+      setIsExporting(null);
+    }
   };
 
   const handleExportWord = () => {
@@ -453,10 +460,10 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
               </div>
               <div>
                 <h3 className="text-sm font-bold text-theme-text group-hover:text-[#3B82F6] transition-colors">
-                  Manual Editable en Microsoft Word (.DOC / .DOCX)
+                  Manual Editable en Microsoft Word (.DOCX)
                 </h3>
                 <p className="text-xs text-theme-text-muted">
-                  Documento estructurado en formato Word para edición libre adicional.
+                  Archivo Word real (.docx) con diagrama, actividades con plazos, subprocesos, SIPOC, RACI e historial.
                 </p>
               </div>
             </div>

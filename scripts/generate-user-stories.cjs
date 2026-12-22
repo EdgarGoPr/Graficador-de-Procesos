@@ -1482,6 +1482,15 @@ function generateExcel() {
       criteriosAceptacion: '1. extractSubProcessManualSections recorre subProcessCanvas, compressedSnapshot y subProcessSteps.\n2. Cada subproceso aparece en 4.<paso> con su diagrama embebido comprimido y actividades <paso>.1, <paso>.2.\n3. Validado en subProcessManualA8.test.ts (V 03.15.20).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-166',
+      modulo: 'Exportación Word Real .docx (A7)',
+      titulo: 'Paquete OOXML .docx editable con diagrama, plazos SLA, subprocesos, SIPOC, RACI e historial',
+      historiaUsuario: 'Como usuario de calidad, quiero descargar el Manual en formato .docx real y editable con diagrama visible, tablas de actividades con plazos, subprocesos, SIPOC, RACI e historial sin advertencias al abrir en Word.',
+      criteriosAceptacion: '1. Constructor OOXML puro (docxPackageBuilder.ts) generando archivo ZIP .docx estándar ECMA-376.\n2. Incluye diagrama principal y subprocesos embebidos en word/media/, tablas editables con SLA, SIPOC, RACI, riesgos, historial y firmas.\n3. Validado con mammoth en docxRealExportA7.test.ts sin errores de apertura (V 03.15.21).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

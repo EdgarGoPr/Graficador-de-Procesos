@@ -1,8 +1,30 @@
 import { ProcessProjectFile } from '../types/project';
 import { generateTechnicalReport } from './topologicalSort';
 import { isFunctionalProcessNode } from './leadTimeCalculator';
-import { getSavedManualMetadata } from './pdfFullManualExportService';
+import {
+  extractSubProcessManualSections,
+  getSavedManualMetadata
+} from './pdfFullManualExportService';
 import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
+import { generateSipocMatrix } from './sipocEngine';
+import { computeRaciMatrix } from './raciCalculator';
+import { renderProjectToPngDataUrl } from './imageExportService';
+import {
+  buildDocxContentTypesXml,
+  buildDocxDocumentRelsXml,
+  buildDocxDocumentXml,
+  buildDocxRootRelsXml,
+  buildDocxStylesXml,
+  buildZipArchive,
+  decodeBase64ToBytes,
+  encodeUtf8,
+  readPngDimensions,
+  wImageParagraph,
+  wParagraph,
+  wTable,
+  type DocxImageEntry,
+  type DocxZipEntryInput
+} from '../utils/docxPackageBuilder';
 
 export function buildDocxManualHtml(project: ProcessProjectFile): string {
   const docControl = project.documentControl;
@@ -152,20 +174,325 @@ export function buildDocxManualHtml(project: ProcessProjectFile): string {
 `;
 }
 
-/**
- * Exports formal Technical Procedure Manual as an editable Microsoft Word document (.doc / .docx compatible HTML package)
- */
-export function downloadDocxManual(project: ProcessProjectFile) {
-  const docControl = project.documentControl;
-  const content = buildDocxManualHtml(project);
+export interface DocxPackagePreloadedAssets {
+  diagramPngBytes?: Uint8Array;
+  subProcessPngBytes?: Record<string, Uint8Array>;
+}
 
-  const blob = new Blob(['\ufeff' + content], { type: 'application/msword;charset=utf-8' });
+/**
+ * Construye un paquete binario .docx real (OOXML ECMA-376) con tablas editables,
+ * diagramas BPMN visibles, subprocesos, SIPOC, RACI, riesgos, historial y firmas (A7).
+ */
+export async function buildDocxManualPackage(
+  project: ProcessProjectFile,
+  assets: DocxPackagePreloadedAssets = {}
+): Promise<Uint8Array> {
+  const docControl = project.documentControl;
+  const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
+  const savedMeta = getSavedManualMetadata(project);
+  const nodes = (project.nodes || []).filter(isFunctionalProcessNode);
+  const edges = project.edges || [];
+  const pools = project.pools || [];
+  const report = generateTechnicalReport(docControl, project.nodes || [], edges, pools);
+  const subProcessSections = extractSubProcessManualSections(project);
+  const sipocRows = generateSipocMatrix(project.nodes || [], edges, pools);
+  const raciData = computeRaciMatrix(project.nodes || [], edges, pools, project.raciOverrides);
+
+  const cycleText =
+    report.totalDirectCycleTimeDays > 0
+      ? `${report.totalDirectCycleTimeDays} días hábiles (${report.totalDirectCycleTimeHours} horas)`
+      : `${report.totalDirectCycleTimeHours} horas`;
+
+  const statusLabels: Record<string, string> = {
+    DRAFT: 'Borrador',
+    IN_REVIEW: 'En Revisión',
+    APPROVED: 'Aprobado',
+    EFFECTIVE: 'Vigente'
+  };
+
+  const images: DocxImageEntry[] = [];
+  let mainImage: DocxImageEntry | null = null;
+  if (assets.diagramPngBytes && assets.diagramPngBytes.length > 24) {
+    const dim = readPngDimensions(assets.diagramPngBytes);
+    mainImage = {
+      relId: 'rIdImgMain',
+      fileName: 'diagram1.png',
+      pngBytes: assets.diagramPngBytes,
+      widthPx: dim.width,
+      heightPx: dim.height
+    };
+    images.push(mainImage);
+  }
+
+  const subImages = new Map<string, DocxImageEntry>();
+  subProcessSections.forEach((sec, idx) => {
+    const bytes = assets.subProcessPngBytes?.[sec.nodeId];
+    if (bytes && bytes.length > 24) {
+      const dim = readPngDimensions(bytes);
+      const entry: DocxImageEntry = {
+        relId: `rIdImgSub${idx + 1}`,
+        fileName: `sub_${idx + 1}.png`,
+        pngBytes: bytes,
+        widthPx: dim.width,
+        heightPx: dim.height
+      };
+      images.push(entry);
+      subImages.set(sec.nodeId, entry);
+    }
+  });
+
+  const body: string[] = [];
+  let docPrCounter = 1;
+
+  // Portada / Encabezado Institucional
+  body.push(
+    wParagraph(`MANUAL DE PROCEDIMIENTOS ESTANDARIZADO • ${isoLabel}`, {
+      bold: true,
+      sizeHalfPt: 18,
+      color: '0284C7'
+    })
+  );
+  body.push(wParagraph(docControl.documentTitle || 'Procedimiento sin título', { styleId: 'Heading1' }));
+  body.push(
+    wTable(
+      ['Campo Documental', 'Valor', 'Indicador Operativo', 'Valor'],
+      [
+        ['Código', docControl.documentCode || 'S/C', 'Versión', docControl.version || '1.0'],
+        ['Estado', statusLabels[docControl.status] || docControl.status || 'Borrador', 'Fecha Vigencia', savedMeta.effectiveDate || docControl.updatedAt?.slice(0, 10) || '-'],
+        ['Unidad Organizativa', docControl.organizationUnit || 'General', 'Tiempo de Ciclo', cycleText],
+        ['Norma Aplicable', isoLabel, 'Elementos / Controles QC', `${report.totalElementsCount ?? nodes.length} nodos · ${report.checkpointCount ?? 0} QC`]
+      ],
+      [2100, 2580, 2200, 2480]
+    )
+  );
+
+  // Sección 1: Objetivo, Alcance, Políticas y Normativa
+  body.push(wParagraph('1. Objetivo, Alcance, Políticas y Marco Normativo', { styleId: 'Heading2' }));
+  body.push(wParagraph(`Objetivo: ${docControl.processObjective?.trim() || 'Sin definir'}`));
+  body.push(wParagraph(`Alcance operativo: ${savedMeta.detailedScope?.trim() || 'Sin definir'}`));
+
+  const normativeList =
+    docControl.legalNormativeBasis && docControl.legalNormativeBasis.length > 0
+      ? docControl.legalNormativeBasis
+      : ['Sin definir'];
+  body.push(wParagraph('Marco normativo aplicable:', { bold: true }));
+  normativeList.forEach((norm) => body.push(wParagraph(`• ${norm}`)));
+
+  if (savedMeta.operationalPolicies && savedMeta.operationalPolicies.length > 0) {
+    body.push(wParagraph('Políticas y reglas de negocio:', { bold: true }));
+    savedMeta.operationalPolicies.forEach((pol) => body.push(wParagraph(`• ${pol}`)));
+  }
+
+  // Sección 2: Mapa Gráfico del Proceso
+  body.push(wParagraph('2. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)', { styleId: 'Heading2' }));
+  if (mainImage) {
+    body.push(wImageParagraph(mainImage, docPrCounter++));
+  } else {
+    body.push(
+      wParagraph('Diagrama modelado bajo ISO/IEC 19510 (BPMN 2.0).', { italic: true, color: '64748B' })
+    );
+  }
+
+  // Sección 3: Actividades con plazos SLA
+  body.push(wParagraph('3. Secuencia de Actividades por Rol, Sistema y Plazo (SLA)', { styleId: 'Heading2' }));
+  const stepNodeMap = new Map(nodes.map((n) => [n.data?.standardId, n]));
+  const activityRows = report.chronologicalSteps.map((step) => {
+    const matched = stepNodeMap.get(step.standardId);
+    const desc = matched?.data?.description?.trim();
+    const labelText = desc ? `${step.title || 'Actividad'}\n${desc}` : (step.title || 'Actividad');
+    return [
+      `${step.stepNumber} (${step.standardId})`,
+      labelText,
+      `${step.lane || 'General'}\n${step.role || 'Sin definir'}`,
+      matched?.data?.itSystem?.trim() || step.itSystem || 'Sin definir',
+      step.sla || 'Sin definir'
+    ];
+  });
+  body.push(
+    wTable(
+      ['Paso / ID', 'Actividad y Descripción', 'Área / Rol', 'Sistema TI', 'Plazo / SLA'],
+      activityRows.length > 0 ? activityRows : [['-', 'Sin actividades registradas', '-', '-', '-']],
+      [1200, 3460, 1900, 1450, 1350]
+    )
+  );
+
+  // Sección 4: Subprocesos detallados (A8)
+  if (subProcessSections.length > 0) {
+    body.push(wParagraph('4. Subprocesos Detallados', { styleId: 'Heading2' }));
+    for (const subSec of subProcessSections) {
+      body.push(
+        wParagraph(
+          `${subSec.sectionCode} Subproceso (Paso ${subSec.parentStepNumber} · ${subSec.standardId}): ${subSec.title}`,
+          { styleId: 'Heading3' }
+        )
+      );
+      if (subSec.description) {
+        body.push(wParagraph(subSec.description));
+      }
+      const subImg = subImages.get(subSec.nodeId);
+      if (subImg) {
+        body.push(wImageParagraph(subImg, docPrCounter++, 6.0, 3.8));
+      }
+      const subRows = subSec.steps.map((s) => [
+        `${s.hierarchicalStepNumber} (${s.standardId})`,
+        s.description ? `${s.title}\n${s.description}` : s.title,
+        `${s.lane}\n${s.role}`,
+        s.itSystem || 'Sin definir',
+        s.sla || 'Sin definir'
+      ]);
+      body.push(
+        wTable(
+          ['Paso / ID', 'Actividad Interna', 'Área / Rol', 'Sistema TI', 'Plazo / SLA'],
+          subRows.length > 0 ? subRows : [['-', 'Sin actividades internas registradas', '-', '-', '-']],
+          [1250, 3410, 1900, 1450, 1350]
+        )
+      );
+    }
+  }
+
+  // Sección 5: Matriz SIPOC
+  body.push(wParagraph('5. Matriz SIPOC del Proceso', { styleId: 'Heading2' }));
+  body.push(
+    wTable(
+      ['ID', 'Proveedor', 'Entrada', 'Etapa del Proceso', 'Salida', 'Cliente'],
+      sipocRows.length > 0
+        ? sipocRows.map((r, i) => [
+            r.standardId || String(i + 1),
+            r.supplier || 'Sin definir',
+            r.input || 'Sin definir',
+            `${r.processStage || 'Sin definir'} (${r.laneName || 'General'})`,
+            r.output || 'Sin definir',
+            r.customer || 'Sin definir'
+          ])
+        : [['-', 'Sin definir', 'Sin definir', 'Sin filas SIPOC', 'Sin definir', 'Sin definir']],
+      [900, 1550, 1700, 2060, 1700, 1450]
+    )
+  );
+
+  // Sección 6: Matriz RACI
+  body.push(wParagraph('6. Matriz de Asignación de Responsabilidades (RACI)', { styleId: 'Heading2' }));
+  body.push(
+    wParagraph(
+      `Leyenda ${isoLabel}: R = Responsable | A = Aprobador | A/R = Ejecuta y aprueba | C = Consultado | I = Informado.`,
+      { sizeHalfPt: 18, color: '475569' }
+    )
+  );
+  if (raciData.rows.length > 0 && raciData.roles.length > 0) {
+    const raciHeaders = ['ID', 'Actividad', ...raciData.roles.map((r) => r.name || r.laneName || 'Rol')];
+    const raciRows = raciData.rows.map((r) => [
+      r.standardId || '-',
+      r.title || 'Sin definir',
+      ...raciData.roles.map((roleObj) => r.assignments[roleObj.id] || '-')
+    ]);
+    const roleColWidth = Math.max(850, Math.floor((9360 - 3300) / Math.max(raciData.roles.length, 1)));
+    const widths = [1000, 2300, ...raciData.roles.map(() => roleColWidth)];
+    body.push(wTable(raciHeaders, raciRows, widths));
+  } else {
+    body.push(wParagraph('No se registran roles ni actividades para la matriz RACI.'));
+  }
+
+  // Sección 7: Riesgos Operativos
+  body.push(wParagraph(`7. Matriz de Riesgos Operativos (${isoLabel} Cláusula 6.1)`, { styleId: 'Heading2' }));
+  const riskRows = nodes.flatMap((n) =>
+    (n.data?.operationalRisks || []).map((r) => [
+      r.riskId || 'RSK',
+      `${n.data?.standardId || ''} · ${n.data?.title || ''}`,
+      r.description || 'Sin descripción',
+      `${r.probability || 'MEDIUM'} / ${r.impact || 'MEDIUM'}`,
+      r.mitigatingControl || 'Sin definir'
+    ])
+  );
+  body.push(
+    wTable(
+      ['ID', 'Actividad', 'Riesgo Identificado', 'Prob. / Imp.', 'Control Mitigante'],
+      riskRows.length > 0 ? riskRows : [['-', '-', 'No se registraron riesgos críticos.', '-', '-']],
+      [950, 1950, 2650, 1300, 2510]
+    )
+  );
+
+  // Sección 8: Historial de Cambios y Cuadro de Firmas
+  body.push(wParagraph('8. Historial de Cambios y Cuadro de Firmas', { styleId: 'Heading2' }));
+  const revHistory = docControl.revisionHistory || [];
+  body.push(
+    wTable(
+      ['Versión', 'Fecha', 'Autor', 'Motivo del Cambio'],
+      revHistory.length > 0
+        ? revHistory.map((rev) => [
+            rev.version || '-',
+            (rev.revisionDate || '').slice(0, 10) || '-',
+            rev.author || 'Sin definir',
+            rev.changeDescription || 'Sin detalle'
+          ])
+        : [[docControl.version || '1.0', (docControl.updatedAt || '').slice(0, 10) || '-', docControl.authorName || 'Sin definir', 'Versión inicial']],
+      [1100, 1350, 2150, 4760]
+    )
+  );
+
+  body.push(
+    wTable(
+      ['ELABORÓ', 'REVISÓ', 'APROBÓ'],
+      [
+        [
+          `${docControl.authorName?.trim() || 'Sin definir'}\n${savedMeta.preparedByRole?.trim() || 'Analista de Procesos'}`,
+          `${savedMeta.reviewedByName?.trim() || 'Sin definir'}\n${savedMeta.reviewedByRole?.trim() || 'Revisor Técnico'}`,
+          `${savedMeta.approvedByName?.trim() || 'Sin definir'}\n${savedMeta.approvedByRole?.trim() || 'Autoridad Competente'}`
+        ]
+      ],
+      [3120, 3120, 3120]
+    )
+  );
+
+  const zipEntries: DocxZipEntryInput[] = [
+    { path: '[Content_Types].xml', data: encodeUtf8(buildDocxContentTypesXml(images.length > 0)) },
+    { path: '_rels/.rels', data: encodeUtf8(buildDocxRootRelsXml()) },
+    { path: 'word/_rels/document.xml.rels', data: encodeUtf8(buildDocxDocumentRelsXml(images)) },
+    { path: 'word/styles.xml', data: encodeUtf8(buildDocxStylesXml()) },
+    { path: 'word/document.xml', data: encodeUtf8(buildDocxDocumentXml(body)) },
+    ...images.map((img) => ({ path: `word/media/${img.fileName}`, data: img.pngBytes }))
+  ];
+
+  return buildZipArchive(zipEntries);
+}
+
+/**
+ * Compila y descarga un archivo .docx real y editable equivalente al Manual PDF (A7).
+ */
+export async function downloadDocxManual(project: ProcessProjectFile): Promise<string> {
+  const docControl = project.documentControl;
+  const subSections = extractSubProcessManualSections(project);
+
+  let diagramPngBytes: Uint8Array | undefined;
+  try {
+    const mainDataUrl = await renderProjectToPngDataUrl(project, 1.8, 'light');
+    diagramPngBytes = decodeBase64ToBytes(mainDataUrl);
+  } catch {
+    diagramPngBytes = undefined;
+  }
+
+  const subProcessPngBytes: Record<string, Uint8Array> = {};
+  for (const sec of subSections) {
+    try {
+      const subDataUrl = await renderProjectToPngDataUrl(sec.syntheticProject, 1.8, 'light');
+      subProcessPngBytes[sec.nodeId] = decodeBase64ToBytes(subDataUrl);
+    } catch {
+      // Continuar sin imagen de este subproceso si no hay canvas disponible
+    }
+  }
+
+  const docxBytes = await buildDocxManualPackage(project, { diagramPngBytes, subProcessPngBytes });
+  const docxBuffer = docxBytes.buffer.slice(docxBytes.byteOffset, docxBytes.byteOffset + docxBytes.byteLength) as ArrayBuffer;
+  const fileName = `Manual_${(docControl.documentCode || 'PRC').replace(/[^a-zA-Z0-9_-]/g, '_')}_${(docControl.documentTitle || 'Proceso').replace(/[^a-zA-Z0-9_-]/g, '_')}.docx`;
+
+  const blob = new Blob([docxBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Manual_${docControl.documentCode}_${docControl.documentTitle.replace(/[^a-zA-Z0-9_-]/g, '_')}.doc`;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  return fileName;
 }

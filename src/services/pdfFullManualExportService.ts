@@ -343,6 +343,14 @@ function resolveSubProcessGraphForManual(
   if (Array.isArray(data?.subProcessSteps) && data.subProcessSteps.length > 0) {
     const sorted = [...data.subProcessSteps].sort((a, b) => (a.stepNumber || 0) - (b.stepNumber || 0));
     const subPrefix = data.standardId || 'SUB';
+    const parseStepIsoSla = (dur?: string) => {
+      if (!dur) return undefined;
+      const dMatch = /^P(\d+)D$/i.exec(dur.trim());
+      if (dMatch) return { value: Number(dMatch[1]), unit: 'BUSINESS_DAYS' as const, iso8601String: dur.trim(), isPeremptory: false };
+      const hMatch = /^PT(\d+)H$/i.exec(dur.trim());
+      if (hMatch) return { value: Number(hMatch[1]), unit: 'HOURS' as const, iso8601String: dur.trim(), isPeremptory: false };
+      return undefined;
+    };
     const nodes: Node<BpmnNodeData>[] = sorted.map((step, idx) => ({
       id: step.id || `${node.id}_step_${idx + 1}`,
       type: 'UserTask',
@@ -357,6 +365,7 @@ function resolveSubProcessGraphForManual(
         roleName: step.role || 'Responsable',
         itSystem: step.system || data.itSystem || '',
         legalFramework: data.legalFramework || '',
+        slaDuration: parseStepIsoSla(step.duration),
         inputs: step.inputs || [],
         outputs: step.outputs || [],
         operationalRisks: [],

@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.21 – Exportador Word Real `.docx` con Diagramas, Tablas Editables, Subprocesos, SIPOC, RACI e Historial (`A7` · 2026-12-22) · `PST-166`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 5 — Archivos de salida** (`fix`) para generar un paquete OOXML `.docx` real en lugar de un HTML disfrazado como `.doc`.
+
+**Qué cambió**
+- **Constructor OOXML puro (`src/utils/docxPackageBuilder.ts`):** generador ZIP/OOXML ECMA-376 sin dependencias externas (`buildZipArchive`, `wParagraph`, `wImageParagraph`, `wTable`, `styles.xml`, `document.xml.rels`).
+- **Manual `.docx` completo (`src/services/docxExportService.ts`):** `buildDocxManualPackage` y `downloadDocxManual` generan un `.docx` real (`Manual_<codigo>_<titulo>.docx`) con ficha documental, diagrama principal embebido, tabla de actividades con plazos SLA, subprocesos `A8` con diagrama y numeración jerárquica, matrices SIPOC, RACI y Riesgos, historial de cambios y firmas (manteniendo `buildDocxManualHtml` por compatibilidad).
+- **UI (`src/components/export/ExportCenterModal.tsx`):** tarjeta actualizada a `.DOCX` con descarga asíncrona y estado de carga.
+- **Tests (`tests-client/docxRealExportA7.test.ts`):** validación de firma ZIP (`PK`) y lectura completa con `mammoth` comprobando tablas editables, imagen embebida, plazos, SIPOC, RACI, historial y subprocesos.
+
 ## 3.15.20 – Subprocesos Detallados con Diagrama y Numeración Jerárquica en el Manual PDF (`A8` · 2026-12-22) · `PST-165`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para documentar y diagramar automáticamente el contenido interno de cada subproceso dentro del Manual PDF.
