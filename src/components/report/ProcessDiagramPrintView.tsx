@@ -52,6 +52,7 @@ const ProcessDiagramRenderer: React.FC = () => {
         splitMode: frames.length > 0 ? 'frames' : 'poster',
         includeHeaderFooter: true,
         includeCropMarks: true,
+        backgroundMode: 'white',
         canvasBg: activeColors.canvasBg,
         dotGridColor: activeColors.dotGridColor,
         edgeStyle: routingModeToEdgeStyle(resolveProjectDefaultRoutingMode(currentProject)),

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { AppThemeId, ThemeColors, PRESET_THEMES, applyThemeToDocument } from '../types/theme';
+import { useExportIsDark } from '../components/export/ExportRenderContext';
 import { getLayoutMode } from '../hooks/useBreakpoint';
 import { SheetSnap } from '../utils/bottomSheetSnap';
 
@@ -292,9 +293,12 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
 /**
  * Selector optimizado para determinar si el tema activo en la UI es oscuro
  */
-export const useIsDarkTheme = (): boolean =>
-  useUiStore((s) =>
+export const useIsDarkTheme = (): boolean => {
+  const storeIsDark = useUiStore((s) =>
     s.currentThemeId === 'custom'
       ? s.customThemeColors.isDark
       : (PRESET_THEMES[s.currentThemeId]?.colors.isDark ?? s.theme === 'dark')
   );
+  const exportIsDark = useExportIsDark();
+  return exportIsDark !== undefined ? exportIsDark : storeIsDark;
+};

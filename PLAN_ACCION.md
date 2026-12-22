@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.18`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.19`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.18` (`PST-163`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4** y **`C8`, `A6`** de la **Etapa 5**. Próximo punto a analizar: **`A9`** (*PDF Multi-Hoja*) en **Etapa 5 — Archivos de salida**.
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.19` (`PST-164`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4** y **`C8`, `A6`, `A9`** de la **Etapa 5**. Próximo punto a analizar: **`A8`** (*Subprocesos detallados dentro del Manual*) en **Etapa 5 — Archivos de salida**.
 
 ---
 
@@ -28,11 +28,11 @@
 | Etapa | IDs pendientes | Criterio de cierre |
 | --- | --- | --- |
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
-| **5. Archivos de salida** | `A9`, `A8`, `A7` *(ya completados: `C8`, `A6`)* | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
+| **5. Archivos de salida** | `A8`, `A7` *(ya completados: `C8`, `A6`, `A9`)* | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | `A2`, `A12`, `A11` | Aprobación individual de Staff con dependientes, plantilla empresa y simulador |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **22 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **21 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -53,14 +53,7 @@
 - **Estado:** ✅ Completado en `V 3.15.18` (`PST-163`). `createManualPdfDocument` activa `compress: true`, `embedDiagramImageInPdf` incrusta la figura con compresión `FlateDecode` (`MEDIUM`) y `renderProjectToPngDataUrl` limita el raster hasta `4800×3200` con `computeSafeRasterScale` y fondo opaco. Validado en [manualPdfSizeA6.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/manualPdfSizeA6.test.ts).
 
 #### `A9` · PDF Multi-Hoja (tiling sin cortes ni hojas vacías)
-- **Estado:** ⏳ Pendiente de análisis detallado antes de implementar.
-- **Problema actual:** el posterizador corta tarjetas entre páginas, produce franjas/hojas casi en blanco y exporta siempre con fondo oscuro.
-- **Objetivo:**
-  - Ajustar cortes entre figuras siempre que sea posible (evitando partir nodos a la mitad).
-  - Descartar automáticamente franjas sin contenido real.
-  - Usar fondo blanco por defecto en la impresión multi-hoja, ofreciendo la opción de conservar el fondo actual del lienzo.
-- **Límites:** no modificar membrete, guías de unión, tamaño de papel ni las opciones de división existentes.
-- **Criterio de aceptación:** Compras exporta sin hojas en blanco ni tarjetas cortadas.
+- **Estado:** ✅ Completado en `V 3.15.19` (`PST-164`). Cortes ajustados fuera de figuras funcionales (`snapCutOutsideIntervals`), descarte de franjas/hojas vacías (`relinkPosterTiles` y `sliceHasVisibleContent`) y fondo blanco `#FFFFFF` por defecto en `.ps-export-stage` con selector **Fondo** (`Blanco (por defecto)` / `Actual del lienzo`). Validado en [pdfPosterTiling.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/pdfPosterTiling.test.ts).
 
 #### `A8` · Subprocesos detallados dentro del Manual
 - **Problema actual:** el manual menciona un subproceso como un paso único sin incluir su contenido interno.

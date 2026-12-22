@@ -1464,6 +1464,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Instancia jsPDF creada con compress: true (createManualPdfDocument).\n2. Imagen del diagrama embebida con compresión FlateDecode lossless MEDIUM mediante embedDiagramImageInPdf.\n3. Escala de rasterización acotada de forma segura hasta 4800×3200 con computeSafeRasterScale y fondo opaco.\n4. Validado en manualPdfSizeA6.test.ts debajo de 5 MB (V 03.15.18).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-164',
+      modulo: 'PDF Multi-Hoja / Póster (A9)',
+      titulo: 'Cortes entre figuras, descarte de hojas vacías y fondo blanco por defecto',
+      historiaUsuario: 'Como usuario operativo, quiero exportar el PDF multi-hoja sobre fondo blanco por defecto (con opción de conservar el actual), sin que corte tarjetas a la mitad ni imprima hojas vacías.',
+      criteriosAceptacion: '1. computePosterTiles ajusta cortes fuera de figuras funcionales (snapCutOutsideIntervals) y descarta franjas sin contenido recalculando foliado y guías (relinkPosterTiles).\n2. sliceHasVisibleContent filtra cortes vacíos antes de agregar páginas al PDF.\n3. backgroundMode="white" por defecto usando ExportStage claro sin alterar el tema de la app y con opción "Actual del lienzo" en ExportCenterModal.\n4. Validado en pdfPosterTiling.test.ts (V 03.15.19).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.19 – PDF Multi-Hoja Inteligente sobre Fondo Blanco, sin Cortes de Figuras ni Hojas Vacías (`A9` · 2026-12-22) · `PST-164`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para mejorar la exportación del diagrama en PDF multi-hoja sin alterar membrete, guías de unión, papel ni opciones de división.
+
+**Qué cambió**
+- **Cortes entre figuras y descarte de franjas vacías (`src/utils/pdfPosterTiling.ts`, `src/services/pngExportService.ts`, `src/services/pdfDiagramExportService.ts`):** `computePosterTiles` recibe las cajas de figuras y contenido (`nodeBoxesPx`, `contentBoxesPx`) para ajustar los cortes fuera de nodos mediante `snapCutOutsideIntervals` y descartar franjas/hojas vacías (`relinkPosterTiles` y chequeo raster `sliceHasVisibleContent`), recalculando foliado correlativo y referencias reales de unión (`joinRightPage`, `joinBottomPage`).
+- **Fondo blanco por defecto con opción de conservar el actual (`ExportRenderContext.ts`, `ExportStage.tsx`, `useUiStore.ts`, `ExportCenterModal.tsx`, `PrintFrameOverlay.tsx`, `ProcessDiagramPrintView.tsx`):** modo `'white'` predeterminado que aplica paleta clara y fondo `#FFFFFF` dentro de `.ps-export-stage` sin modificar el tema de la app, más el selector **Fondo** (`Blanco (por defecto)` / `Actual del lienzo`) en el Centro de Exportación.
+- **Tests (`tests-client/pdfPosterTiling.test.ts`):** pruebas unitarias para evitar partir tarjetas funcionales y descartar franjas sin contenido real.
+
 ## 3.15.18 – Manual PDF Comprimido (< 5 MB) con Imagen Nítida al 400 % (`A6` · 2026-12-22) · `PST-163`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para reducir drásticamente el peso del Manual PDF sin sacrificar legibilidad al `400 %` de zoom.

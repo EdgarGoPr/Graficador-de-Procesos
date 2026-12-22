@@ -3,9 +3,11 @@ import type { Edge, Node } from '@xyflow/react';
 import { ProcessProjectFile, type ProjectEdgeStyle } from '../types/project';
 import { PrintFrame, PageFormat, PageOrientation, DEFAULT_PAGE_DIMENSIONS } from '../types/printFrame';
 import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../utils/edgeControlPoints';
-import { computePosterTiles, type PosterColumnsOption, type PosterTile } from '../utils/pdfPosterTiling';
+import { computePosterTiles, relinkPosterTiles, type PosterColumnsOption, type PosterTile } from '../utils/pdfPosterTiling';
 import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
 import { renderDiagramToCanvas, type PngBackground, type RenderedDiagramCanvas } from './pngExportService';
+
+export type PdfDiagramBackgroundMode = 'white' | 'current';
 
 export interface ExportPdfOptions {
   /** Tema heredado (mantenido por compatibilidad con callers existentes). */
@@ -17,6 +19,8 @@ export interface ExportPdfOptions {
   columns?: PosterColumnsOption;
   /** 'poster' fuerza el mosaico automático; 'frames' usa `frames` si hay recuadros manuales. */
   splitMode?: 'poster' | 'frames';
+  /** Fondo del diagrama en PDF Multi-Hoja: 'white' por defecto o 'current' para conservar el tema del lienzo. */
+  backgroundMode?: PdfDiagramBackgroundMode;
   background?: PngBackground;
   canvasBg?: string;
   dotGridColor?: string;
@@ -275,21 +279,61 @@ function drawPosterCropAndJoinMarks(
 
   if (tile.joinLeft) {
     pdf.line(x0, y0, x0, y1);
-    pdf.text(`<- Unir con H${tile.pageNumber - 1}`, x0 + 1, y1 + 3.2);
+    pdf.text(`<- Unir con H${tile.joinLeftPage ?? tile.pageNumber - 1}`, x0 + 1, y1 + 3.2);
   }
   if (tile.joinRight) {
     pdf.line(x1, y0, x1, y1);
-    pdf.text(`Unir con H${tile.pageNumber + 1} ->`, x1 - 1, y1 + 3.2, { align: 'right' });
+    pdf.text(`Unir con H${tile.joinRightPage ?? tile.pageNumber + 1} ->`, x1 - 1, y1 + 3.2, { align: 'right' });
   }
   if (tile.joinTop) {
     pdf.line(x0, y0, x1, y0);
   }
   if (tile.joinBottom) {
     pdf.line(x0, y1, x1, y1);
-    const downPage = tile.pageNumber + tile.cols;
+    const downPage = tile.joinBottomPage ?? (tile.pageNumber + tile.cols);
     pdf.text(`v Unir abajo con H${downPage}`, (x0 + x1) / 2, y1 + 3.2, { align: 'center' });
   }
   pdf.setLineDashPattern([], 0);
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return [255, 255, 255];
+  const n = parseInt(full, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function sliceHasVisibleContent(
+  canvas: HTMLCanvasElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  bgHex: string
+): boolean {
+  const ctx = canvas.getContext('2d');
+  if (!ctx || sw <= 0 || sh <= 0) return true;
+  try {
+    const data = ctx.getImageData(sx, sy, sw, sh).data;
+    const [bgR, bgG, bgB] = parseHexRgb(bgHex);
+    let nonBg = 0;
+    const step = 4; // muestreo cada 2x2 aprox para velocidad
+    for (let i = 0; i < data.length; i += 4 * step) {
+      if (data[i + 3] < 10) continue;
+      const diff =
+        Math.abs(data[i] - bgR) +
+        Math.abs(data[i + 1] - bgG) +
+        Math.abs(data[i + 2] - bgB);
+      if (diff > 24) {
+        nonBg++;
+        if (nonBg >= 16) return true;
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -306,9 +350,11 @@ export async function exportMultiPageDiagramPdf(
   const orientation: PageOrientation = options.orientation ?? 'landscape';
   const includeHeaderFooter = options.includeHeaderFooter ?? true;
   const includeCropMarks = options.includeCropMarks ?? true;
-  const background: PngBackground = options.background ?? 'canvas';
-  const canvasBg = options.canvasBg ?? (options.themeMode === 'light' ? '#FFFFFF' : '#0F172A');
-  const dotGridColor = options.dotGridColor ?? (options.themeMode === 'light' ? '#CBD5E1' : '#334155');
+  const backgroundMode: PdfDiagramBackgroundMode = options.backgroundMode ?? 'white';
+  const isWhitePaper = backgroundMode === 'white';
+  const background: PngBackground = isWhitePaper ? 'canvas' : (options.background ?? 'canvas');
+  const canvasBg = isWhitePaper ? '#FFFFFF' : (options.canvasBg ?? (options.themeMode === 'light' ? '#FFFFFF' : '#0F172A'));
+  const dotGridColor = isWhitePaper ? '#CBD5E1' : (options.dotGridColor ?? (options.themeMode === 'light' ? '#CBD5E1' : '#334155'));
   const edgeStyle = options.edgeStyle ?? routingModeToEdgeStyle(resolveProjectDefaultRoutingMode(project));
 
   const graph = options.graph ?? { nodes: project.nodes || [], edges: project.edges || [] };
@@ -317,7 +363,8 @@ export async function exportMultiPageDiagramPdf(
     background,
     canvasBg,
     dotGridColor,
-    edgeStyle
+    edgeStyle,
+    isDarkThemeOverride: isWhitePaper ? false : undefined
   });
 
   const useCustomFrames =
@@ -385,10 +432,21 @@ export async function exportMultiPageDiagramPdf(
     format,
     orientation,
     columns: options.columns ?? 'auto',
-    includeHeaderFooter
+    includeHeaderFooter,
+    nodeBoxesPx: rendered.nodeBoxesPx,
+    contentBoxesPx: rendered.contentBoxesPx
   });
 
-  const firstTile = poster.tiles[0];
+  const nonEmptyRasterTiles =
+    poster.tiles.length > 1
+      ? poster.tiles.filter((tile) =>
+          sliceHasVisibleContent(rendered.canvas, tile.srcX, tile.srcY, tile.srcWidth, tile.srcHeight, canvasBg)
+        )
+      : poster.tiles;
+  const survivingTiles =
+    nonEmptyRasterTiles.length > 0 ? relinkPosterTiles(nonEmptyRasterTiles) : poster.tiles;
+
+  const firstTile = survivingTiles[0];
   const pdf = new jsPDF({
     orientation,
     unit: 'mm',
@@ -396,8 +454,8 @@ export async function exportMultiPageDiagramPdf(
     compress: true
   });
 
-  for (let index = 0; index < poster.tiles.length; index++) {
-    const tile = poster.tiles[index];
+  for (let index = 0; index < survivingTiles.length; index++) {
+    const tile = survivingTiles[index];
     if (index > 0) {
       pdf.addPage([tile.pageWidthMm, tile.pageHeightMm], orientation);
     }

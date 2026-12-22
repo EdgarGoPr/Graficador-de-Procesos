@@ -6,7 +6,7 @@ import { PRESET_THEMES } from '../../types/theme';
 import { downloadSvgFile } from '../../services/imageExportService';
 import { exportDiagramPng, type PngBackground } from '../../services/pngExportService';
 import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../../utils/edgeControlPoints';
-import { exportMultiPageDiagramPdf } from '../../services/pdfDiagramExportService';
+import { exportMultiPageDiagramPdf, type PdfDiagramBackgroundMode } from '../../services/pdfDiagramExportService';
 import type { PageFormat, PageOrientation } from '../../types/printFrame';
 import { analyzeManualMissingData, exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
 import { MissingDataWarningModal } from '../modals/MissingDataWarningModal';
@@ -41,6 +41,7 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
   const [pdfDivision, setPdfDivision] = useState<'auto' | '2' | '3' | '4' | 'frames'>('auto');
   const [pdfIncludeHeaderFooter, setPdfIncludeHeaderFooter] = useState<boolean>(true);
   const [pdfIncludeCropMarks, setPdfIncludeCropMarks] = useState<boolean>(true);
+  const [pdfBackgroundMode, setPdfBackgroundMode] = useState<PdfDiagramBackgroundMode>('white');
   const [pendingWarning, setPendingWarning] = useState<{ target: 'full-manual-pdf' | 'word'; label: string; missing: string[] } | null>(null);
 
   if (!isOpen || !currentProject) return null;
@@ -91,6 +92,7 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
         splitMode: useSavedFrames ? 'frames' : 'poster',
         includeHeaderFooter: pdfIncludeHeaderFooter,
         includeCropMarks: pdfIncludeCropMarks,
+        backgroundMode: pdfBackgroundMode,
         background: pngBackground === 'transparent' ? 'canvas' : pngBackground,
         canvasBg: activeColors.canvasBg,
         dotGridColor: activeColors.dotGridColor,
@@ -274,6 +276,17 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
                     {(currentProject.printFrames?.length ?? 0) > 0 && (
                       <option value="frames">Recuadros manuales ({currentProject.printFrames!.length})</option>
                     )}
+                  </select>
+                </label>
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-theme-text-muted">Fondo</span>
+                  <select
+                    value={pdfBackgroundMode}
+                    onChange={(e) => setPdfBackgroundMode(e.target.value as PdfDiagramBackgroundMode)}
+                    className="text-[11px] px-2 py-1 rounded-lg bg-theme-surface border border-theme-border text-theme-text cursor-pointer"
+                  >
+                    <option value="white">Blanco (por defecto)</option>
+                    <option value="current">Actual del lienzo</option>
                   </select>
                 </label>
                 <div className="flex items-center justify-between gap-3 pt-0.5 text-[11px] text-theme-text-muted">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePosterTiles } from '../src/utils/pdfPosterTiling';
+import { computePosterTiles, snapCutOutsideIntervals } from '../src/utils/pdfPosterTiling';
 
 describe('computePosterTiles (PST-145)', () => {
   it('divide un diagrama horizontal apaisado en hojas A4 continuas a escala idéntica sin estirar la última hoja', () => {
@@ -122,5 +122,78 @@ describe('computePosterTiles (PST-145)', () => {
     expect(only.joinRight).toBe(false);
     expect(only.joinTop).toBe(false);
     expect(only.joinBottom).toBe(false);
+  });
+
+  it('A9: ajusta los cortes para no partir figuras funcionales por la mitad', () => {
+    const nodeBoxes = [
+      { x: 100, y: 120, width: 320, height: 180 },
+      { x: 1650, y: 120, width: 360, height: 180 }, // cae justo alrededor del corte matemático ~1973 si total=4800
+      { x: 2200, y: 120, width: 340, height: 180 }
+    ];
+
+    const res = computePosterTiles({
+      logicalWidth: 2400,
+      logicalHeight: 600,
+      pixelWidth: 4800,
+      pixelHeight: 1200,
+      format: 'A4',
+      orientation: 'landscape',
+      columns: 'auto',
+      nodeBoxesPx: nodeBoxes,
+      contentBoxesPx: nodeBoxes
+    });
+
+    // Ningún corte interior debe caer dentro de una tarjeta funcional
+    const interiorXCuts = new Set<number>();
+    res.tiles.forEach((t) => {
+      if (t.srcX > 0) interiorXCuts.add(t.srcX);
+    });
+    expect(interiorXCuts.size).toBeGreaterThanOrEqual(1);
+    for (const cutX of interiorXCuts) {
+      for (const box of nodeBoxes) {
+        expect(cutX > box.x && cutX < box.x + box.width).toBe(false);
+      }
+    }
+
+    expect(snapCutOutsideIntervals(1800, 400, 1950, [{ start: 1650, end: 2010 }], 8)).toBe(1642);
+  });
+
+  it('A9: descarta franjas y hojas sin contenido real recalculando foliado y guías', () => {
+    // Escenario tipo 2x2 donde el cuadrante inferior izquierdo y el margen derecho no tienen elementos
+    const nodeBoxes = [
+      { x: 120, y: 100, width: 300, height: 160 },
+      { x: 2000, y: 100, width: 320, height: 160 },
+      { x: 2000, y: 1900, width: 320, height: 160 }
+    ];
+
+    const res = computePosterTiles({
+      logicalWidth: 1800,
+      logicalHeight: 1500,
+      pixelWidth: 3600,
+      pixelHeight: 3000,
+      format: 'A4',
+      orientation: 'landscape',
+      columns: 'auto',
+      nodeBoxesPx: nodeBoxes,
+      contentBoxesPx: nodeBoxes
+    });
+
+    // Cada hoja resultante intersecta al menos un elemento real
+    for (const t of res.tiles) {
+      const hasAny = nodeBoxes.some(
+        (b) =>
+          t.srcX < b.x + b.width &&
+          b.x < t.srcX + t.srcWidth &&
+          t.srcY < b.y + b.height &&
+          b.y < t.srcY + t.srcHeight
+      );
+      expect(hasAny).toBe(true);
+    }
+
+    // Foliado correlativo sin huecos tras descartar celdas vacías
+    res.tiles.forEach((t, idx) => {
+      expect(t.pageNumber).toBe(idx + 1);
+      expect(t.totalPages).toBe(res.tiles.length);
+    });
   });
 });

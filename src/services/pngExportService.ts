@@ -31,6 +31,8 @@ export interface PngExportOptions {
   fileBaseName: string;
   /** Estilo de trazado por defecto del proyecto exportado (curved | orthogonal). */
   edgeStyle?: ProjectEdgeStyle;
+  /** Permite forzar paleta clara/oscura en el escenario de exportación sin cambiar el tema de la UI. */
+  isDarkThemeOverride?: boolean;
   dpi?: number;
 }
 
@@ -52,6 +54,10 @@ export interface RenderedDiagramCanvas {
   scaleReduced: boolean;
   pixelWidth: number;
   pixelHeight: number;
+  /** Cajas de nodos funcionales en px relativos al canvas renderizado (excluye PoolLane). */
+  nodeBoxesPx?: Rect[];
+  /** Cajas de contenido visible (nodos funcionales, trazos y etiquetas) en px relativos al canvas. */
+  contentBoxesPx?: Rect[];
 }
 
 const DOT_GAP = 24;
@@ -93,6 +99,43 @@ function measureDiagramBounds(viewport: HTMLElement): Rect | null {
   viewport.querySelectorAll('.react-flow__edgelabel-renderer > *').forEach((l) => rects.push(toFlowRect(l, origin)));
 
   return unionRects(rects);
+}
+
+/** Cajas de figuras funcionales y conectores en píxeles relativos al canvas exportado (excluye PoolLane). */
+function measureExportContentBoxes(
+  viewport: HTMLElement,
+  bounds: Rect,
+  scale: number
+): { nodeBoxesPx: Rect[]; contentBoxesPx: Rect[] } {
+  const origin = viewport.getBoundingClientRect();
+  const toRelativePx = (r: Rect): Rect => ({
+    x: (r.x - bounds.x) * scale,
+    y: (r.y - bounds.y) * scale,
+    width: r.width * scale,
+    height: r.height * scale
+  });
+
+  const nodeBoxesPx: Rect[] = [];
+  const contentBoxesPx: Rect[] = [];
+
+  viewport.querySelectorAll('.react-flow__node').forEach((nodeEl) => {
+    if (nodeEl.classList.contains('react-flow__node-PoolLane')) return;
+    const box = toRelativePx(toFlowRect(nodeEl, origin));
+    if (box.width > 0 && box.height > 0) {
+      nodeBoxesPx.push(box);
+      contentBoxesPx.push(box);
+    }
+  });
+  viewport.querySelectorAll('.react-flow__edge-path').forEach((p) => {
+    const box = toRelativePx(toFlowRect(p, origin));
+    if (box.width > 0 || box.height > 0) contentBoxesPx.push(box);
+  });
+  viewport.querySelectorAll('.react-flow__edgelabel-renderer > *').forEach((l) => {
+    const box = toRelativePx(toFlowRect(l, origin));
+    if (box.width > 0 && box.height > 0) contentBoxesPx.push(box);
+  });
+
+  return { nodeBoxesPx, contentBoxesPx };
 }
 
 let cachedFontCss: string | null = null;
@@ -156,6 +199,7 @@ async function withExportStage<T>(
   edges: Edge[],
   canvasBg: string,
   edgeStyle: ProjectEdgeStyle | undefined,
+  isDark: boolean | undefined,
   work: (viewport: HTMLElement) => Promise<T>
 ): Promise<T> {
   const host = document.createElement('div');
@@ -183,6 +227,7 @@ async function withExportStage<T>(
           edges,
           canvasBg,
           edgeStyle,
+          isDark,
           onReady: (vp: HTMLElement) => {
             clearTimeout(timer);
             resolve(vp);
@@ -212,11 +257,12 @@ export async function renderDiagramToCanvas(
   const { nodes, edges } = prepareGraphForExport(graph.nodes, graph.edges);
   if (nodes.length === 0) throw new Error('El diagrama está vacío: no hay elementos para exportar.');
 
-  return withExportStage(nodes, edges, options.canvasBg, options.edgeStyle, async (viewport) => {
+  return withExportStage(nodes, edges, options.canvasBg, options.edgeStyle, options.isDarkThemeOverride, async (viewport) => {
     const measured = measureDiagramBounds(viewport);
     if (!measured) throw new Error('No se pudo medir el diagrama.');
     const bounds = expandToIntegerRect(measured);
     const safe = computeSafeScale(bounds.width, bounds.height, options.scale);
+    const { nodeBoxesPx, contentBoxesPx } = measureExportContentBoxes(viewport, bounds, safe.scale);
 
     if (cachedFontCss === null) {
       cachedFontCss = await getFontEmbedCSS(viewport, { preferredFontFormat: 'woff2' });
@@ -246,7 +292,9 @@ export async function renderDiagramToCanvas(
       requestedScale: options.scale,
       scaleReduced: safe.reduced,
       pixelWidth: canvas.width,
-      pixelHeight: canvas.height
+      pixelHeight: canvas.height,
+      nodeBoxesPx,
+      contentBoxesPx
     };
   });
 }
