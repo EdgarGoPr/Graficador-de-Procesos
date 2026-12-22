@@ -137,6 +137,7 @@ export interface BpmnNodeData {
   itSystem: string; // Herramienta utilizada (software, planilla o manual)
   legalFramework: string; // Marco normativo, instructivo o procedimiento
   slaDuration?: IsoDuration;
+  workTimeHours?: number; // Tiempo real de trabajo activo por caso (horas), independiente del plazo SLA (A11)
   gatewayResolutionType?: GatewayResolutionType;
   conditionLabel?: string;
   link?: string; // Enlace o URL externa asociada a la tarjeta
@@ -196,6 +197,7 @@ export interface SequenceFlowData {
   strokeWidth?: number; // Grosor de línea
   isAnimated?: boolean; // Animación de flujo
   isDefault?: boolean;
+  branchProbabilityPercent?: number; // Porcentaje de flujo en compuerta XOR para simulador (0..100, A11)
   isProbationOrAppeal?: boolean;
   isAssociation?: boolean; // Línea de asociación punteada (sin flecha)
   routingMode?: EdgeRoutingMode; // Excepción por conector: 'ORTHOGONAL' o 'CURVED' (si falta, hereda edgeStyle del proyecto)

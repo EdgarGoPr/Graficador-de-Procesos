@@ -358,19 +358,34 @@ export const SimulationModal: React.FC<SimulationModalProps> = ({ isOpen, onClos
               ))}
             </div>
 
-            <div className="p-3 rounded-xl bg-theme-surface-subtle/70 border border-theme-border text-[11px] text-theme-text-muted space-y-1">
+            <div className="p-3 rounded-xl bg-theme-surface-subtle/70 border border-theme-border text-[11px] text-theme-text-muted space-y-1.5">
               <div className="font-mono font-bold text-theme-text uppercase text-[10px]">
                 Supuestos del modelo determinista
               </div>
               <p>
-                &bull; Reparto de flujo: las decisiones XOR dividen los {caseCount} casos en partes iguales entre sus salidas; las ramas paralelas (AND) reciben el 100 % de los casos.
+                &bull; Reparto de flujo: las decisiones XOR aplican los porcentajes configurados en cada rama (o partes iguales si no tienen porcentaje); las ramas paralelas (AND) reciben el 100 % de los casos.
+              </p>
+              <p>
+                &bull; Carga operativa: se prioriza el «Tiempo de trabajo» real por tarea sobre el plazo SLA, y las compuertas de decisión/paralelas no consumen carga ni se marcan como cuello de botella.
               </p>
               <p>
                 &bull; Capacidad por carril: {peoplePerLane} persona(s) &times; {workHours} h/día &times; {periodDays} días hábiles = <strong>{peoplePerLane * workHours * periodDays} h</strong> disponibles en el período.
               </p>
-              <p>
-                &bull; El tiempo esperado &quot;h / caso&quot; pondera cada actividad por su probabilidad de paso (proceso + espera según saturación) y la efectividad se limita si algún carril supera el 100 % de su capacidad.
-              </p>
+              {simulationResult.missingWorkTimeTasks.length > 0 && (
+                <div className="mt-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-1">
+                  <div className="font-bold text-[10px] uppercase font-mono">
+                    Supuesto aplicado por falta de «Tiempo de trabajo» ({simulationResult.missingWorkTimeTasks.length} tareas)
+                  </div>
+                  <p className="text-[11px] leading-snug">
+                    Las siguientes tareas no tienen cargado «Tiempo de trabajo» real, por lo que se estimó su carga desde el plazo SLA o 2 h por defecto:{' '}
+                    {simulationResult.missingWorkTimeTasks
+                      .slice(0, 8)
+                      .map((m) => `${m.standardId} (${m.fallbackHours} h · ${m.source === 'SLA' ? 'SLA' : '2 h defecto'})`)
+                      .join(', ')}
+                    {simulationResult.missingWorkTimeTasks.length > 8 ? ` y ${simulationResult.missingWorkTimeTasks.length - 8} más.` : '.'}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

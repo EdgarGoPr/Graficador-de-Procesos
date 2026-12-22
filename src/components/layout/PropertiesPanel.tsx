@@ -449,6 +449,50 @@ export const PropertiesPanel: React.FC = () => {
             )}
           </div>
 
+          {/* Probabilidad de bifurcación XOR para Simulador (A11) */}
+          {sourceNode?.type === 'ExclusiveGateway' && (
+            <div className="space-y-1.5 pt-3 border-t border-theme-border">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono">
+                  Porcentaje de Rama (Simulador)
+                </label>
+                {typeof edge.data?.branchProbabilityPercent === 'number' && (
+                  <button
+                    type="button"
+                    onClick={() => updateEdgeData(edge.id, { branchProbabilityPercent: undefined })}
+                    className="text-[10px] text-theme-accent hover:underline"
+                  >
+                    Restablecer equitativo
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={5}
+                  placeholder="Equitativo (automático)"
+                  value={edge.data?.branchProbabilityPercent ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      updateEdgeData(edge.id, { branchProbabilityPercent: undefined });
+                      return;
+                    }
+                    const clamped = Math.max(0, Math.min(100, Number(raw)));
+                    updateEdgeData(edge.id, { branchProbabilityPercent: clamped });
+                  }}
+                  className="w-36 bg-theme-surface-subtle border border-theme-border rounded px-2 py-1 text-theme-text font-mono text-xs focus:border-theme-accent outline-none"
+                />
+                <span className="text-[11px] font-mono text-theme-text-muted">%</span>
+              </div>
+              <p className="text-[10px] text-theme-text-muted leading-snug">
+                Opcional: define qué porcentaje de los casos toma esta rama al simular decisiones XOR.
+              </p>
+            </div>
+          )}
+
           {/* Tipo de trazado + Puntos de Ajuste de la Conexión */}
           {(() => {
             const endpoints = estimateEdgeEndpointsFromNodes(edge, activeGraph.nodes) || {
@@ -2730,6 +2774,48 @@ export const PropertiesPanel: React.FC = () => {
                 </label>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Tiempo de Trabajo Activo para el Simulador (distinto del plazo SLA, A11) */}
+        {!isGateway && data.nodeType !== 'StartEvent' && data.nodeType !== 'EndEvent' && (
+          <div className="p-3 bg-theme-surface-subtle border border-theme-border rounded-xl space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono">
+                Tiempo de Trabajo (Simulador)
+              </label>
+              {typeof data.workTimeHours === 'number' && (
+                <button
+                  type="button"
+                  onClick={() => handleUpdate({ workTimeHours: undefined })}
+                  className="text-[10px] text-theme-accent hover:underline"
+                >
+                  Limpiar
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                step={0.25}
+                placeholder="Ej: 1.5 (usa SLA si se deja vacío)"
+                value={data.workTimeHours ?? ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '') {
+                    handleUpdate({ workTimeHours: undefined });
+                    return;
+                  }
+                  handleUpdate({ workTimeHours: Math.max(0, Number(raw)) });
+                }}
+                className="w-full bg-theme-surface border border-theme-border rounded px-2 py-1 text-xs text-theme-text font-mono outline-none focus:border-theme-accent"
+              />
+              <span className="text-[11px] font-mono text-theme-text-muted shrink-0">horas/caso</span>
+            </div>
+            <p className="text-[10px] text-theme-text-muted leading-snug">
+              Dedicación operativa real por expediente, independiente del plazo calendario SLA.
+            </p>
           </div>
         )}
 

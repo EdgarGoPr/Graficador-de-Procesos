@@ -104,19 +104,22 @@ describe('Simulador determinista (PST-116)', () => {
     expect(r1.nodeStats.get('and')!.passProbability).toBe(1);
     expect(r1.nodeStats.get('p_1')!.passProbability).toBe(1);
     expect(r1.nodeStats.get('p_2')!.passProbability).toBe(1);
-    // Tiempo esperado por caso con baja utilización (<= 50 %, espera 0): xor(0.5) + 0.5*8 + 0.5*2 + and(0.5) + 4 + 4 = 14h
-    expect(r1.avgCaseLeadTimeHours).toBe(14);
+    // Compuertas excluidas del cálculo de carga (xor = 0, and = 0): 0.5*8 + 0.5*2 + 4 + 4 = 13h
+    expect(r1.nodeStats.get('xor')!.avgProcessTimeHours).toBe(0);
+    expect(r1.nodeStats.get('xor')!.isBottleneck).toBe(false);
+    expect(r1.nodeStats.get('and')!.avgProcessTimeHours).toBe(0);
+    expect(r1.avgCaseLeadTimeHours).toBe(13);
     expect(r1.completedCases).toBe(8);
     expect(r1.effectivenessPercent).toBe(100);
 
-    // Con 10 casos la carga en lane_2 supera el 50 % (85h/160h = 53 %) y suma tiempo de espera
+    // Con 11 casos la carga en lane_2 supera el 50 % (88h/160h = 55 %) y suma tiempo de espera
     const higherLoad = runProcessSimulation(nodes, edges, pools, {
-      caseCount: 10,
+      caseCount: 11,
       workHoursPerDay: 8,
       peoplePerLane: 1,
       periodDays: 20
     });
-    expect(higherLoad.avgCaseLeadTimeHours).toBeGreaterThan(14);
+    expect(higherLoad.avgCaseLeadTimeHours).toBeGreaterThan(13);
   });
 
   it('limita la efectividad si un carril se satura y responde a personas por carril y días del período', () => {
@@ -150,5 +153,43 @@ describe('Simulador determinista (PST-116)', () => {
     expect(balanced.laneUtilization[0].utilizationPercent).toBe(100);
     expect(balanced.completedCases).toBe(100);
     expect(balanced.effectivenessPercent).toBe(100);
+  });
+
+  it('A11: prioriza workTimeHours sobre SLA, excluye compuertas de carga, aplica % de rama y reporta supuestos', () => {
+    const nodes: Node<BpmnNodeData>[] = [
+      simpleNode('ini', 'StartEvent', 'lane_1'),
+      simpleNode('xor', 'ExclusiveGateway', 'lane_1'),
+      {
+        ...taskNode('cotiz', 'lane_1', 0),
+        data: {
+          ...taskNode('cotiz', 'lane_1', 0).data,
+          slaDuration: { value: 5, unit: 'BUSINESS_DAYS', iso8601String: 'P5D', isPeremptory: false, enabled: true },
+          workTimeHours: 1 // 5 días SLA calendario, 1 hora de trabajo real por caso
+        }
+      },
+      taskNode('sin_worktime', 'lane_2', 4),
+      simpleNode('fin', 'EndEvent', 'lane_2')
+    ];
+
+    const eA = { ...edge('xor', 'cotiz'), data: { id: 'e_xor_cotiz', source: 'xor', target: 'cotiz', branchProbabilityPercent: 80 } };
+    const eB = { ...edge('xor', 'sin_worktime'), data: { id: 'e_xor_sin_worktime', source: 'xor', target: 'sin_worktime', branchProbabilityPercent: 20 } };
+
+    const res = runProcessSimulation(nodes, [edge('ini', 'xor'), eA, eB, edge('cotiz', 'fin'), edge('sin_worktime', 'fin')], pools, {
+      caseCount: 100,
+      workHoursPerDay: 8,
+      peoplePerLane: 10,
+      periodDays: 20
+    });
+
+    // cotiz tiene workTimeHours=1 aunque su SLA sea 5 días (40h): 80 casos * 1h = 80h de carga
+    expect(res.nodeStats.get('cotiz')!.avgProcessTimeHours).toBe(1);
+    expect(res.nodeStats.get('cotiz')!.passProbability).toBe(0.8);
+    expect(res.laneUtilization.find((l) => l.laneId === 'lane_1')!.loadHours).toBe(80);
+    // Compuerta XOR nunca marca cuello de botella ni carga
+    expect(res.nodeStats.get('xor')!.isBottleneck).toBe(false);
+    expect(res.nodeStats.get('xor')!.utilizationPercent).toBe(0);
+    // Solo `sin_worktime` figura en el supuesto por falta de tiempo de trabajo (cotiz NO)
+    expect(res.missingWorkTimeTasks.map((m) => m.nodeId)).toEqual(['sin_worktime']);
+    expect(res.nodeStats.get('sin_worktime')!.passProbability).toBe(0.2);
   });
 });

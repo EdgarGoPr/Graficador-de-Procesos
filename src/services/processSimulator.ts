@@ -26,6 +26,14 @@ export interface LaneSimulationSummary {
   utilizationPercent: number;
 }
 
+export interface MissingWorkTimeAssumption {
+  nodeId: string;
+  standardId: string;
+  title: string;
+  fallbackHours: number;
+  source: 'SLA' | 'DEFAULT';
+}
+
 export interface SimulationResult {
   totalCases: number;
   completedCases: number;
@@ -38,6 +46,8 @@ export interface SimulationResult {
   bottlenecks: NodeSimulationStats[];
   nodeStats: Map<string, NodeSimulationStats>;
   laneUtilization: LaneSimulationSummary[];
+  /** Tareas sin `workTimeHours` que recurrieron al SLA o a 2 h por defecto (A11). */
+  missingWorkTimeTasks: MissingWorkTimeAssumption[];
 }
 
 export interface SimulationParams {
@@ -49,7 +59,8 @@ export interface SimulationParams {
 
 /**
  * Calcula la probabilidad determinista de paso por cada nodo según la topología:
- * - Las compuertas XOR (y genéricas) reparten el flujo en partes iguales entre sus salidas.
+ * - Las compuertas XOR usan los porcentajes configurados en `branchProbabilityPercent`
+ *   (repartiendo el resto o todo en partes iguales cuando no están definidos).
  * - Las compuertas paralelas (AND) envían el 100 % de los casos por cada rama.
  * - Ignora ciclos de retorno para evitar bucles infinitos.
  */
@@ -62,11 +73,15 @@ function computePassProbabilities(
 
   const nodeMap = new Map(functionalNodes.map((n) => [n.id, n]));
   const adj = new Map<string, string[]>();
+  const edgeByPair = new Map<string, Edge<SequenceFlowData>>();
   functionalNodes.forEach((n) => adj.set(n.id, []));
 
   edges.forEach((e) => {
     if (nodeMap.has(e.source) && nodeMap.has(e.target) && e.source !== e.target) {
       adj.get(e.source)!.push(e.target);
+      if (!edgeByPair.has(`${e.source}__${e.target}`)) {
+        edgeByPair.set(`${e.source}__${e.target}`, e);
+      }
     }
   });
 
@@ -115,27 +130,84 @@ function computePassProbabilities(
     const node = nodeMap.get(id)!;
     const isParallel = node.type === 'ParallelGateway';
     const isXor = !isParallel && Boolean(node.type?.includes('Gateway'));
-    const share = isXor ? p / outs.length : p;
 
-    for (const next of outs) {
-      prob.set(next, Math.min(1, (prob.get(next) || 0) + share));
+    if (!isXor) {
+      for (const next of outs) {
+        prob.set(next, Math.min(1, (prob.get(next) || 0) + p));
+      }
+      continue;
+    }
+
+    const explicitWeights = outs.map((next) => {
+      const e = edgeByPair.get(`${id}__${next}`);
+      const raw = e?.data?.branchProbabilityPercent;
+      return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : null;
+    });
+    const definedWeights = explicitWeights.filter((w): w is number => w !== null);
+
+    if (definedWeights.length === 0) {
+      const share = p / outs.length;
+      for (const next of outs) {
+        prob.set(next, Math.min(1, (prob.get(next) || 0) + share));
+      }
+      continue;
+    }
+
+    const definedSum = definedWeights.reduce((acc, v) => acc + v, 0);
+    const undefinedCount = explicitWeights.filter((w) => w === null).length;
+
+    if (undefinedCount === 0) {
+      const denom = definedSum > 0 ? definedSum : outs.length;
+      outs.forEach((next, idx) => {
+        const w = explicitWeights[idx]!;
+        const fraction = definedSum > 0 ? w / denom : 1 / outs.length;
+        prob.set(next, Math.min(1, (prob.get(next) || 0) + p * fraction));
+      });
+    } else if (definedSum <= 100) {
+      const remainingFraction = Math.max(0, 100 - definedSum) / 100;
+      const eachUndefined = remainingFraction / undefinedCount;
+      outs.forEach((next, idx) => {
+        const w = explicitWeights[idx];
+        const fraction = w !== null ? w / 100 : eachUndefined;
+        prob.set(next, Math.min(1, (prob.get(next) || 0) + p * fraction));
+      });
+    } else {
+      outs.forEach((next, idx) => {
+        const w = explicitWeights[idx];
+        const fraction = w !== null ? w / definedSum : 0;
+        prob.set(next, Math.min(1, (prob.get(next) || 0) + p * fraction));
+      });
     }
   }
 
   return prob;
 }
 
-function getNodeProcessHours(node: Node<BpmnNodeData>, workHoursPerDay: number): number {
-  if (node.data?.slaDuration?.value && node.data.slaDuration.value > 0) {
+function getNodeWorkHours(
+  node: Node<BpmnNodeData>,
+  workHoursPerDay: number
+): { hours: number; source: 'EXPLICIT_WORK_TIME' | 'SLA' | 'DEFAULT' | 'ZERO' } {
+  const isEventOrGateway =
+    node.type === 'StartEvent' ||
+    node.type === 'EndEvent' ||
+    Boolean(node.type?.includes('Gateway')) ||
+    Boolean(node.data?.nodeType?.includes('Gateway'));
+  if (isEventOrGateway) return { hours: 0, source: 'ZERO' };
+
+  const explicit = node.data?.workTimeHours;
+  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit >= 0) {
+    return { hours: explicit, source: 'EXPLICIT_WORK_TIME' };
+  }
+
+  if (node.data?.slaDuration?.value && node.data.slaDuration.value > 0 && node.data.slaDuration.enabled !== false) {
     const val = node.data.slaDuration.value;
     if (node.data.slaDuration.unit === 'BUSINESS_DAYS' || node.data.slaDuration.unit === 'CALENDAR_DAYS') {
-      return val * workHoursPerDay;
+      return { hours: val * workHoursPerDay, source: 'SLA' };
     }
-    return val;
+    return { hours: val, source: 'SLA' };
   }
-  if (node.type === 'StartEvent' || node.type === 'EndEvent') return 0;
-  if (node.type?.includes('Gateway')) return 0.5;
-  return 2;
+
+  return { hours: 2, source: 'DEFAULT' };
 }
 
 function estimateWaitHours(procTime: number, utilizationRatio: number): number {
@@ -163,6 +235,7 @@ export function runProcessSimulation(
 
   const passProb = computePassProbabilities(functionalNodes, edges);
   const procTimeByNode = new Map<string, number>();
+  const missingWorkTimeTasks: MissingWorkTimeAssumption[] = [];
   const laneTasks = new Map<string, Node<BpmnNodeData>[]>();
 
   (pools[0]?.lanes || []).forEach((l) => laneTasks.set(l.id, []));
@@ -171,7 +244,17 @@ export function runProcessSimulation(
     const laneId = node.data?.laneId || 'default';
     if (!laneTasks.has(laneId)) laneTasks.set(laneId, []);
     laneTasks.get(laneId)!.push(node);
-    procTimeByNode.set(node.id, getNodeProcessHours(node, workHoursPerDay));
+    const workInfo = getNodeWorkHours(node, workHoursPerDay);
+    procTimeByNode.set(node.id, workInfo.hours);
+    if (workInfo.source === 'SLA' || workInfo.source === 'DEFAULT') {
+      missingWorkTimeTasks.push({
+        nodeId: node.id,
+        standardId: node.data?.standardId || 'TSK',
+        title: node.data?.title || node.data?.standardId || 'Actividad',
+        fallbackHours: workInfo.hours,
+        source: workInfo.source
+      });
+    }
   });
 
   // Carga y capacidad por carril
@@ -219,20 +302,22 @@ export function runProcessSimulation(
   functionalNodes.forEach((node) => {
     const isStart = node.type === 'StartEvent';
     const isEnd = node.type === 'EndEvent';
+    const isGateway = Boolean(node.type?.includes('Gateway')) || Boolean(node.data?.nodeType?.includes('Gateway'));
+    const isNonWorkloadNode = isStart || isEnd || isGateway;
     const laneId = node.data?.laneId || 'default';
     const laneRatio = laneRatioMap.get(laneId) ?? 0;
 
     const p = passProb.get(node.id) || 0;
     const expectedCases = Math.round(caseCount * p * 10) / 10;
     const procTime = procTimeByNode.get(node.id) || 0;
-    const processed = Math.round(expectedCases * (laneRatio > 1 ? 1 / laneRatio : 1));
-    const queued = Math.max(0, Math.round(expectedCases - processed));
-    const waitHours = isStart || isEnd ? 0 : estimateWaitHours(procTime, laneRatio);
+    const processed = isNonWorkloadNode ? Math.round(expectedCases) : Math.round(expectedCases * (laneRatio > 1 ? 1 / laneRatio : 1));
+    const queued = isNonWorkloadNode ? 0 : Math.max(0, Math.round(expectedCases - processed));
+    const waitHours = isNonWorkloadNode ? 0 : estimateWaitHours(procTime, laneRatio);
 
     expectedCycleHours += p * (procTime + waitHours);
 
-    const utilization = isStart || isEnd ? 0 : Math.round(laneRatio * 100);
-    const isBottleneck = !isStart && !isEnd && expectedCases > 0 && procTime > 0 && (utilization >= 85 || queued > expectedCases * 0.2);
+    const utilization = isNonWorkloadNode ? 0 : Math.round(laneRatio * 100);
+    const isBottleneck = !isNonWorkloadNode && expectedCases > 0 && procTime > 0 && (utilization >= 85 || queued > expectedCases * 0.2);
 
     let heatmapColor = '#10B981';
     let heatmapBadge: NodeSimulationStats['heatmapBadge'] = 'FLUID';
@@ -251,13 +336,13 @@ export function runProcessSimulation(
       passProbability: Math.round(p * 1000) / 1000,
       expectedCases,
       processedCount: processed,
-      queueCount: isEnd ? 0 : queued,
+      queueCount: isEnd || isGateway ? 0 : queued,
       avgWaitTimeHours: waitHours,
       avgProcessTimeHours: procTime,
       utilizationPercent: utilization,
       isBottleneck,
-      heatmapColor: isStart || isEnd ? '#38BDF8' : heatmapColor,
-      heatmapBadge: isStart || isEnd ? 'FLUID' : heatmapBadge
+      heatmapColor: isNonWorkloadNode ? '#38BDF8' : heatmapColor,
+      heatmapBadge: isNonWorkloadNode ? 'FLUID' : heatmapBadge
     });
   });
 
@@ -279,6 +364,7 @@ export function runProcessSimulation(
     avgLaneUtilizationPercent,
     bottlenecks,
     nodeStats,
-    laneUtilization
+    laneUtilization,
+    missingWorkTimeTasks
   };
 }

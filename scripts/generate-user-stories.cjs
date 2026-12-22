@@ -1509,6 +1509,15 @@ function generateExcel() {
       criteriosAceptacion: '1. buildOrgChartTemplateNodes incorpora plantilla company sin Mesa de Entradas, trámites ni resoluciones.\n2. Plantilla Organismo Público (standard) y catálogo ABM conservados sin cambios.\n3. NewOrgChartModal separa ámbito de la raíz y ofrece selector Empresa / Organismo Público.\n4. Validado en orgChartLayout.test.ts (V 03.15.23).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-169',
+      modulo: 'Simulador de Flujos (A11)',
+      titulo: 'Tiempo de trabajo real por tarea, porcentaje por rama XOR y exclusión de compuertas',
+      historiaUsuario: 'Como analista operativo, quiero cargar un tiempo real de trabajo independiente del plazo SLA y porcentajes de bifurcación XOR sin que las compuertas generen cuellos de botella, para simular cargas realistas.',
+      criteriosAceptacion: '1. Campo opcional workTimeHours en BpmnNodeData prioritario sobre slaDuration sin modificar SLA.\n2. Campo opcional branchProbabilityPercent en conectores XOR.\n3. Compuertas excluidas del cálculo de carga y cuellos de botella.\n4. Supuestos visibles en SimulationModal cuando falta workTimeHours; validado en processSimulator.test.ts (V 03.15.24).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

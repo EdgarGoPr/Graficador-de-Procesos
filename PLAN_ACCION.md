@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.23`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.24`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.23` (`PST-168`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5** y **`A2`, `A12`** de la **Etapa 6**. Próximo punto: **`A11`** (*Simulador de Flujos realista*).
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.24` (`PST-169`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5 y 6**. Próxima etapa: **Etapa 7 — Usabilidad** (`U1` → `U17` + diagnóstico `U18`).
 
 ---
 
@@ -29,10 +29,10 @@
 | --- | --- | --- |
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
 | **5. Archivos de salida** | ✅ Completada (`C8`, `A6`, `A9`, `A8`, `A7`) | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
-| **6. Alcance para empresas** | `A11` *(ya completados: `A2`, `A12`)* | Simulador realista (tiempo de trabajo, % ramas, compuertas sin carga) |
+| **6. Alcance para empresas** | ✅ Completada (`A2`, `A12`, `A11`) | Staff con dependientes, plantilla empresa y simulador realista |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **17 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **16 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -50,23 +50,9 @@
 
 ---
 
-### 3.3. Etapa 6 — Alcance para Empresas (`A2 → A12 → A11`)
+### 3.3. Etapa 6 — Alcance para Empresas (✅ Completa)
 
-#### `A2` · Subordinados en áreas Staff (Organigramas)
-- **Estado:** ✅ Completado en `V 3.15.22` (`PST-167`). `canBeParentUnit` admite `STAFF`, botones habilitados en tarjeta y panel, `layoutOrgChartNodes` ubica subárboles bajo Staff sin solapes en `TB`, `LR` y PNG manteniendo intactos los árboles sin hijos en Staff. Validado en [orgChartLayout.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/orgChartLayout.test.ts).
-
-#### `A12` · Plantillas para Empresas en Organigramas
-- **Estado:** ✅ Completado en `V 3.15.23` (`PST-168`). Selector entre **Plantilla de Empresa** (`company`, sin términos estatales) y **Plantilla de Organismo Público** (`standard` intacta) en [NewOrgChartModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/orgchart/NewOrgChartModal.tsx) y [orgChartLayout.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/orgChartLayout.ts), sin usar el ámbito como nombre de la unidad raíz. Validado en [orgChartLayout.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/orgChartLayout.test.ts).
-
-#### `A11` · Simulador de Flujos realista
-- **Problema actual:** el simulador toma el plazo calendárico como horas activas de trabajo (5 días = 40 h de una persona), reparte decisiones en partes iguales y computa las compuertas como cuellos de botella.
-- **Objetivo:**
-  - Agregar por tarea un campo opcional de **«tiempo de trabajo»** distinto del plazo de SLA.
-  - Permitir definir el porcentaje de distribución por rama en decisiones.
-  - Excluir las compuertas del cálculo de carga operativa.
-  - Mostrar explícitamente como supuesto en el resultado cuando una tarea no tenga tiempo de trabajo cargado.
-- **Límites:** no alterar ni borrar los datos de plazo (`slaDuration`) existentes.
-- **Criterio de aceptación:** una tarea con 5 días de plazo y 1 hora de trabajo suma 1 hora por caso simulado.
+- ✅ `A2` (`V 3.15.22`), `A12` (`V 3.15.23`) y `A11` (*Simulador de Flujos realista*, `V 3.15.24` · `PST-169`).
 
 ---
 

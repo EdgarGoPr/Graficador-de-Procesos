@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.24 – Simulador de Flujos Realista: Tiempo de Trabajo por Tarea, Porcentaje por Rama XOR y Compuertas sin Carga (`A11` · 2026-12-22) · `PST-169`
+
+Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** cerrando la **Etapa 6 — Alcance para Empresas** (`fix`) para modelar cargas reales de trabajo sin alterar los plazos SLA existentes.
+
+**Qué cambió**
+- **Modelo (`src/types/process.ts`, `src/components/layout/PropertiesPanel.tsx`):** agrega `workTimeHours?: number` opcional en tareas ("Tiempo de Trabajo (Simulador)" en horas/caso, independiente del plazo SLA) y `branchProbabilityPercent?: number` opcional en conectores salientes de compuertas exclusivas XOR.
+- **Motor del simulador (`src/services/processSimulator.ts`):** prioriza `workTimeHours` sobre `slaDuration`, excluye compuertas de decisión/paralelas de la carga y cuellos de botella, pondera las bifurcaciones XOR según porcentajes configurados y lista en `missingWorkTimeTasks` las tareas que recurrieron a supuesto por no tener tiempo de trabajo cargado.
+- **UI (`src/components/simulation/SimulationModal.tsx`):** muestra claramente la exclusión de compuertas y un aviso explícito con el listado de tareas que usaron SLA o 2 h por defecto.
+- **Tests (`tests-client/processSimulator.test.ts`):** validación de tarea con 5 días SLA + 1 h de trabajo, 0 carga en compuertas, reparto 80 % / 20 % y reporte de supuestos.
+
 ## 3.15.23 – Plantilla de Empresa vs Organismo Público en Organigramas (`A12` · 2026-12-22) · `PST-168`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 6 — Alcance para Empresas** (`fix`) para permitir crear organigramas empresariales limpios sin términos estatales manteniendo intacta la plantilla pública.
