@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.14`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.15`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.14` (`PST-159`).
-> **Estado base en producción (`main`):** ya completados **Etapa 1** (`C1`, `C6`, `C4`, `C5`), **Etapa 2** (`C3`, `C2`, `U3`), **Etapa 3** (`C7`, `A1`, `A10`, `U13`) y los puntos **`A4`**, **`A5`** y **`A3`** de **Etapa 4**. Próximo punto a analizar: **`A13`**.
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.15` (`PST-160`).
+> **Estado base en producción (`main`):** ya completados **Etapa 1** (`C1`, `C6`, `C4`, `C5`), **Etapa 2** (`C3`, `C2`, `U3`), **Etapa 3** (`C7`, `A1`, `A10`, `U13`) y los puntos **`A4`**, **`A5`**, **`A3`** y **`A13`** de **Etapa 4**. Próximo punto a analizar: **`A14`** (cierre de Etapa 4).
 
 ---
 
@@ -27,28 +27,21 @@
 
 | Etapa | IDs pendientes | Criterio de cierre |
 | --- | --- | --- |
-| **4. Control documental (cont.)** | `A13`, `A14` | Las salidas reflejan edición ISO (`2015`/`2026`) y alcance exacto del sello SHA-256 (`A4`, `A5`, `A3` completados) |
+| **4. Control documental (cont.)** | `A14` | Las salidas reflejan alcance exacto del sello SHA-256 (`A4`, `A5`, `A3`, `A13` completados) |
 | **5. Archivos de salida** | `C8`, `A6`, `A9`, `A8`, `A7` | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | `A2`, `A12`, `A11` | Aprobación individual de Staff con dependientes, plantilla empresa y simulador |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **26 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **25 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
 ## 3. Detalle de Lo Que Falta Hacer
 
-### 3.1. Etapa 4 — Control Documental (Restante: `A13 → A14`)
+### 3.1. Etapa 4 — Control Documental (Restante: `A14`)
 
 - ✅ `A3` (*Aprobación de procesos y opción D2*): implementado en `V 3.15.14` (`PST-159`).
-
-#### `A13` · Edición de ISO 9001 (`D3`)
-- **Problema actual:** el texto `ISO 9001:2015` está fijo en manuales y membretes.
-- **Objetivo:**
-  - Implementar selector configurable por proyecto (**D3**: `2015` por defecto / `2026`, publicada el 16/09/2026 con transición hasta 30/09/2029).
-  - Propagar la edición elegida a todas las salidas y membretes del proyecto (PDF Manual, Reporte Técnico, PDF diagrama, Word `.docx`, etc.).
-- **Límites:** proyectos existentes permanecen en `2015` sin migraciones; no agregar afirmaciones de cumplimiento normativo.
-- **Criterio de aceptación:** cambiar la edición en un proyecto actualiza todas sus menciones en las exportaciones de ese proyecto.
+- ✅ `A13` (*Edición configurable de ISO 9001 por proyecto, D3*): implementado en `V 3.15.15` (`PST-160`).
 
 #### `A14` · Alcance del Sello SHA-256
 - **Problema actual:** el «Sello de Integridad Documental» no coincide con la huella del archivo y el manual no informa qué contenido exacto representa ni cómo verificarlo.

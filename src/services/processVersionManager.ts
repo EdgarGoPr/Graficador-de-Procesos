@@ -1,4 +1,4 @@
-import { ProjectSummary, ProcessGroupSummary, ProcessProjectFile } from '../types/project';
+import { Iso9001Edition, ProjectSummary, ProcessGroupSummary, ProcessProjectFile } from '../types/project';
 
 /**
  * Clave de agrupación de versiones. Desde la Fase 2 se usa el identificador estable del proyecto
@@ -311,4 +311,33 @@ export function validateProcessApproval(params: {
   }
 
   return { valid: true };
+}
+
+export const DEFAULT_ISO9001_EDITION: Iso9001Edition = '2015';
+
+export function resolveIso9001Edition(
+  project?: { documentControl?: { iso9001Edition?: Iso9001Edition | string } } | null
+): Iso9001Edition {
+  return project?.documentControl?.iso9001Edition === '2026' ? '2026' : '2015';
+}
+
+export function formatIso9001Label(edition?: Iso9001Edition | string | null): string {
+  return edition === '2026' ? 'ISO 9001:2026' : 'ISO 9001:2015';
+}
+
+export function syncIso9001LegalBasis(
+  basis: string[] | undefined,
+  edition: Iso9001Edition
+): string[] {
+  const target = formatIso9001Label(edition);
+  const current = Array.isArray(basis) ? basis : [];
+  let replaced = false;
+  const next = current.map((item) => {
+    if (/^ISO\s*9001(?::\s*(?:2015|2026))?$/i.test(item.trim())) {
+      replaced = true;
+      return target;
+    }
+    return item;
+  });
+  return replaced ? next : current;
 }

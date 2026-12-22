@@ -2,12 +2,11 @@ import { ProcessProjectFile } from '../types/project';
 import { generateTechnicalReport } from './topologicalSort';
 import { isFunctionalProcessNode } from './leadTimeCalculator';
 import { getSavedManualMetadata } from './pdfFullManualExportService';
+import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
 
-/**
- * Exports formal Technical Procedure Manual as an editable Microsoft Word document (.doc / .docx compatible HTML package)
- */
-export function downloadDocxManual(project: ProcessProjectFile) {
+export function buildDocxManualHtml(project: ProcessProjectFile): string {
   const docControl = project.documentControl;
+  const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
   const savedMeta = getSavedManualMetadata(project);
   const nodes = project.nodes.filter(isFunctionalProcessNode);
   const report = generateTechnicalReport(docControl, project.nodes, project.edges || [], project.pools || []);
@@ -16,7 +15,7 @@ export function downloadDocxManual(project: ProcessProjectFile) {
     ? `${report.totalDirectCycleTimeDays} días hábiles (${report.totalDirectCycleTimeHours} horas)`
     : `${report.totalDirectCycleTimeHours} horas`;
 
-  const content = `
+  return `
 <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
 <head>
   <meta charset="utf-8">
@@ -39,7 +38,7 @@ export function downloadDocxManual(project: ProcessProjectFile) {
     <table style="border: none; margin: 0;">
       <tr style="border: none;">
         <td style="border: none; padding: 0;">
-          <div style="font-size: 9pt; color: #64748b; font-weight: bold; text-transform: uppercase;">MANUAL DE PROCEDIMIENTOS OPERATIVOS &bull; ISO 9001:2015</div>
+          <div style="font-size: 9pt; color: #64748b; font-weight: bold; text-transform: uppercase;">MANUAL DE PROCEDIMIENTOS OPERATIVOS &bull; ${isoLabel}</div>
           <div style="font-size: 16pt; font-weight: bold; color: #0f172a; margin-top: 4pt;">${docControl.documentTitle}</div>
           <div style="font-size: 10pt; color: #475569; margin-top: 2pt;">Unidad Organizativa: ${docControl.organizationUnit}</div>
         </td>
@@ -98,7 +97,7 @@ export function downloadDocxManual(project: ProcessProjectFile) {
     </tbody>
   </table>
 
-  <h2>4. Control de Riesgos Operativos (ISO 9001 Cláusula 6.1)</h2>
+  <h2>4. Control de Riesgos Operativos (${isoLabel} Cláusula 6.1)</h2>
   <table>
     <thead>
       <tr>
@@ -151,6 +150,14 @@ export function downloadDocxManual(project: ProcessProjectFile) {
 </body>
 </html>
 `;
+}
+
+/**
+ * Exports formal Technical Procedure Manual as an editable Microsoft Word document (.doc / .docx compatible HTML package)
+ */
+export function downloadDocxManual(project: ProcessProjectFile) {
+  const docControl = project.documentControl;
+  const content = buildDocxManualHtml(project);
 
   const blob = new Blob(['\ufeff' + content], { type: 'application/msword;charset=utf-8' });
   const url = URL.createObjectURL(blob);

@@ -164,6 +164,7 @@ function rowToSummary(r: any, user: DbUser) {
     riskCount: Number(r.risk_count) || 0,
     checkpointCount: Number(r.checkpoint_count) || 0,
     status: (r.doc_status || 'DRAFT') as ProcessDocStatus,
+    iso9001Edition: (r.iso9001_edition === '2026' ? '2026' : '2015') as '2015' | '2026',
     isFrozenVersion: Boolean(r.is_frozen_version),
     isWorkingDraft: Boolean(r.is_working_draft)
   };
@@ -315,6 +316,7 @@ export function registerProjectRoutes(router: Router): void {
     const rows = await ctx.db.query(
       `SELECT p.file_name, p.project_id::text AS project_id, p.document_code, p.document_title, p.version, p.status AS doc_status, p.author_name,
               p.organization_unit, p.node_count, p.total_lead_time_minutes, p.risk_count, p.checkpoint_count, p.updated_at,
+              COALESCE(NULLIF(p.graph_data -> 'documentControl' ->> 'iso9001Edition', ''), '2015') AS iso9001_edition,
               COALESCE((p.graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen_version,
               COALESCE((p.graph_data ->> 'isWorkingDraft')::boolean, false) AS is_working_draft,
               pr.owner_user_id::text AS owner_user_id, m.permission_level

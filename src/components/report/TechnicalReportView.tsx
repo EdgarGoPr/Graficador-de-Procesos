@@ -5,11 +5,15 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { PermissionService } from '../../services/permissionService';
 import {
   canUserApproveProcess,
+  formatIso9001Label,
   isProcessReadOnly,
   isProcessStatusLocked,
   PROCESS_STATUS_LABELS,
+  resolveIso9001Edition,
+  syncIso9001LegalBasis,
   type ProcessDocStatus
 } from '../../services/processVersionManager';
+import type { Iso9001Edition } from '../../types/project';
 import { generateTechnicalReport } from '../../services/topologicalSort';
 import { formatSlaDurationEs, isFunctionalProcessNode } from '../../services/leadTimeCalculator';
 import { ProcessDiagramPrintView } from './ProcessDiagramPrintView';
@@ -184,6 +188,8 @@ export const TechnicalReportView: React.FC = () => {
   };
 
   const docStatus = (currentProject.documentControl.status || 'DRAFT') as ProcessDocStatus;
+  const isoEdition = resolveIso9001Edition(currentProject);
+  const isoLabel = formatIso9001Label(isoEdition);
   const isLockedDoc = isProcessReadOnly(currentProject);
   const isOwner = PermissionService.isOwner(currentUser, currentProject.documentControl);
   const effectivePerm = baseCanvasPermission || currentCanvasPermission;
@@ -468,7 +474,28 @@ export const TechnicalReportView: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div>
+                  <label htmlFor="report-iso-edition" className="block text-[11px] font-mono text-theme-text-muted mb-1">
+                    EDICIÓN ISO 9001
+                  </label>
+                  <select
+                    id="report-iso-edition"
+                    disabled={!canEditDoc}
+                    value={isoEdition}
+                    onChange={(e) => {
+                      const nextEd = e.target.value as Iso9001Edition;
+                      updateDocumentControl({
+                        iso9001Edition: nextEd,
+                        legalNormativeBasis: syncIso9001LegalBasis(currentProject.documentControl.legalNormativeBasis, nextEd)
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-semibold text-theme-text disabled:opacity-60"
+                  >
+                    <option value="2015">ISO 9001:2015 (por defecto)</option>
+                    <option value="2026">ISO 9001:2026</option>
+                  </select>
+                </div>
                 <div>
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">FECHA DE ENTRADA EN VIGENCIA</label>
                   <input
@@ -899,7 +926,7 @@ export const TechnicalReportView: React.FC = () => {
                 <div>
                   <div className="flex items-center space-x-2 text-theme-accent font-mono text-xs font-bold uppercase tracking-wider print:text-slate-800">
                     <Shield className="w-4 h-4" />
-                    <span>Manual de Procedimientos &bull; BPMN 2.0 &bull; ISO 9001:2015</span>
+                    <span>Manual de Procedimientos &bull; BPMN 2.0 &bull; {isoLabel}</span>
                   </div>
                   <h1 className="text-2xl md:text-3xl font-extrabold text-theme-text mt-1 print:text-black">
                     {report.projectTitle}

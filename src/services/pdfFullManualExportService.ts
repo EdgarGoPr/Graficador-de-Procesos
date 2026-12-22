@@ -5,6 +5,7 @@ import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { renderProjectToPngDataUrl } from './imageExportService';
 import { isFunctionalProcessNode, formatSlaDurationEs } from './leadTimeCalculator';
+import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
 import {
   MANUAL_PDF_MARGIN_X_MM,
   PdfPageOrientation,
@@ -28,7 +29,7 @@ async function computeManualHash(content: string): Promise<string> {
       const hashArray = Array.from(new Uint8Array(hashBuffer));
       return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
     }
-  } catch {}
+  } catch { }
   let h = 0x811c9dc5;
   for (let i = 0; i < content.length; i++) {
     h ^= content.charCodeAt(i);
@@ -118,6 +119,7 @@ export function generateManualMetadataSuggestions(project: ProcessProjectFile): 
 export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile): ProcessManualMetadata {
   const dc = project.documentControl;
   const existing = dc.manualMetadata || {};
+  const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
 
   const workNodes = project.nodes.filter((n) => n.type !== 'PoolLane' && n.type !== 'StickyNote');
   const startNode = workNodes.find((n) => n.type === 'StartEvent');
@@ -226,7 +228,7 @@ export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile)
     effectiveDate: existing.effectiveDate || new Date().toISOString().slice(0, 10),
     additionalObservations:
       existing.additionalObservations ||
-      'Documento generado de forma estandarizada y automatizada mediante ProcesStudio BPMN 2.0 & ISO 9001:2015.'
+      `Documento generado de forma estandarizada mediante ProcesStudio BPMN 2.0 & ${isoLabel}.`
   };
 }
 
@@ -235,6 +237,7 @@ export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile)
  */
 export async function exportFullStandardizedManualPdf(project: ProcessProjectFile): Promise<string> {
   const dc = project.documentControl;
+  const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
   const meta = getSavedManualMetadata(project);
   const report = generateTechnicalReport(dc, project.nodes, project.edges, project.pools);
   const sipocRows = generateSipocMatrix(project.nodes, project.edges, project.pools);
@@ -464,7 +467,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(2, 132, 199);
-  pdf.text('MANUAL OFICIAL DE PROCEDIMIENTOS • ESTÁNDAR BPMN 2.0 & ISO 9001:2015', marginX + 4, cursorY + 6);
+  pdf.text(`MANUAL OFICIAL DE PROCEDIMIENTOS • ESTÁNDAR BPMN 2.0 & ${isoLabel}`, marginX + 4, cursorY + 6);
 
   pdf.setFontSize(14);
   pdf.setTextColor(15, 23, 42);
@@ -703,7 +706,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     }
     drawSectionHeading('6', 'Matriz de Asignación de Responsabilidades (RACI)');
     drawParagraph(
-      'Leyenda ISO 9001: R = Responsable de ejecución | A = Aprobador / Autoridad única | A/R = Ejecuta y aprueba | C = Consultado | I = Informado.',
+      `Leyenda ${isoLabel}: R = Responsable de ejecución | A = Aprobador / Autoridad única | A/R = Ejecuta y aprueba | C = Consultado | I = Informado.`,
       7.8
     );
 
@@ -751,7 +754,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   // ==========================================================================
   // SECCIÓN 7: CUADRO DE FIRMAS Y APROBACIÓN DOCUMENTAL + HISTORIAL
   // ==========================================================================
-  drawSectionHeading('7', 'Control de Cambios, Cuadro de Firmas y Sello Criptográfico ISO 9001');
+  drawSectionHeading('7', `Control de Cambios, Cuadro de Firmas y Sello Criptográfico ${isoLabel}`);
 
   if (dc.revisionHistory && dc.revisionHistory.length > 0) {
     drawParagraph('7.1. Historial de Versiones y Control de Cambios:', 9, true);
@@ -856,9 +859,8 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     pdf.setTextColor(186, 230, 253);
     const headerSubtitleMaxLen = pWidth > 240 ? 95 : 55;
     const cleanTitle = sanitizePdfText(dc.documentTitle);
-    const headerSub = `${sanitizePdfText(dc.documentCode)}  |  Versión ${dc.version}  |  ${
-      cleanTitle.length > headerSubtitleMaxLen ? `${cleanTitle.slice(0, headerSubtitleMaxLen - 1)}…` : cleanTitle
-    }`;
+    const headerSub = `${sanitizePdfText(dc.documentCode)}  |  Versión ${dc.version}  |  ${cleanTitle.length > headerSubtitleMaxLen ? `${cleanTitle.slice(0, headerSubtitleMaxLen - 1)}…` : cleanTitle
+      }`;
     pdf.text(headerSub, marginX + 4, 22);
 
     pdf.setFont('helvetica', 'bold');

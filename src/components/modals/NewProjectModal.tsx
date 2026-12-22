@@ -4,6 +4,7 @@ import { useOrgChartStore } from '../../store/useOrgChartStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { MasterCatalogsService } from '../../services/masterCatalogsService';
+import type { Iso9001Edition } from '../../types/project';
 import { X, Plus, Shield, Building2, User, FileText, Wand2, Network } from 'lucide-react';
 
 interface NewProjectModalProps {
@@ -21,6 +22,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
   const [author, setAuthor] = useState('');
   const [orgUnit, setOrgUnit] = useState('');
   const [linkedOrgChartId, setLinkedOrgChartId] = useState('');
+  const [iso9001Edition, setIso9001Edition] = useState<Iso9001Edition>('2015');
   const [openWizardAfter, setOpenWizardAfter] = useState(false);
 
   const catalogs = MasterCatalogsService.getCatalogsSync();
@@ -45,7 +47,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
     const fileName = await createNewProject(
       title.trim(),
       author.trim() || 'Analista de Procesos',
-      orgUnit.trim() || 'Unidad Organizativa'
+      orgUnit.trim() || 'Unidad Organizativa',
+      iso9001Edition
     );
 
     if (linkedOrgChartId) {
@@ -65,6 +68,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
     setAuthor('');
     setOrgUnit('');
     setLinkedOrgChartId('');
+    setIso9001Edition('2015');
     setOpenWizardAfter(false);
   };
 
@@ -164,6 +168,22 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ isOpen, onClos
               </select>
             </div>
           )}
+
+          <div>
+            <label htmlFor="new-project-iso-edition" className="flex items-center text-[11px] font-bold text-theme-text mb-1">
+              <Shield className="w-3.5 h-3.5 mr-1.5 text-emerald-400" />
+              Edición ISO 9001
+            </label>
+            <select
+              id="new-project-iso-edition"
+              value={iso9001Edition}
+              onChange={(e) => setIso9001Edition(e.target.value as Iso9001Edition)}
+              className="w-full bg-theme-surface-subtle border border-theme-border rounded-xl px-3 py-2 text-theme-text outline-none text-xs"
+            >
+              <option value="2015">ISO 9001:2015 (por defecto)</option>
+              <option value="2026">ISO 9001:2026 (transición 2015–2029)</option>
+            </select>
+          </div>
 
           {/* Option to launch AI / Template Generator immediately */}
           <label className="flex items-center space-x-2.5 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 cursor-pointer">

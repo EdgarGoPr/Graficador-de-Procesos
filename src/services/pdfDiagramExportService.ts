@@ -4,6 +4,7 @@ import { ProcessProjectFile, type ProjectEdgeStyle } from '../types/project';
 import { PrintFrame, PageFormat, PageOrientation, DEFAULT_PAGE_DIMENSIONS } from '../types/printFrame';
 import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../utils/edgeControlPoints';
 import { computePosterTiles, type PosterColumnsOption, type PosterTile } from '../utils/pdfPosterTiling';
+import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
 import { renderDiagramToCanvas, type PngBackground, type RenderedDiagramCanvas } from './pngExportService';
 
 export interface ExportPdfOptions {
@@ -217,11 +218,12 @@ function drawInstitutionalChrome(
   pdf.text(pageBadge, pageWidthMm - marginMm - 4, marginMm + 6.5, { align: 'right' });
 
   const footerY = pageHeightMm - marginMm - 2;
+  const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
   pdf.setFont('helvetica', 'italic');
   pdf.setFontSize(7);
   pdf.setTextColor(148, 163, 184);
   pdf.text(
-    'ProcesStudio • Sistema de Gestión de Procesos (ISO 9001:2015 & BPMN 2.0 / ISO 19510)',
+    `ProcesStudio • Sistema de Gestión de Procesos (${isoLabel} & BPMN 2.0 / ISO 19510)`,
     marginMm,
     footerY
   );

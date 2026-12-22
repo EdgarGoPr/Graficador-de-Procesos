@@ -2,6 +2,7 @@ import { Node, Edge } from '@xyflow/react';
 import { BpmnNodeData, EdgeRoutingMode, SequenceFlowData, PoolDefinition } from './process';
 
 export type ProjectEdgeStyle = 'curved' | 'orthogonal';
+export type Iso9001Edition = '2015' | '2026';
 import { PrintFrame } from './printFrame';
 import { ProcessDocumentationVault } from './ai';
 import type { RaciRoleType } from './raci';
@@ -70,6 +71,8 @@ export interface ProjectDocumentControl {
   createdAt: string; // ISO 8601 UTC
   updatedAt: string; // ISO 8601 UTC
   status: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'EFFECTIVE';
+  /** Edición de ISO 9001 elegida para este proyecto (D3: 2015 por defecto, opcional 2026). */
+  iso9001Edition?: Iso9001Edition;
   legalNormativeBasis: string[]; // Leyes, ordenanzas y decretos base
   revisionHistory: DocumentRevision[];
   manualMetadata?: ProcessManualMetadata;
@@ -134,6 +137,7 @@ export interface ProjectSummary {
   riskCount: number;
   checkpointCount: number;
   status?: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'EFFECTIVE';
+  iso9001Edition?: Iso9001Edition;
   isFrozenVersion?: boolean;
   isWorkingDraft?: boolean;
 }

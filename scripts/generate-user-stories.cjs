@@ -1428,6 +1428,15 @@ function generateExcel() {
       criteriosAceptacion: '1. TechnicalReportView reemplaza el select libre por botones de transición y ProcessApproveModal con motivo obligatorio.\n2. Solo ADMIN, propietario o EDITOR designado en approverUserIds pueden aprobar o marcar Vigente (403 Forbidden en caso contrario).\n3. En APPROVED o EFFECTIVE, lienzo, ficha EditProjectModal, campos del manual y PUT en servidor quedan en solo lectura hasta pulsar "Crear nueva revisión".\n4. Regla configurable D2 (requireReviewerDistinctFromAuthor, desactivada por defecto) exige revisión por usuario distinto del autor antes de aprobar.\n5. Validado en tests/project-identity.test.ts y tests-client/processApprovalA3.test.ts (V 03.15.14).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-160',
+      modulo: 'Control Documental & Exportaciones (A13)',
+      titulo: 'Edición configurable de ISO 9001 (2015 por defecto / 2026) por proyecto',
+      historiaUsuario: 'Como analista de calidad, quiero poder elegir entre ISO 9001:2015 e ISO 9001:2026 en cada proyecto sin alterar los proyectos ya guardados, para que todas las vistas y exportaciones reflejen la edición elegida.',
+      criteriosAceptacion: '1. Campo opcional iso9001Edition en JSON con valor por defecto 2015 en proyectos existentes.\n2. Selectores D3 en NewProjectModal, EditProjectModal y TechnicalReportView.\n3. Propagación dinámica en pdfFullManualExportService, pdfDiagramExportService, docxExportService y Vista Previa sin afirmaciones de cumplimiento.\n4. Validado con tests-client/iso9001EditionA13.test.ts (V 03.15.15).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

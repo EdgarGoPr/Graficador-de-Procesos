@@ -193,7 +193,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
         <div className="bg-theme-surface-subtle p-2 rounded-xl border border-theme-border">
           <div className="flex items-center justify-center text-[#10B981] mb-0.5">
             <ShieldCheck className="w-3 h-3 mr-1" />
-            <span className="text-[10px]">ISO 9001</span>
+            <span className="text-[10px]">ISO 9001:{latest.iso9001Edition === '2026' ? '2026' : '2015'}</span>
           </div>
           <span className="text-xs font-bold text-[#10B981] font-mono">
             {latest.checkpointCount} QC / {latest.riskCount} Rsk

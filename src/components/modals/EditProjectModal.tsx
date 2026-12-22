@@ -6,8 +6,8 @@ import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { StorageService } from '../../services/storageService';
 import { AuditLoggerService } from '../../services/auditLoggerService';
-import { isProcessReadOnly } from '../../services/processVersionManager';
-import type { ProjectEdgeStyle } from '../../types/project';
+import { isProcessReadOnly, resolveIso9001Edition, syncIso9001LegalBasis } from '../../services/processVersionManager';
+import type { Iso9001Edition, ProjectEdgeStyle } from '../../types/project';
 import {
   applyEdgeStyleToProject,
   edgeStyleToRoutingMode,
@@ -61,6 +61,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   const [orgUnit, setOrgUnit] = useState('');
   const [objective, setObjective] = useState('');
   const [linkedOrgChartId, setLinkedOrgChartId] = useState('');
+  const [iso9001Edition, setIso9001Edition] = useState<Iso9001Edition>('2015');
   const [edgeStyle, setEdgeStyle] = useState<ProjectEdgeStyle>('orthogonal');
   const [isApplyAllConfirmOpen, setIsApplyAllConfirmOpen] = useState(false);
   const [exceptionsCount, setExceptionsCount] = useState(0);
@@ -92,6 +93,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             setObjective(fullProj.documentControl.processObjective || '');
           }
           setLinkedOrgChartId(fullProj?.linkedOrgChartId || '');
+          setIso9001Edition(resolveIso9001Edition(fullProj));
           const resolvedMode = resolveProjectDefaultRoutingMode(fullProj);
           setEdgeStyle(routingModeToEdgeStyle(resolvedMode));
           setExceptionsCount(fullProj ? countEdgeStyleExceptions(fullProj) : 0);
@@ -155,6 +157,11 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       fullProject.documentControl.authorName = author.trim() || fullProject.documentControl.authorName;
       fullProject.documentControl.organizationUnit = orgUnit.trim() || fullProject.documentControl.organizationUnit;
       fullProject.documentControl.processObjective = objective.trim() || fullProject.documentControl.processObjective;
+      fullProject.documentControl.iso9001Edition = iso9001Edition;
+      fullProject.documentControl.legalNormativeBasis = syncIso9001LegalBasis(
+        fullProject.documentControl.legalNormativeBasis,
+        iso9001Edition
+      );
       fullProject.documentControl.updatedAt = now;
       fullProject.edgeStyle = edgeStyle;
       fullProject.defaultRoutingMode = edgeStyleToRoutingMode(edgeStyle);
@@ -355,6 +362,22 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
           </div>
 
           {/* Default Edge Style */}
+          <div>
+            <label htmlFor="edit-project-iso-edition" className="flex items-center text-[11px] font-bold text-theme-text mb-1">
+              Edición ISO 9001 del Proyecto
+            </label>
+            <select
+              id="edit-project-iso-edition"
+              disabled={isLoading || isSaving || isLockedProject}
+              value={iso9001Edition}
+              onChange={(e) => setIso9001Edition(e.target.value as Iso9001Edition)}
+              className="w-full bg-theme-surface-subtle border border-theme-border rounded-xl px-3 py-2 text-theme-text outline-none text-xs font-medium focus:border-sky-400"
+            >
+              <option value="2015">ISO 9001:2015 (por defecto)</option>
+              <option value="2026">ISO 9001:2026 (transición 2015–2029)</option>
+            </select>
+          </div>
+
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="flex items-center text-[11px] font-bold text-theme-text">

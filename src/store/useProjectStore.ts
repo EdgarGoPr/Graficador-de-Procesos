@@ -1,16 +1,18 @@
 import { create } from 'zustand';
-import { ProcessProjectFile, ProjectEdgeStyle, ProjectSummary } from '../types/project';
+import { Iso9001Edition, ProcessProjectFile, ProjectEdgeStyle, ProjectSummary } from '../types/project';
 import { ProcessDocumentationItem } from '../types/ai';
 import { StorageService } from '../services/storageService';
 import { CanvasSnapshot, createSnapshot, pushToHistory } from '../services/historyManager';
 import {
   bumpVersion,
   canUserApproveProcess,
+  formatIso9001Label,
   generateRevisionFilename,
   isProcessReadOnly,
   isProcessStatusLocked,
   PROCESS_STATUS_LABELS,
   ProcessDocStatus,
+  syncIso9001LegalBasis,
   validateProcessApproval,
   validateRevisionReason
 } from '../services/processVersionManager';
@@ -64,7 +66,12 @@ interface ProjectStoreState {
   initialize: () => Promise<void>;
   refreshProjectList: () => Promise<void>;
   openProject: (fileName: string) => Promise<boolean>;
-  createNewProject: (title: string, authorName: string, orgUnit: string) => Promise<string>;
+  createNewProject: (
+    title: string,
+    authorName: string,
+    orgUnit: string,
+    iso9001Edition?: Iso9001Edition
+  ) => Promise<string>;
   saveCurrentProject: () => Promise<boolean>;
   saveProjectAsNewRevision: (options?: SaveRevisionOptions) => Promise<string | null>;
   transitionProcessStatus: (options: {
@@ -157,7 +164,12 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return false;
   },
 
-  createNewProject: async (title: string, authorName: string, orgUnit: string) => {
+  createNewProject: async (
+    title: string,
+    authorName: string,
+    orgUnit: string,
+    iso9001Edition: Iso9001Edition = '2015'
+  ) => {
     const currentUser = useAuthStore.getState().currentUser;
     const now = new Date().toISOString();
     const effectiveAuthor = authorName || currentUser?.fullName || 'Analista de Procesos';
@@ -177,9 +189,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         createdAt: now,
         updatedAt: now,
         status: 'DRAFT',
+        iso9001Edition,
         createdByEmail: currentUser?.email,
         createdByUserId: currentUser?.id,
-        legalNormativeBasis: ['ISO 9001:2015', 'ISO/IEC 19510 (BPMN 2.0)'],
+        legalNormativeBasis: [formatIso9001Label(iso9001Edition), 'ISO/IEC 19510 (BPMN 2.0)'],
         revisionHistory: [
           {
             revisionDate: now,
@@ -562,9 +575,15 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const { currentProject } = get();
     if (!currentProject) return;
 
+    const syncedBasis =
+      updates.iso9001Edition && !updates.legalNormativeBasis
+        ? syncIso9001LegalBasis(currentProject.documentControl.legalNormativeBasis, updates.iso9001Edition)
+        : undefined;
+
     const updatedDocControl = {
       ...currentProject.documentControl,
       ...updates,
+      ...(syncedBasis ? { legalNormativeBasis: syncedBasis } : {}),
       updatedAt: new Date().toISOString(),
     };
 

@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.15 – Edición Configurable de ISO 9001 (`2015` / `2026`) por Proyecto (`A13` · 2026-12-22) · `PST-160`
+
+Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** de la **Etapa 4** (`fix`) para permitir seleccionar la edición de ISO 9001 por proyecto (`2015` por defecto / `2026`) y reflejarla en todas las salidas.
+
+**Qué cambió**
+- **Modelo y helpers (`src/types/project.ts`, `src/services/processVersionManager.ts`, `src/store/useProjectStore.ts`):** agrega `iso9001Edition?: '2015' | '2026'` opcional en `ProjectDocumentControl` y `ProjectSummary`, junto con `resolveIso9001Edition`, `formatIso9001Label` y `syncIso9001LegalBasis`. Los proyectos existentes sin este campo conservan `'2015'`.
+- **Selectores D3 (`NewProjectModal.tsx`, `EditProjectModal.tsx`, `TechnicalReportView.tsx`, `ProjectCard.tsx`, `server/routes/projects.ts`):** selector **"Edición ISO 9001"** al crear, editar ficha o completar datos del manual (respetando solo lectura), sincronizado con el marco normativo del proyecto.
+- **Propagación a salidas (`pdfFullManualExportService.ts`, `pdfDiagramExportService.ts`, `docxExportService.ts`, `TechnicalReportView.tsx`):** membretes, pies de página, leyenda RACI, sección de firmas y encabezados Word usan dinámicamente la edición elegida sin agregar afirmaciones de cumplimiento.
+- **Tests (`tests-client/iso9001EditionA13.test.ts`):** cobertura de valor por defecto `2015`, cambio a `2026`, preservación de normas previas y salidas HTML/PDF.
+
 ## 3.15.14 – Circuito de Aprobación de Procesos, Solo Lectura al Aprobar y Regla D2 (`A3` · 2026-12-22) · `PST-159`
 
 Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** de la **Etapa 4** (`fix`) para aplicar a los procesos el circuito controlado **Borrador → En Revisión → Aprobado → Vigente** sin alterar documentos existentes ni el módulo de organigramas.
