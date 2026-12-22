@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.17`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.18`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.17` (`PST-162`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4** y **`C8`** de la **Etapa 5**. Próximo punto a analizar: **`A6`** (*Peso del Manual PDF < 5 MB*) en **Etapa 5 — Archivos de salida**.
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.18` (`PST-163`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4** y **`C8`, `A6`** de la **Etapa 5**. Próximo punto a analizar: **`A9`** (*PDF Multi-Hoja*) en **Etapa 5 — Archivos de salida**.
 
 ---
 
@@ -28,11 +28,11 @@
 | Etapa | IDs pendientes | Criterio de cierre |
 | --- | --- | --- |
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
-| **5. Archivos de salida** | `A6`, `A9`, `A8`, `A7` *(ya completado: `C8`)* | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
+| **5. Archivos de salida** | `A9`, `A8`, `A7` *(ya completados: `C8`, `A6`)* | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | `A2`, `A12`, `A11` | Aprobación individual de Staff con dependientes, plantilla empresa y simulador |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **23 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **22 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -50,13 +50,10 @@
 - **Estado:** ✅ Completado en `V 3.15.17` (`PST-162`). Exportador BPMN 2.0 actualizado en [bpmnXmlExporter.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/bpmnXmlExporter.ts) con `<bpmndi:BPMNShape>` de participante y carriles, tamaños estándar sin solapes, `<bpmndi:BPMNEdge>` ortogonales con `<di:waypoint>` reales, `TimerBoundaryEvent` como `<bpmn:intermediateCatchEvent>` + `<bpmn:timerEventDefinition>`, subprocesos con su `<bpmndi:BPMNDiagram>` interno, `<bpmn:documentation>` + `<processtudio:metadata>` y exclusión de `StickyNote`. Validado con [bpmnXmlExporterC8.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/bpmnXmlExporterC8.test.ts).
 
 #### `A6` · Peso del Manual PDF (< 5 MB)
-- **Estado:** ⏳ Pendiente de análisis detallado antes de implementar.
-- **Problema actual:** los manuales PDF pesan decenas de megabytes (74,7 MB en Compras por una sola imagen sin comprimir de `9036×2754`).
-- **Objetivo:** insertar el diagrama en el manual como vector o como imagen comprimida eficientemente manteniendo nitidez.
-- **Límites:** conservar la legibilidad total del diagrama.
-- **Criterio de aceptación:** Manual PDF debajo de **5 MB**, con títulos de tareas legibles al `400 %` de zoom.
+- **Estado:** ✅ Completado en `V 3.15.18` (`PST-163`). `createManualPdfDocument` activa `compress: true`, `embedDiagramImageInPdf` incrusta la figura con compresión `FlateDecode` (`MEDIUM`) y `renderProjectToPngDataUrl` limita el raster hasta `4800×3200` con `computeSafeRasterScale` y fondo opaco. Validado en [manualPdfSizeA6.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/manualPdfSizeA6.test.ts).
 
 #### `A9` · PDF Multi-Hoja (tiling sin cortes ni hojas vacías)
+- **Estado:** ⏳ Pendiente de análisis detallado antes de implementar.
 - **Problema actual:** el posterizador corta tarjetas entre páginas, produce franjas/hojas casi en blanco y exporta siempre con fondo oscuro.
 - **Objetivo:**
   - Ajustar cortes entre figuras siempre que sea posible (evitando partir nodos a la mitad).

@@ -1455,6 +1455,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Emite BPMNShape para Participant_1, carriles horizontales y figuras estándar (eventos 36×36, compuertas 50×50, tareas 120×80 sin solapes).\n2. Emite BPMNEdge con waypoints por cada sequenceFlow.\n3. Temporizador como intermediateCatchEvent + timerEventDefinition; SubProcess con elementos internos; documentation + extensionElements (namespace processtudio).\n4. Validado con Compras (5 carriles, 21 nodos, 24 líneas) y No Conformidades en bpmnXmlExporterC8.test.ts (V 03.15.17).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-163',
+      modulo: 'Manual de Procedimientos PDF (A6)',
+      titulo: 'Compresión del Manual PDF (< 5 MB) conservando nitidez al 400 %',
+      historiaUsuario: 'Como usuario de calidad, quiero descargar el Manual PDF en un archivo liviano menor a 5 MB sin perder nitidez en el diagrama embebido al hacer zoom al 400 %, para poder compartirlo y archivarlo fácilmente.',
+      criteriosAceptacion: '1. Instancia jsPDF creada con compress: true (createManualPdfDocument).\n2. Imagen del diagrama embebida con compresión FlateDecode lossless MEDIUM mediante embedDiagramImageInPdf.\n3. Escala de rasterización acotada de forma segura hasta 4800×3200 con computeSafeRasterScale y fondo opaco.\n4. Validado en manualPdfSizeA6.test.ts debajo de 5 MB (V 03.15.18).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

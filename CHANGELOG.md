@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.18 – Manual PDF Comprimido (< 5 MB) con Imagen Nítida al 400 % (`A6` · 2026-12-22) · `PST-163`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para reducir drásticamente el peso del Manual PDF sin sacrificar legibilidad al `400 %` de zoom.
+
+**Qué cambió**
+- **Compresión PDF y flujo de imagen sin pérdida (`src/services/pdfFullManualExportService.ts`):** se activó `compress: true` en `createManualPdfDocument()` para comprimir todas las páginas/tablas y se incorporó `embedDiagramImageInPdf()` usando compresión `FlateDecode` (`MEDIUM`) en lugar de `'NONE'` (evitando decodificar PNG en MB de píxeles RGB crudos).
+- **Límite seguro de rasterización (`src/services/imageExportService.ts`):** `renderProjectToPngDataUrl` aplica `computeSafeRasterScale()` con tope `4800×3200` (superando los `650 DPI` en hoja A4 para mantener títulos legibles al `400 %`) y rellena fondo opaco `#0F172A` antes de rasterizar el SVG.
+- **Tests (`tests-client/manualPdfSizeA6.test.ts`):** validación de escala acotada, detección de formato y generación de PDF comprimido por debajo de `5 MB`.
+
 ## 3.15.17 – Exportador BPMN 2.0 Completo con BPMNEdge, Participante, Temporizador, Subprocesos y Metadatos (`C8` · 2026-12-22) · `PST-162`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para que el archivo `.bpmn` valide contra BPMN 2.0 y abra completo en `bpmn.io`.

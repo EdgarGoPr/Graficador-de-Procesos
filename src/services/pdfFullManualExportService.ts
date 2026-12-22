@@ -247,6 +247,41 @@ export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile)
   };
 }
 
+export const MANUAL_PDF_MAX_BYTES = 5 * 1024 * 1024;
+
+export function createManualPdfDocument(): jsPDF {
+  return new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true
+  });
+}
+
+export function resolvePdfImageFormat(dataUrl: string): 'PNG' | 'JPEG' {
+  return /^data:image\/jpe?g/i.test(dataUrl) ? 'JPEG' : 'PNG';
+}
+
+export function embedDiagramImageInPdf(
+  pdf: jsPDF,
+  diagramDataUrl: string,
+  xMm: number,
+  yMm: number,
+  widthMm: number,
+  heightMm: number
+): void {
+  pdf.addImage(
+    diagramDataUrl,
+    resolvePdfImageFormat(diagramDataUrl),
+    xMm,
+    yMm,
+    widthMm,
+    heightMm,
+    undefined,
+    'MEDIUM'
+  );
+}
+
 /**
  * Compila y descarga el Manual Oficial de Procedimientos Estandarizado en PDF (PST-084)
  */
@@ -269,11 +304,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   const hashPayload = buildManualSealPayload(project);
   const integrityHash = await computeManualHash(hashPayload);
 
-  const pdf = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4'
-  });
+  const pdf = createManualPdfDocument();
 
   const pageState: { orientation: PdfPageOrientation } = { orientation: 'portrait' };
   const marginX = MANUAL_PDF_MARGIN_X_MM;
@@ -613,7 +644,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
       pdf.setDrawColor(203, 213, 225);
       pdf.roundedRect(marginX, cursorY, contentWidth, drawH + 6, 1.5, 1.5, 'FD');
       const offsetX = marginX + (contentWidth - drawW) / 2;
-      pdf.addImage(diagramDataUrl, 'PNG', offsetX, cursorY + 3, drawW, drawH);
+      embedDiagramImageInPdf(pdf, diagramDataUrl, offsetX, cursorY + 3, drawW, drawH);
       cursorY += drawH + 10;
     } catch {
       drawParagraph('El diagrama gráfico se adjunta en las láminas técnicas del proyecto.', 8.5);

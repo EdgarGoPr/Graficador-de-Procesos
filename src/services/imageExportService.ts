@@ -368,6 +368,27 @@ export function downloadSvgFile(project: ProcessProjectFile) {
 // componentes reales del lienzo, PST-117). Este SVG paralelo queda solo para la
 // descarga SVG y el diagrama del Manual PDF, que se migran en una fase posterior.
 
+export const MANUAL_RASTER_MAX_WIDTH = 4800;
+export const MANUAL_RASTER_MAX_HEIGHT = 3200;
+
+/**
+ * Calcula una escala segura manteniendo nitidez > 650 DPI en A4 (legible al 400%)
+ * sin generar lienzos sobredimensionados ni agotar la memoria del navegador.
+ */
+export function computeSafeRasterScale(
+  width: number,
+  height: number,
+  requestedScale: number = 1.8,
+  maxWidth: number = MANUAL_RASTER_MAX_WIDTH,
+  maxHeight: number = MANUAL_RASTER_MAX_HEIGHT
+): number {
+  const safeW = Math.max(width || 0, 1);
+  const safeH = Math.max(height || 0, 1);
+  const byWidth = maxWidth / safeW;
+  const byHeight = maxHeight / safeH;
+  return Math.max(0.25, Math.min(requestedScale, byWidth, byHeight));
+}
+
 export async function renderProjectToPngDataUrl(project: ProcessProjectFile, scale: number = 2, _mode: 'light' | 'dark' = 'light'): Promise<string> {
   const svgString = generateProcessSvg(project);
   const img = new Image();
@@ -376,16 +397,19 @@ export async function renderProjectToPngDataUrl(project: ProcessProjectFile, sca
 
   return new Promise((resolve, reject) => {
     img.onload = () => {
+      const effectiveScale = computeSafeRasterScale(img.width, img.height, scale);
       const canvas = document.createElement('canvas');
-      canvas.width = Math.max(img.width * scale, 400);
-      canvas.height = Math.max(img.height * scale, 200);
+      canvas.width = Math.max(Math.round(img.width * effectiveScale), 400);
+      canvas.height = Math.max(Math.round(img.height * effectiveScale), 200);
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         URL.revokeObjectURL(url);
         reject(new Error('No se pudo inicializar canvas 2D'));
         return;
       }
-      ctx.scale(scale, scale);
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(effectiveScale, effectiveScale);
       ctx.drawImage(img, 0, 0);
       const dataUrl = canvas.toDataURL('image/png');
       URL.revokeObjectURL(url);
