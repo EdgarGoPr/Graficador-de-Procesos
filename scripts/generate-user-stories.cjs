@@ -1473,6 +1473,15 @@ function generateExcel() {
       criteriosAceptacion: '1. computePosterTiles ajusta cortes fuera de figuras funcionales (snapCutOutsideIntervals) y descarta franjas sin contenido recalculando foliado y guías (relinkPosterTiles).\n2. sliceHasVisibleContent filtra cortes vacíos antes de agregar páginas al PDF.\n3. backgroundMode="white" por defecto usando ExportStage claro sin alterar el tema de la app y con opción "Actual del lienzo" en ExportCenterModal.\n4. Validado en pdfPosterTiling.test.ts (V 03.15.19).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-165',
+      modulo: 'Manual de Procedimientos PDF (A8)',
+      titulo: 'Sección por subproceso con diagrama y actividades numeradas según el paso principal',
+      historiaUsuario: 'Como auditor de calidad, quiero que el Manual PDF incluya una subsección por cada subproceso con su diagrama interno y sus actividades numeradas según el paso principal, para no perder trazabilidad de SUB-01.',
+      criteriosAceptacion: '1. extractSubProcessManualSections recorre subProcessCanvas, compressedSnapshot y subProcessSteps.\n2. Cada subproceso aparece en 4.<paso> con su diagrama embebido comprimido y actividades <paso>.1, <paso>.2.\n3. Validado en subProcessManualA8.test.ts (V 03.15.20).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

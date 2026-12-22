@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.20 – Subprocesos Detallados con Diagrama y Numeración Jerárquica en el Manual PDF (`A8` · 2026-12-22) · `PST-165`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para documentar y diagramar automáticamente el contenido interno de cada subproceso dentro del Manual PDF.
+
+**Qué cambió**
+- **Extractor jerárquico de subprocesos (`src/services/pdfFullManualExportService.ts`):** agrega `extractSubProcessManualSections(project)` soportando `subProcessCanvas`, `compressedSnapshot` y `subProcessSteps` (recursivo), ordenados según el paso del proceso principal (`4.<paso>`) y con actividades numeradas `<paso>.1`, `<paso>.2`, etc.
+- **Renderizado en Manual PDF:** debajo de la Sección 4 incorpora una subsección por cada subproceso con su propio diagrama comprimido (`embedDiagramImageInPdf`, < 5 MB) y el detalle completo de sus actividades internas.
+- **Tests (`tests-client/subProcessManualA8.test.ts`):** verificación de `SUB-01` (con `subProcessCanvas`) y subprocesos por `subProcessSteps`.
+
 ## 3.15.19 – PDF Multi-Hoja Inteligente sobre Fondo Blanco, sin Cortes de Figuras ni Hojas Vacías (`A9` · 2026-12-22) · `PST-164`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 5** (`fix`) para mejorar la exportación del diagrama en PDF multi-hoja sin alterar membrete, guías de unión, papel ni opciones de división.

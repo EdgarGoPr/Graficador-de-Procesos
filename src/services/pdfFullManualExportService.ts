@@ -1,4 +1,6 @@
 import { jsPDF } from 'jspdf';
+import type { Edge, Node } from '@xyflow/react';
+import type { BpmnNodeData, PoolDefinition, SequenceFlowData } from '../types/process';
 import { ProcessManualMetadata, ProcessProjectFile } from '../types/project';
 import { generateTechnicalReport } from './topologicalSort';
 import { generateSipocMatrix } from './sipocEngine';
@@ -247,6 +249,262 @@ export function autoGenerateManualMetadataFromGraph(project: ProcessProjectFile)
   };
 }
 
+export interface SubProcessManualStep {
+  hierarchicalStepNumber: string;
+  standardId: string;
+  title: string;
+  description: string;
+  role: string;
+  lane: string;
+  itSystem: string;
+  sla: string;
+  deliverables: string;
+  precedingConditions: string;
+  legalArticle: string;
+  qualityCheck?: string;
+}
+
+export interface SubProcessManualSection {
+  sectionCode: string;
+  parentStepNumber: string;
+  nodeId: string;
+  standardId: string;
+  title: string;
+  description: string;
+  syntheticProject: ProcessProjectFile;
+  steps: SubProcessManualStep[];
+}
+
+function isSubProcessNode(node: Node<BpmnNodeData>): boolean {
+  return node.type === 'SubProcess' || node.data?.nodeType === 'SubProcess';
+}
+
+function resolveSubProcessGraphForManual(
+  node: Node<BpmnNodeData>,
+  parentPools: PoolDefinition[]
+): { nodes: Node<BpmnNodeData>[]; edges: Edge<SequenceFlowData>[]; pools: PoolDefinition[] } {
+  const data = node.data;
+  const fallbackLanes = parentPools[0]?.lanes || [];
+
+  const buildPoolsFromNodes = (rawNodes: Node<BpmnNodeData>[]): PoolDefinition[] => {
+    const laneNodes = rawNodes.filter((n) => n.type === 'PoolLane');
+    if (laneNodes.length > 0) {
+      return [
+        {
+          id: `pool_${node.id}`,
+          name: data?.title || 'Subproceso',
+          organization: parentPools[0]?.organization || '',
+          lanes: laneNodes.map((ln, idx) => ({
+            id: String(ln.data?.laneId || ln.id),
+            name: String(ln.data?.laneName || ln.data?.title || 'Carril'),
+            role: String(ln.data?.roleName || ln.data?.laneName || 'Responsable'),
+            system: String(ln.data?.itSystem || ''),
+            colorHex: String(ln.data?.customBorderColor || '#38BDF8'),
+            order: idx
+          }))
+        }
+      ];
+    }
+    return parentPools.length > 0
+      ? parentPools
+      : [
+          {
+            id: `pool_${node.id}`,
+            name: data?.title || 'Subproceso',
+            organization: '',
+            lanes: fallbackLanes
+          }
+        ];
+  };
+
+  if (data?.subProcessCanvas && Array.isArray(data.subProcessCanvas.nodes) && data.subProcessCanvas.nodes.length > 0) {
+    const nodes = data.subProcessCanvas.nodes;
+    const edges = data.subProcessCanvas.edges || [];
+    return { nodes, edges, pools: buildPoolsFromNodes(nodes) };
+  }
+
+  if (data?.compressedSnapshot && Array.isArray(data.compressedSnapshot.nodes) && data.compressedSnapshot.nodes.length > 0) {
+    const nodes: Node<BpmnNodeData>[] = data.compressedSnapshot.nodes.map((cn) => ({
+      id: cn.id,
+      type: cn.type || cn.data?.nodeType || 'UserTask',
+      position: { x: 120 + (cn.relativeX || 0), y: 80 + (cn.relativeY || 0) },
+      data: cn.data
+    }));
+    const edges: Edge<SequenceFlowData>[] = (data.compressedSnapshot.internalEdges || []).map((ie) => ({
+      id: ie.id,
+      source: ie.source,
+      target: ie.target,
+      type: 'sequenceFlow',
+      data: ie.data
+    }));
+    return { nodes, edges, pools: buildPoolsFromNodes(nodes) };
+  }
+
+  if (Array.isArray(data?.subProcessSteps) && data.subProcessSteps.length > 0) {
+    const sorted = [...data.subProcessSteps].sort((a, b) => (a.stepNumber || 0) - (b.stepNumber || 0));
+    const subPrefix = data.standardId || 'SUB';
+    const nodes: Node<BpmnNodeData>[] = sorted.map((step, idx) => ({
+      id: step.id || `${node.id}_step_${idx + 1}`,
+      type: 'UserTask',
+      position: { x: 80 + idx * 270, y: 120 },
+      data: {
+        standardId: `${subPrefix}-STP-${String(idx + 1).padStart(2, '0')}`,
+        title: step.title || `Paso ${idx + 1}`,
+        description: step.description || '',
+        nodeType: 'UserTask',
+        laneId: '',
+        laneName: step.role || data.laneName || 'General',
+        roleName: step.role || 'Responsable',
+        itSystem: step.system || data.itSystem || '',
+        legalFramework: data.legalFramework || '',
+        inputs: step.inputs || [],
+        outputs: step.outputs || [],
+        operationalRisks: [],
+        tags: []
+      }
+    }));
+    const edges: Edge<SequenceFlowData>[] = [];
+    for (let i = 0; i < nodes.length - 1; i++) {
+      edges.push({
+        id: `${node.id}_edge_${i + 1}`,
+        source: nodes[i].id,
+        target: nodes[i + 1].id,
+        type: 'sequenceFlow',
+        data: {
+          id: `${node.id}_edge_${i + 1}`,
+          source: nodes[i].id,
+          target: nodes[i + 1].id
+        }
+      });
+    }
+    return { nodes, edges, pools: buildPoolsFromNodes(nodes) };
+  }
+
+  return { nodes: [], edges: [], pools: parentPools };
+}
+
+/**
+ * Extrae las secciones de detalle de cada subproceso ordenadas según el paso del
+ * proceso principal y numeradas jerárquicamente (`<paso>.1`, `<paso>.2`...) (A8).
+ */
+export function extractSubProcessManualSections(project: ProcessProjectFile): SubProcessManualSection[] {
+  const sections: SubProcessManualSection[] = [];
+  const visited = new Set<string>();
+
+  const collectFromGraph = (
+    nodes: Node<BpmnNodeData>[],
+    edges: Edge<SequenceFlowData>[],
+    pools: PoolDefinition[],
+    parentPrefix: string
+  ) => {
+    const report = generateTechnicalReport(project.documentControl, nodes, edges, pools);
+    const subNodes = nodes.filter(isSubProcessNode);
+    if (subNodes.length === 0) return;
+
+    const orderedSubs: Array<{ node: Node<BpmnNodeData>; stepNum: string }> = [];
+    const seenSubIds = new Set<string>();
+
+    for (const step of report.chronologicalSteps) {
+      if (step.nodeType !== 'SubProcess') continue;
+      const match = subNodes.find(
+        (n) => !seenSubIds.has(n.id) && (n.data?.standardId === step.standardId || n.data?.title === step.title)
+      );
+      if (match) {
+        seenSubIds.add(match.id);
+        const stepNum = parentPrefix ? `${parentPrefix}.${step.stepNumber}` : String(step.stepNumber);
+        orderedSubs.push({ node: match, stepNum });
+      }
+    }
+
+    let fallbackCounter = report.chronologicalSteps.length;
+    for (const sub of subNodes) {
+      if (seenSubIds.has(sub.id)) continue;
+      fallbackCounter++;
+      const stepNum = parentPrefix ? `${parentPrefix}.${fallbackCounter}` : String(fallbackCounter);
+      orderedSubs.push({ node: sub, stepNum });
+    }
+
+    for (const { node: subNode, stepNum } of orderedSubs) {
+      if (visited.has(subNode.id)) continue;
+      visited.add(subNode.id);
+
+      const { nodes: innerNodes, edges: innerEdges, pools: innerPools } = resolveSubProcessGraphForManual(subNode, pools);
+      const innerFunctional = innerNodes.filter(isFunctionalProcessNode);
+      if (innerFunctional.length === 0) continue;
+
+      const syntheticProject: ProcessProjectFile = {
+        ...project,
+        documentControl: {
+          ...project.documentControl,
+          documentTitle: subNode.data?.title || subNode.data?.standardId || 'Subproceso'
+        },
+        pools: innerPools,
+        nodes: innerNodes,
+        edges: innerEdges
+      };
+
+      const innerReport = generateTechnicalReport(
+        syntheticProject.documentControl,
+        innerNodes,
+        innerEdges,
+        innerPools
+      );
+
+      const nodeByStandardId = new Map(innerFunctional.map((n) => [n.data?.standardId, n]));
+      const fallbackSteps = subNode.data?.subProcessSteps || [];
+
+      const steps: SubProcessManualStep[] =
+        innerReport.chronologicalSteps.length > 0
+          ? innerReport.chronologicalSteps.map((s, idx) => {
+              const matched = nodeByStandardId.get(s.standardId);
+              return {
+                hierarchicalStepNumber: `${stepNum}.${idx + 1}`,
+                standardId: s.standardId,
+                title: s.title || matched?.data?.title || `Actividad ${idx + 1}`,
+                description: (matched?.data?.description || '').trim(),
+                role: s.role,
+                lane: s.lane,
+                itSystem: s.itSystem,
+                sla: s.sla,
+                deliverables: s.deliverables,
+                precedingConditions: s.precedingConditions,
+                legalArticle: s.legalArticle,
+                qualityCheck: s.qualityCheck
+              };
+            })
+          : fallbackSteps.map((s, idx) => ({
+              hierarchicalStepNumber: `${stepNum}.${idx + 1}`,
+              standardId: `${subNode.data?.standardId || 'SUB'}-STP-${String(idx + 1).padStart(2, '0')}`,
+              title: s.title || `Paso ${idx + 1}`,
+              description: (s.description || '').trim(),
+              role: s.role || 'Sin definir',
+              lane: subNode.data?.laneName || 'General',
+              itSystem: s.system || 'Sin definir',
+              sla: s.duration || 'Sin definir',
+              deliverables: s.outputs && s.outputs.length > 0 ? s.outputs.join(', ') : 'Sin definir',
+              precedingConditions: s.inputs && s.inputs.length > 0 ? s.inputs.join(', ') : 'Secuencia del subproceso',
+              legalArticle: 'Sin definir'
+            }));
+
+      sections.push({
+        sectionCode: `4.${stepNum}`,
+        parentStepNumber: stepNum,
+        nodeId: subNode.id,
+        standardId: subNode.data?.standardId || 'SUB',
+        title: subNode.data?.title || subNode.data?.standardId || 'Subproceso',
+        description: (subNode.data?.description || '').trim(),
+        syntheticProject,
+        steps
+      });
+
+      collectFromGraph(innerNodes, innerEdges, innerPools, stepNum);
+    }
+  };
+
+  collectFromGraph(project.nodes || [], project.edges || [], project.pools || [], '');
+  return sections;
+}
+
 export const MANUAL_PDF_MAX_BYTES = 5 * 1024 * 1024;
 
 export function createManualPdfDocument(): jsPDF {
@@ -290,6 +548,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
   const meta = getSavedManualMetadata(project);
   const report = generateTechnicalReport(dc, project.nodes, project.edges, project.pools);
+  const subProcessSections = extractSubProcessManualSections(project);
   const sipocRows = generateSipocMatrix(project.nodes, project.edges, project.pools);
   const raciData = computeRaciMatrix(project.nodes, project.edges, project.pools, project.raciOverrides);
 
@@ -299,6 +558,16 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
     diagramDataUrl = await renderProjectToPngDataUrl(project, 1.8, 'light');
   } catch (err) {
     console.warn('No se pudo rasterizar imagen del diagrama para PDF, continuando con tablas:', err);
+  }
+
+  const subProcessDiagrams = new Map<string, string>();
+  for (const subSec of subProcessSections) {
+    try {
+      const subDataUrl = await renderProjectToPngDataUrl(subSec.syntheticProject, 1.8, 'light');
+      subProcessDiagrams.set(subSec.nodeId, subDataUrl);
+    } catch {
+      // Continuar con el detalle tabular si falla la rasterización en entorno sin DOM
+    }
   }
 
   const hashPayload = buildManualSealPayload(project);
@@ -711,6 +980,83 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
 
     cursorY += boxHeight + 3;
   });
+
+  // ==========================================================================
+  // SECCIÓN 4.X: SUBPROCESOS DETALLADOS (DIAGRAMA + ACTIVIDADES JERÁRQUICAS, A8)
+  // ==========================================================================
+  for (const subSec of subProcessSections) {
+    drawSectionHeading(
+      subSec.sectionCode,
+      `Subproceso (Paso ${subSec.parentStepNumber} · ${sanitizePdfText(subSec.standardId)}): ${sanitizePdfText(subSec.title)}`
+    );
+
+    if (subSec.description) {
+      drawParagraph(subSec.description, 8.5);
+    }
+
+    const subDiagramUrl = subProcessDiagrams.get(subSec.nodeId);
+    if (subDiagramUrl) {
+      try {
+        const imgProps = pdf.getImageProperties(subDiagramUrl);
+        const maxW = contentWidth;
+        const maxH = 85;
+        const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height);
+        const drawW = imgProps.width * ratio;
+        const drawH = imgProps.height * ratio;
+
+        ensureSpace(drawH + 10);
+        pdf.setFillColor(255, 255, 255);
+        pdf.setDrawColor(203, 213, 225);
+        pdf.roundedRect(marginX, cursorY, contentWidth, drawH + 6, 1.5, 1.5, 'FD');
+        const offsetX = marginX + (contentWidth - drawW) / 2;
+        embedDiagramImageInPdf(pdf, subDiagramUrl, offsetX, cursorY + 3, drawW, drawH);
+        cursorY += drawH + 8;
+      } catch {
+        drawParagraph('Diagrama interno del subproceso disponible en el lienzo interactivo.', 8);
+      }
+    }
+
+    subSec.steps.forEach((subStep) => {
+      ensureSpace(24);
+      pdf.setFillColor(248, 250, 252);
+      pdf.setDrawColor(203, 213, 225);
+
+      const summaryText = subStep.description
+        ? `${subStep.description} | Condición previa: ${subStep.precedingConditions} | Entregable: ${subStep.deliverables}`
+        : `Condición previa: ${subStep.precedingConditions} | Entregable: ${subStep.deliverables}`;
+      const descLines = pdf.splitTextToSize(sanitizePdfText(summaryText), contentWidth - 8);
+      const hasExtras = Boolean(subStep.qualityCheck) || (Boolean(subStep.legalArticle) && subStep.legalArticle !== 'Sin definir');
+      const boxHeight = 14 + descLines.length * 4 + (hasExtras ? 7 : 0);
+
+      ensureSpace(boxHeight + 4);
+      pdf.roundedRect(marginX, cursorY, contentWidth, boxHeight, 1.5, 1.5, 'FD');
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(79, 70, 229);
+      pdf.text(
+        `PASO ${subStep.hierarchicalStepNumber} [${sanitizePdfText(subStep.standardId)}] — ${sanitizePdfText(subStep.title)}`,
+        marginX + 3,
+        cursorY + 5
+      );
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.5);
+      pdf.setTextColor(71, 85, 105);
+      pdf.text(
+        `Área / Carril: ${sanitizePdfText(subStep.lane)}  |  Rol: ${sanitizePdfText(subStep.role)}  |  Sistema: ${sanitizePdfText(subStep.itSystem)}  |  SLA: ${sanitizePdfText(subStep.sla)}`,
+        marginX + 3,
+        cursorY + 9.5
+      );
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(30, 41, 59);
+      pdf.text(descLines, marginX + 3, cursorY + 14.5);
+
+      cursorY += boxHeight + 3;
+    });
+  }
 
   // ==========================================================================
   // SECCIÓN 5: MATRIZ SIPOC AUTOMÁTICA

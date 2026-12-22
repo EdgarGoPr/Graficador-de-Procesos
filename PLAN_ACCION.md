@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.19`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.20`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.19` (`PST-164`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4** y **`C8`, `A6`, `A9`** de la **Etapa 5**. Próximo punto a analizar: **`A8`** (*Subprocesos detallados dentro del Manual*) en **Etapa 5 — Archivos de salida**.
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.20` (`PST-165`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4** y **`C8`, `A6`, `A9`, `A8`** de la **Etapa 5**. Próximo punto: **`A7`** (*Exportación Word real `.docx`*) cerrando **Etapa 5 — Archivos de salida**.
 
 ---
 
@@ -28,11 +28,11 @@
 | Etapa | IDs pendientes | Criterio de cierre |
 | --- | --- | --- |
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
-| **5. Archivos de salida** | `A8`, `A7` *(ya completados: `C8`, `A6`, `A9`)* | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
+| **5. Archivos de salida** | `A7` *(ya completados: `C8`, `A6`, `A9`, `A8`)* | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | `A2`, `A12`, `A11` | Aprobación individual de Staff con dependientes, plantilla empresa y simulador |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **21 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **20 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -56,9 +56,7 @@
 - **Estado:** ✅ Completado en `V 3.15.19` (`PST-164`). Cortes ajustados fuera de figuras funcionales (`snapCutOutsideIntervals`), descarte de franjas/hojas vacías (`relinkPosterTiles` y `sliceHasVisibleContent`) y fondo blanco `#FFFFFF` por defecto en `.ps-export-stage` con selector **Fondo** (`Blanco (por defecto)` / `Actual del lienzo`). Validado en [pdfPosterTiling.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/pdfPosterTiling.test.ts).
 
 #### `A8` · Subprocesos detallados dentro del Manual
-- **Problema actual:** el manual menciona un subproceso como un paso único sin incluir su contenido interno.
-- **Objetivo:** incorporar una sección por cada subproceso con su diagrama y su tabla de actividades numeradas jerárquicamente según el paso principal (ej. `SUB-01` dentro de No Conformidades).
-- **Criterio de aceptación:** la actividad interna de `SUB-01` aparece documentada y diagramada dentro del manual de No Conformidades.
+- **Estado:** ✅ Completado en `V 3.15.20` (`PST-165`). `extractSubProcessManualSections` recorre `subProcessCanvas`, `compressedSnapshot` y `subProcessSteps` en orden topológico e inserta subsecciones `4.<paso>` con su diagrama embebido comprimido y actividades numeradas jerárquicamente (`<paso>.1`, `<paso>.2`). Validado en [subProcessManualA8.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/subProcessManualA8.test.ts).
 
 #### `A7` · Exportación Word real (`.docx`)
 - **Problema actual:** el exportador actual genera un archivo HTML con extensión `.doc`, sin diagrama, sin plazos en la tabla de actividades ni secciones SIPOC, RACI e historial.
