@@ -6,6 +6,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { StorageService } from '../../services/storageService';
 import { AuditLoggerService } from '../../services/auditLoggerService';
+import { isProcessReadOnly } from '../../services/processVersionManager';
 import type { ProjectEdgeStyle } from '../../types/project';
 import {
   applyEdgeStyleToProject,
@@ -65,6 +66,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
   const [exceptionsCount, setExceptionsCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLockedProject, setIsLockedProject] = useState(false);
 
   useEffect(() => {
     if (isOpen && project) {
@@ -76,6 +78,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       setLinkedOrgChartId('');
       setEdgeStyle('curved');
       setExceptionsCount(0);
+      setIsLockedProject(false);
 
       // Load full project to ensure full objective is populated
       setIsLoading(true);
@@ -92,6 +95,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
           const resolvedMode = resolveProjectDefaultRoutingMode(fullProj);
           setEdgeStyle(routingModeToEdgeStyle(resolvedMode));
           setExceptionsCount(fullProj ? countEdgeStyleExceptions(fullProj) : 0);
+          setIsLockedProject(isProcessReadOnly(fullProj));
         })
         .catch((err) => {
           console.warn('Error al cargar datos completos del proyecto para edición:', err);
@@ -122,7 +126,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !project) return;
+    if (!title.trim() || !project || isLockedProject) return;
     if (codeError) {
       showNotification(codeError, 'warning');
       return;
@@ -133,6 +137,12 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
       const fullProject = await StorageService.loadProject(project.fileName);
       if (!fullProject) {
         showNotification('No se pudo encontrar el archivo del proyecto para guardar cambios.', 'error');
+        setIsSaving(false);
+        return;
+      }
+      if (isProcessReadOnly(fullProject)) {
+        setIsLockedProject(true);
+        showNotification('Este proceso está Aprobado, Vigente o Congelado (solo lectura). Creá una nueva revisión desde el Manual.', 'warning');
         setIsSaving(false);
         return;
       }
@@ -240,6 +250,11 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="ps-modal-body p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+          {isLockedProject && (
+            <div className="p-3 rounded-xl bg-sky-500/15 border border-sky-500/40 text-sky-200 text-[11px]">
+              <strong>Solo lectura:</strong> este proceso está Aprobado, Vigente o Congelado y no se puede modificar. Creá una nueva revisión desde el Manual para editarlo.
+            </div>
+          )}
           {/* Document Title */}
           <div>
             <label className="flex items-center text-[11px] font-bold text-theme-text mb-1">
@@ -249,7 +264,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             <input
               type="text"
               required
-              disabled={isLoading || isSaving}
+              disabled={isLoading || isSaving || isLockedProject}
               placeholder="Título del procedimiento o proceso"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -407,7 +422,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSaving || !title.trim()}
+              disabled={isSaving || !title.trim() || isLockedProject}
               className="px-5 py-2 rounded-xl bg-gradient-to-r from-theme-accent to-blue-600 hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-blue-500/20 flex items-center space-x-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />

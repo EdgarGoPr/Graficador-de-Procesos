@@ -1419,6 +1419,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Guardar nueva versión congela la instantánea (isFrozenVersion) con rechazo HTTP 409 ante sobrescritura y conserva la edición sobre el borrador (isWorkingDraft).\n2. Encabezado, historial de tarjetas y selector de comparación identifican Borrador y Congelada.\n3. VersionDiffModal y compareProjects detectan y muestran conectores agregados/eliminados/modificados, etiquetas, carriles y RACI.\n4. Validado en frozenVersionsDiffA5.test.ts y project-identity.test.ts (V 03.15.13).',
       fechaImplementacion: '2026-12-21',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-159',
+      modulo: 'Control Documental & Aprobación de Procesos (A3)',
+      titulo: 'Circuito Borrador → Revisión → Aprobado → Vigente, solo lectura y opción de revisor D2',
+      historiaUsuario: 'Como responsable de calidad, quiero que los procesos sigan un circuito controlado de revisión y aprobación con registro de usuario y fecha, solo lectura al aprobar y opción configurable de exigir revisor distinto del autor (D2), impidiendo que usuarios sin permiso aprueben.',
+      criteriosAceptacion: '1. TechnicalReportView reemplaza el select libre por botones de transición y ProcessApproveModal con motivo obligatorio.\n2. Solo ADMIN, propietario o EDITOR designado en approverUserIds pueden aprobar o marcar Vigente (403 Forbidden en caso contrario).\n3. En APPROVED o EFFECTIVE, lienzo, ficha EditProjectModal, campos del manual y PUT en servidor quedan en solo lectura hasta pulsar "Crear nueva revisión".\n4. Regla configurable D2 (requireReviewerDistinctFromAuthor, desactivada por defecto) exige revisión por usuario distinto del autor antes de aprobar.\n5. Validado en tests/project-identity.test.ts y tests-client/processApprovalA3.test.ts (V 03.15.14).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

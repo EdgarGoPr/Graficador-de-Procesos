@@ -198,3 +198,117 @@ export function validateRevisionReason(
   }
   return { valid: true, trimmed };
 }
+
+export type ProcessDocStatus = 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'EFFECTIVE';
+
+export const PROCESS_STATUS_LABELS: Record<ProcessDocStatus, string> = {
+  DRAFT: 'Borrador',
+  IN_REVIEW: 'En Revisión',
+  APPROVED: 'Aprobado',
+  EFFECTIVE: 'Vigente'
+};
+
+export function isProcessStatusLocked(status?: string | null): boolean {
+  return status === 'APPROVED' || status === 'EFFECTIVE';
+}
+
+export function isProcessReadOnly(
+  project?: { isFrozenVersion?: boolean; documentControl?: { status?: string } } | null
+): boolean {
+  if (!project) return false;
+  return Boolean(project.isFrozenVersion) || isProcessStatusLocked(project.documentControl?.status);
+}
+
+export function canUserApproveProcess(params: {
+  user: { id: string; role: string } | null;
+  isOwner?: boolean;
+  permission?: 'READ_ONLY' | 'COMMENTS' | 'EDITOR' | null;
+  project?: ProcessProjectFile | null;
+}): boolean {
+  const { user, isOwner, permission, project } = params;
+  if (!user || !project || !permission) return false;
+  if (permission === 'READ_ONLY' || permission === 'COMMENTS') return false;
+  if (user.role === 'ADMIN' || isOwner) return true;
+  const designated = project.documentControl?.manualMetadata?.approverUserIds || [];
+  return permission === 'EDITOR' && designated.includes(user.id);
+}
+
+function samePersonIdentity(
+  uidA?: string | null,
+  nameA?: string | null,
+  uidB?: string | null,
+  nameB?: string | null
+): boolean {
+  if (uidA && uidB && uidA === uidB) return true;
+  const na = (nameA || '').trim().toLowerCase();
+  const nb = (nameB || '').trim().toLowerCase();
+  return Boolean(na && nb && na === nb);
+}
+
+export function validateProcessApproval(params: {
+  project: ProcessProjectFile;
+  targetStatus: 'APPROVED' | 'EFFECTIVE';
+  actorUserId?: string;
+  actorFullName?: string;
+  canApprove: boolean;
+  changeReason?: string;
+}): { valid: true } | { valid: false; error: string } {
+  const { project, targetStatus, actorUserId, actorFullName, canApprove, changeReason } = params;
+  if (!canApprove) {
+    return {
+      valid: false,
+      error: 'No tenés permiso de aprobador para aprobar o poner vigente este proceso.'
+    };
+  }
+
+  const dc = project.documentControl;
+  const meta = dc.manualMetadata || {};
+  const prevStatus = dc.status || 'DRAFT';
+
+  if (targetStatus === 'EFFECTIVE' && prevStatus !== 'APPROVED') {
+    return {
+      valid: false,
+      error: 'Primero debés aprobar el proceso antes de marcarlo como Vigente.'
+    };
+  }
+
+  if (targetStatus === 'APPROVED') {
+    if (!(changeReason || '').trim()) {
+      return { valid: false, error: 'Ingresá el motivo de aprobación para emitir esta versión.' };
+    }
+
+    if (
+      meta.preventSelfApproval &&
+      samePersonIdentity(dc.createdByUserId, dc.authorName, actorUserId, actorFullName)
+    ) {
+      return {
+        valid: false,
+        error: 'La configuración del proceso impide que quien lo elaboró apruebe su propia versión.'
+      };
+    }
+
+    if (meta.requireReviewerDistinctFromAuthor) {
+      if (prevStatus !== 'IN_REVIEW') {
+        return {
+          valid: false,
+          error: 'Este proceso exige pasar por En Revisión antes de poder aprobarlo (D2).'
+        };
+      }
+      const hasReviewer = Boolean((meta.reviewedByName || '').trim() || meta.reviewedByUserId);
+      if (!hasReviewer) {
+        return {
+          valid: false,
+          error: 'Este proceso exige registrar un revisor distinto del autor antes de aprobar (D2).'
+        };
+      }
+      if (samePersonIdentity(dc.createdByUserId, dc.authorName, meta.reviewedByUserId, meta.reviewedByName)) {
+        return {
+          valid: false,
+          error: 'El revisor debe ser una persona distinta del autor para aprobar este proceso (D2).'
+        };
+      }
+    }
+  }
+
+  return { valid: true };
+}

@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.13`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.14`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **21/12/2026** tras completar hasta `V 3.15.13` (`PST-158`).
-> **Estado base en producción (`main`):** ya completados **Etapa 1** (`C1`, `C6`, `C4`, `C5`), **Etapa 2** (`C3`, `C2`, `U3`), **Etapa 3** (`C7`, `A1`, `A10`, `U13`) y los puntos **`A4`** y **`A5`** de **Etapa 4**.
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.14` (`PST-159`).
+> **Estado base en producción (`main`):** ya completados **Etapa 1** (`C1`, `C6`, `C4`, `C5`), **Etapa 2** (`C3`, `C2`, `U3`), **Etapa 3** (`C7`, `A1`, `A10`, `U13`) y los puntos **`A4`**, **`A5`** y **`A3`** de **Etapa 4**. Próximo punto a analizar: **`A13`**.
 
 ---
 
@@ -27,28 +27,20 @@
 
 | Etapa | IDs pendientes | Criterio de cierre |
 | --- | --- | --- |
-| **4. Control documental (cont.)** | `A3`, `A13`, `A14` | Un proceso aprobado queda en solo lectura y las salidas reflejan edición ISO y alcance del sello SHA-256 |
+| **4. Control documental (cont.)** | `A13`, `A14` | Las salidas reflejan edición ISO (`2015`/`2026`) y alcance exacto del sello SHA-256 (`A4`, `A5`, `A3` completados) |
 | **5. Archivos de salida** | `C8`, `A6`, `A9`, `A8`, `A7` | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | `A2`, `A12`, `A11` | Aprobación individual de Staff con dependientes, plantilla empresa y simulador |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **27 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **26 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
 ## 3. Detalle de Lo Que Falta Hacer
 
-### 3.1. Etapa 4 — Control Documental (Restante: `A3 → A13 → A14`)
+### 3.1. Etapa 4 — Control Documental (Restante: `A13 → A14`)
 
-#### `A3` · Aprobación de procesos (`D2`)
-- **Problema actual:** el organigrama posee circuito de aprobación completo, mientras que en procesos `documentControl.status` es un desplegable libre dentro del manual y permite pasar a «Vigente» sin control. En el organigrama también se permite aprobar un borrador sin revisor.
-- **Objetivo:**
-  - Aplicar a los procesos el circuito controlado: **Borrador → En Revisión → Aprobado → Vigente**.
-  - Registrar quién y cuándo revisó y aprobó (`reviewedBy*`, `approvedBy*`, timestamps).
-  - Dejar en **solo lectura** un proceso Aprobado o Vigente (para editar debe crearse una nueva revisión).
-  - Incorporar la decisión **D2**: opción configurable para exigir revisor distinto del autor (desactivada por defecto en documentos existentes).
-- **Límites:** no alterar el estado actual de documentos ya guardados ni las dos reglas de aprobación ya existentes en el organigrama; cualquier campo nuevo debe ser opcional en `JSONB` (sin romper compatibilidad previa).
-- **Criterio de aceptación:** un proceso aprobado no se puede editar sin crear una revisión; un usuario sin permiso de aprobación no puede aprobar.
+- ✅ `A3` (*Aprobación de procesos y opción D2*): implementado en `V 3.15.14` (`PST-159`).
 
 #### `A13` · Edición de ISO 9001 (`D3`)
 - **Problema actual:** el texto `ISO 9001:2015` está fijo en manuales y membretes.

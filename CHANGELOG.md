@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.14 – Circuito de Aprobación de Procesos, Solo Lectura al Aprobar y Regla D2 (`A3` · 2026-12-22) · `PST-159`
+
+Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** de la **Etapa 4** (`fix`) para aplicar a los procesos el circuito controlado **Borrador → En Revisión → Aprobado → Vigente** sin alterar documentos existentes ni el módulo de organigramas.
+
+**Qué cambió**
+- **Modelo y reglas (`src/types/project.ts`, `src/services/processVersionManager.ts`):** agrega campos opcionales de auditoría y reglas (`reviewedByUserId`, `reviewedAt`, `approvedByUserId`, `approvedAt`, `approvalChangeReason`, `requireReviewerDistinctFromAuthor` [**D2**, desactivado por defecto en existentes], `preventSelfApproval` y `approverUserIds`) junto a `canUserApproveProcess`, `validateProcessApproval` e `isProcessReadOnly`.
+- **Seguridad en servidor (`server/routes/projects.ts`):** `PUT /api/projects/:fileName` valida transiciones (bloqueando pasar de Borrador directo a Vigente), exige permiso de aprobador (`ADMIN`, propietario o `EDITOR` designado en `approverUserIds`), valida motivo y regla D2, registra quién y cuándo aprobó y bloquea toda edición sobre procesos `APPROVED`/`EFFECTIVE` con `403 Forbidden`. Suma `POST /api/projects/:fileName/new-revision` para congelar la versión aprobada/vigente y abrir un nuevo Borrador.
+- **Interfaz y solo lectura (`TechnicalReportView.tsx`, `ProcessApproveModal.tsx`, `EditProjectModal.tsx`, `Header.tsx`, `ProcessCanvas.tsx`, `ProjectCard.tsx`, `useProjectStore.ts`, `useAuthStore.ts`):** reemplaza el desplegable libre de estado por barra de gobernanza y modal de aprobación, aplica solo lectura integral en `APPROVED`/`EFFECTIVE` y habilita **"Crear nueva revisión"**.
+- **Tests (`tests/project-identity.test.ts`, `tests-client/processApprovalA3.test.ts`):** verificación completa de permisos de aprobación, regla D2, bloqueo tras aprobación, promoción a Vigente y creación de nueva revisión.
+
 ## 3.15.13 – Versiones Guardadas Congeladas, Edición sobre Borrador y Comparador Completo (`A5` · 2026-12-21) · `PST-158`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 4** (`fix`) para inmovilizar cada versión guardada, mantener la edición activa sobre el borrador e incorporar conectores, etiquetas, carriles y RACI en el comparador.

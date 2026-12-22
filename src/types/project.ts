@@ -41,8 +41,19 @@ export interface ProcessManualMetadata {
   preparedByRole?: string; // Cargo de quien elaboró
   reviewedByName?: string; // Nombre de quien revisó
   reviewedByRole?: string; // Cargo de quien revisó
+  reviewedByUserId?: string; // Usuario que registró la revisión (A3)
+  reviewedAt?: string; // Fecha/hora ISO de revisión (A3)
   approvedByName?: string; // Nombre de quien aprobó
   approvedByRole?: string; // Cargo de quien aprobó
+  approvedByUserId?: string; // Usuario que aprobó (A3)
+  approvedAt?: string; // Fecha/hora ISO de aprobación (A3)
+  approvalChangeReason?: string; // Motivo de emisión/aprobación (A3)
+  /** D2: exigir revisor distinto del autor antes de aprobar (desactivado por defecto en existentes). */
+  requireReviewerDistinctFromAuthor?: boolean;
+  /** Impedir que el propio autor apruebe el proceso. */
+  preventSelfApproval?: boolean;
+  /** Participantes con permiso EDITOR habilitados además como aprobadores del proceso (A3). */
+  approverUserIds?: string[];
   effectiveDate?: string; // Fecha de entrada en vigencia
   additionalObservations?: string; // Notas o consideraciones adicionales para el PDF
 }
@@ -122,6 +133,7 @@ export interface ProjectSummary {
   totalLeadTimeBusinessDays: number;
   riskCount: number;
   checkpointCount: number;
+  status?: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'EFFECTIVE';
   isFrozenVersion?: boolean;
   isWorkingDraft?: boolean;
 }

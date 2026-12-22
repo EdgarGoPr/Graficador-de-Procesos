@@ -32,8 +32,8 @@ export class PermissionService {
     this.ownUserId = null;
   }
 
-  private static isOwner(user: AppUser, projectInfo?: ProjectInfo): boolean {
-    if (!projectInfo) return false;
+  public static isOwner(user: AppUser | null, projectInfo?: ProjectInfo): boolean {
+    if (!user || !projectInfo) return false;
     const owner = projectInfo.ownerUserId ?? projectInfo.createdByUserId;
     return !!owner && owner === user.id;
   }

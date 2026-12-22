@@ -5,9 +5,16 @@ import { StorageService } from '../services/storageService';
 import { CanvasSnapshot, createSnapshot, pushToHistory } from '../services/historyManager';
 import {
   bumpVersion,
+  canUserApproveProcess,
   generateRevisionFilename,
+  isProcessReadOnly,
+  isProcessStatusLocked,
+  PROCESS_STATUS_LABELS,
+  ProcessDocStatus,
+  validateProcessApproval,
   validateRevisionReason
 } from '../services/processVersionManager';
+import { PermissionService } from '../services/permissionService';
 import { useAuthStore } from './useAuthStore';
 import { useUiStore } from './useUiStore';
 import { useCanvasStore } from './useCanvasStore';
@@ -21,7 +28,7 @@ function notifyError(err: unknown, fallback: string): void {
 
 /** Guardado automático: si el servidor lo rechaza se avisa y los cambios quedan como pendientes. */
 async function persistSilently(project: ProcessProjectFile): Promise<boolean> {
-  if (project.isFrozenVersion === true) return false;
+  if (isProcessReadOnly(project)) return false;
   // En modo solo lectura no hay nada que guardar (el servidor lo rechazaría igual).
   if (useAuthStore.getState().currentCanvasPermission === 'READ_ONLY') return false;
   try {
@@ -60,6 +67,13 @@ interface ProjectStoreState {
   createNewProject: (title: string, authorName: string, orgUnit: string) => Promise<string>;
   saveCurrentProject: () => Promise<boolean>;
   saveProjectAsNewRevision: (options?: SaveRevisionOptions) => Promise<string | null>;
+  transitionProcessStatus: (options: {
+    targetStatus: ProcessDocStatus;
+    approvalReason?: string;
+    effectiveDate?: string;
+    markReviewed?: boolean;
+  }) => Promise<boolean>;
+  createRevisionFromApproved: (changeReason?: string) => Promise<boolean>;
   duplicateProject: (fileName: string) => Promise<string | null>;
   deleteProject: (fileName: string) => Promise<boolean>;
   restoreProjectFromTrash: (fileName: string) => Promise<boolean>;
@@ -115,7 +129,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const rawProject = await StorageService.loadProject(fileName);
     if (rawProject) {
       const project = migrateProjectEdgeControlPoints(rawProject);
-      if (project.isFrozenVersion === true) {
+      if (isProcessReadOnly(project)) {
+        const authState = useAuthStore.getState();
+        if (authState.activeCanvasLock) {
+          void authState.releaseCanvasLock(authState.activeCanvasLock.projectFileName);
+        }
         useAuthStore.setState({
           currentCanvasPermission: 'READ_ONLY',
           activeCanvasLock: null,
@@ -206,8 +224,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   saveCurrentProject: async () => {
     const { currentProject } = get();
     if (!currentProject) return false;
-    if (currentProject.isFrozenVersion === true) {
-      useUiStore.getState().showNotification('Esta versión quedó congelada y no se puede modificar.', 'warning');
+    if (isProcessReadOnly(currentProject)) {
+      useUiStore
+        .getState()
+        .showNotification('Este proceso es de solo lectura (aprobado, vigente o congelado). Creá una nueva revisión para editarlo.', 'warning');
       return false;
     }
 
@@ -233,8 +253,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   saveProjectAsNewRevision: async (options?: SaveRevisionOptions) => {
     const { currentProject } = get();
     if (!currentProject) return null;
-    if (currentProject.isFrozenVersion === true) {
-      useUiStore.getState().showNotification('Abrí el borrador activo para guardar una nueva versión.', 'warning');
+    if (isProcessReadOnly(currentProject)) {
+      useUiStore.getState().showNotification('Abrí o creá una revisión en borrador para guardar cambios.', 'warning');
       return null;
     }
 
@@ -327,6 +347,141 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return safeFrozenFileName;
   },
 
+  transitionProcessStatus: async ({ targetStatus, approvalReason, effectiveDate, markReviewed }) => {
+    const { currentProject } = get();
+    if (!currentProject || !currentProject.fileName) return false;
+
+    const authState = useAuthStore.getState();
+    const user = authState.currentUser;
+    const isOwner = PermissionService.isOwner(user, currentProject.documentControl);
+    const effectivePerm = authState.baseCanvasPermission || authState.currentCanvasPermission;
+    const canApprove = canUserApproveProcess({
+      user,
+      isOwner,
+      permission: effectivePerm,
+      project: currentProject
+    });
+
+    if (targetStatus === 'APPROVED' || targetStatus === 'EFFECTIVE') {
+      const check = validateProcessApproval({
+        project: currentProject,
+        targetStatus,
+        actorUserId: user?.id,
+        actorFullName: user?.fullName,
+        canApprove,
+        changeReason: approvalReason
+      });
+      if (!check.valid) {
+        useUiStore.getState().showNotification(check.error, 'warning');
+        return false;
+      }
+    }
+
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+      autoSaveTimeout = null;
+    }
+
+    set({ isSaving: true });
+    const now = new Date().toISOString();
+    const prevMeta = currentProject.documentControl.manualMetadata || {};
+    const nextMeta = {
+      ...prevMeta,
+      ...(markReviewed && user
+        ? {
+            reviewedByName: user.fullName,
+            reviewedByUserId: user.id,
+            reviewedAt: now
+          }
+        : {}),
+      ...(targetStatus === 'APPROVED'
+        ? {
+            approvalChangeReason: (approvalReason || '').trim(),
+            effectiveDate: effectiveDate || prevMeta.effectiveDate || now.slice(0, 10)
+          }
+        : {}),
+      ...(targetStatus === 'EFFECTIVE' && effectiveDate ? { effectiveDate } : {})
+    };
+
+    const payload: ProcessProjectFile = {
+      ...currentProject,
+      documentControl: {
+        ...currentProject.documentControl,
+        status: targetStatus,
+        updatedAt: now,
+        manualMetadata: nextMeta
+      }
+    };
+
+    try {
+      await StorageService.saveProjectDetailed(payload, { approvalReason: (approvalReason || '').trim() || undefined });
+      const reloadedRaw = await StorageService.loadProject(currentProject.fileName);
+      const nextProject = reloadedRaw ? migrateProjectEdgeControlPoints(reloadedRaw) : payload;
+      if (isProcessStatusLocked(targetStatus)) {
+        if (authState.activeCanvasLock) {
+          await authState.releaseCanvasLock(authState.activeCanvasLock.projectFileName);
+        }
+        useAuthStore.setState({
+          currentCanvasPermission: 'READ_ONLY',
+          activeCanvasLock: null,
+          concurrencyConflictNotice: null
+        });
+      }
+      set({
+        currentProject: nextProject,
+        lastSavedAt: now,
+        hasUnsavedChanges: false,
+        isSaving: false
+      });
+      await get().refreshProjectList();
+      useUiStore
+        .getState()
+        .showNotification(`Estado documental actualizado a "${PROCESS_STATUS_LABELS[targetStatus]}".`, 'success');
+      return true;
+    } catch (err) {
+      set({ isSaving: false });
+      notifyError(err, 'No se pudo cambiar el estado documental del proceso.');
+      return false;
+    }
+  },
+
+  createRevisionFromApproved: async (changeReason?: string) => {
+    const { currentProject } = get();
+    if (!currentProject || !currentProject.fileName) return false;
+
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+      autoSaveTimeout = null;
+    }
+
+    set({ isSaving: true });
+    try {
+      const res = await StorageService.createApprovedProcessRevision(currentProject.fileName, changeReason);
+      const nextProject = migrateProjectEdgeControlPoints(res.project);
+      await useAuthStore.getState().acquireCanvasLock(res.fileName, nextProject.documentControl);
+      useCanvasStore.getState().clearSelection();
+      set({
+        currentProject: nextProject,
+        lastSavedAt: nextProject.documentControl.updatedAt,
+        hasUnsavedChanges: false,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false,
+        isSaving: false
+      });
+      await get().refreshProjectList();
+      useUiStore
+        .getState()
+        .showNotification(`Nueva revisión v${nextProject.documentControl.version} creada en Borrador.`, 'success');
+      return true;
+    } catch (err) {
+      set({ isSaving: false });
+      notifyError(err, 'No se pudo crear una nueva revisión del proceso.');
+      return false;
+    }
+  },
+
   duplicateProject: async (fileName: string) => {
     try {
       const res = await StorageService.duplicateProject(fileName);
@@ -382,10 +537,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   },
 
   setProjectData: (project: ProcessProjectFile) => {
-    if (get().currentProject?.isFrozenVersion === true) {
+    if (isProcessReadOnly(get().currentProject)) {
       useUiStore
         .getState()
-        .showNotification('Esta versión quedó congelada y es de solo lectura. Editá desde el borrador activo.', 'warning');
+        .showNotification('Este proceso es de solo lectura (aprobado, vigente o congelado). Creá una nueva revisión para editarlo.', 'warning');
       return;
     }
     set({ currentProject: project, hasUnsavedChanges: true });

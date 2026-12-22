@@ -239,6 +239,19 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
                     <div className="min-w-0 flex-1 pr-2">
                       <div className="flex items-center space-x-1.5 font-medium text-theme-text">
                         <span className="font-mono font-bold text-theme-accent">v{ver.version}</span>
+                        {ver.status && ver.status !== 'DRAFT' && (
+                          <span
+                            className={`text-[9px] font-bold px-1 py-0.2 rounded border ${
+                              ver.status === 'EFFECTIVE'
+                                ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
+                                : ver.status === 'APPROVED'
+                                ? 'text-sky-300 bg-sky-500/15 border-sky-500/30'
+                                : 'text-amber-300 bg-amber-500/15 border-amber-500/30'
+                            }`}
+                          >
+                            {ver.status === 'EFFECTIVE' ? 'VIGENTE' : ver.status === 'APPROVED' ? 'APROBADO' : 'EN REVISIÓN'}
+                          </span>
+                        )}
                         {ver.isFrozenVersion ? (
                           <span className="text-[9px] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-1 py-0.2 rounded">
                             CONGELADA

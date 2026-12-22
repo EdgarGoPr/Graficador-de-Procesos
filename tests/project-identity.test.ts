@@ -265,3 +265,149 @@ describe('Versiones congeladas e inmutables (A5)', () => {
     expect(listedDraft.isFrozenVersion).toBe(false);
   });
 });
+
+describe('Circuito de aprobación y solo lectura de procesos (A3)', () => {
+  it('impide aprobar sin permiso, exige revisor D2 si está activo, bloquea edición tras aprobar y permite crear nueva revisión', async () => {
+    const app = await createTestApp({ extraSeed: legacyVersions });
+    const alice = await app.cookieFor(IDS.alice); // Propietaria
+    const bob = await app.cookieFor(IDS.bob); // EDITOR sin rol de aprobador designado
+    const carol = await app.cookieFor(IDS.carol); // COMMENTS
+
+    const baseDoc = sampleProject('Proyecto de Alice', {
+      version: '1.0',
+      documentCode: 'PRC-1000',
+      createdByUserId: IDS.alice,
+      authorName: 'Alice',
+      manualMetadata: {
+        requireReviewerDistinctFromAuthor: true
+      }
+    });
+
+    // 1) No se puede pasar directo de DRAFT a EFFECTIVE
+    const directEffective = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: alice,
+      body: {
+        project: {
+          ...baseDoc,
+          documentControl: { ...baseDoc.documentControl, status: 'EFFECTIVE' }
+        },
+        approvalReason: 'Atajo inválido'
+      }
+    });
+    expect(directEffective.status).toBe(400);
+
+    // 2) Enviar a IN_REVIEW con configuración D2
+    const toReview = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: alice,
+      body: {
+        project: {
+          ...baseDoc,
+          documentControl: {
+            ...baseDoc.documentControl,
+            status: 'IN_REVIEW',
+            manualMetadata: {
+              requireReviewerDistinctFromAuthor: true,
+              reviewedByName: 'Bob Revisor',
+              reviewedByUserId: IDS.bob,
+              reviewedAt: '2026-12-22T10:00:00.000Z'
+            }
+          }
+        }
+      }
+    });
+    expect(toReview.status).toBe(200);
+
+    // 3) Un EDITOR sin permiso de aprobador (Bob) y COMMENTS (Carol) NO pueden aprobar
+    const bobApprove = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: bob,
+      body: {
+        project: {
+          ...baseDoc,
+          documentControl: { ...baseDoc.documentControl, status: 'APPROVED' }
+        },
+        approvalReason: 'Intento sin permiso'
+      }
+    });
+    expect(bobApprove.status).toBe(403);
+
+    const carolApprove = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: carol,
+      body: {
+        project: {
+          ...baseDoc,
+          documentControl: { ...baseDoc.documentControl, status: 'APPROVED' }
+        },
+        approvalReason: 'Intento sin permiso'
+      }
+    });
+    expect(carolApprove.status).toBe(403);
+
+    // 4) Propietaria (Alice) aprueba habiendo revisor distinto (D2) y motivo obligatorio
+    const loadedReview = await app.call('GET', `/projects/${PROJECT_A}`, { cookie: alice });
+    const approvedReq = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: alice,
+      body: {
+        project: {
+          ...loadedReview.json.project,
+          documentControl: {
+            ...loadedReview.json.project.documentControl,
+            status: 'APPROVED'
+          }
+        },
+        approvalReason: 'Aprobado tras revisión técnica de Bob'
+      }
+    });
+    expect(approvedReq.status).toBe(200);
+
+    const afterApprove = await app.call('GET', `/projects/${PROJECT_A}`, { cookie: alice });
+    expect(afterApprove.json.project.documentControl.status).toBe('APPROVED');
+    expect(afterApprove.json.project.documentControl.manualMetadata.approvedByUserId).toBe(IDS.alice);
+    expect(afterApprove.json.project.documentControl.manualMetadata.approvedAt).toBeTruthy();
+
+    // 5) Ya aprobado, NO se puede editar el grafo ni volver a DRAFT
+    const blockedEdit = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: alice,
+      body: {
+        project: {
+          ...afterApprove.json.project,
+          documentControl: {
+            ...afterApprove.json.project.documentControl,
+            documentTitle: 'Alterado sin revisión'
+          }
+        }
+      }
+    });
+    expect(blockedEdit.status).toBe(403);
+
+    // 6) Promover APPROVED -> EFFECTIVE conserva el grafo aprobado y deja Vigente
+    const toEffective = await app.call('PUT', `/projects/${PROJECT_A}`, {
+      cookie: alice,
+      body: {
+        project: {
+          ...afterApprove.json.project,
+          documentControl: {
+            ...afterApprove.json.project.documentControl,
+            status: 'EFFECTIVE'
+          }
+        }
+      }
+    });
+    expect(toEffective.status).toBe(200);
+
+    // 7) Crear nueva revisión congela la vigente y abre nuevo Borrador v1.1 preservando D2
+    const revRes = await app.call('POST', `/projects/${PROJECT_A}/new-revision`, {
+      cookie: alice,
+      body: { changeReason: 'Actualización anual 2027' }
+    });
+    expect(revRes.status).toBe(200);
+    expect(revRes.json.project.documentControl.status).toBe('DRAFT');
+    expect(revRes.json.project.documentControl.version).toBe('1.1');
+    expect(revRes.json.project.documentControl.manualMetadata.requireReviewerDistinctFromAuthor).toBe(true);
+    expect(revRes.json.project.documentControl.manualMetadata.approvedByName).toBeUndefined();
+
+    // La versión vigente previa quedó congelada en 409/403 ante escritura
+    const prevAfterRev = await app.call('GET', `/projects/${PROJECT_A}`, { cookie: alice });
+    expect(prevAfterRev.json.project.isFrozenVersion).toBe(true);
+    expect(prevAfterRev.json.project.documentControl.status).toBe('EFFECTIVE');
+  });
+});

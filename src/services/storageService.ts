@@ -31,6 +31,8 @@ export function sanitizeFilename(title: string, version: string, dateStr?: strin
 export interface SaveProjectOptions {
   /** Archivo de origen cuando se guarda una nueva versión: el servidor exige permiso de editor sobre él. */
   sourceFileName?: string;
+  /** Motivo de aprobación al promover un proceso a APPROVED / EFFECTIVE (A3). */
+  approvalReason?: string;
 }
 
 export interface SaveProjectResult {
@@ -102,9 +104,25 @@ export class StorageService {
     updatedProject.fileName = fileName;
 
     const res = await api<SaveProjectResult>('PUT', `/projects/${enc(fileName)}`, {
-      body: { project: updatedProject, sourceFileName: options.sourceFileName }
+      body: {
+        project: updatedProject,
+        sourceFileName: options.sourceFileName,
+        approvalReason: options.approvalReason
+      }
     });
     return { ...res, fileName };
+  }
+
+  /** Crea una nueva revisión en estado DRAFT manteniendo congelada la versión aprobada/vigente (A3). */
+  public static async createApprovedProcessRevision(
+    fileName: string,
+    changeReason?: string
+  ): Promise<{ fileName: string; project: ProcessProjectFile }> {
+    return api<{ fileName: string; project: ProcessProjectFile }>(
+      'POST',
+      `/projects/${enc(fileName)}/new-revision`,
+      { body: { changeReason: (changeReason || '').trim() } }
+    );
   }
 
   /** Envía el proyecto a la papelera del servidor (solo propietario o Administrador). */

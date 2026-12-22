@@ -613,7 +613,11 @@ const ProcessCanvasInternal: React.FC = () => {
       {!concurrencyConflictNotice && isReadOnly && (
         <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 bg-sky-600/90 text-white text-[11px] font-semibold px-3 py-1 rounded-full shadow-lg border border-sky-400/40 backdrop-blur-md flex items-center space-x-1.5 pointer-events-none">
           <span>
-            {currentProject.isFrozenVersion
+            {currentProject.documentControl.status === 'APPROVED' || currentProject.documentControl.status === 'EFFECTIVE'
+              ? `🔒 Proceso v${currentProject.documentControl.version} ${
+                  currentProject.documentControl.status === 'EFFECTIVE' ? 'Vigente' : 'Aprobado'
+                } (Solo Lectura — Creá una nueva revisión desde el Manual para editar)`
+              : currentProject.isFrozenVersion
               ? `🔒 Versión v${currentProject.documentControl.version} congelada (Solo Lectura)`
               : '👁️ Modo Solo Lectura (Inspección y Exportación)'}
           </span>

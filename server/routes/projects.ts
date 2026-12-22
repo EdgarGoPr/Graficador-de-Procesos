@@ -18,6 +18,53 @@ import { CanvasPermission, DbUser, PERMISSION_LEVELS, findUserById } from '../us
 
 const MAX_PROJECT_BYTES = 4 * 1024 * 1024;
 const RANK: Record<CanvasPermission, number> = { READ_ONLY: 1, COMMENTS: 2, EDITOR: 3 };
+const PROCESS_DOC_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'EFFECTIVE'] as const;
+type ProcessDocStatus = (typeof PROCESS_DOC_STATUSES)[number];
+
+function isProcessStatusLockedServer(status: unknown): boolean {
+  return status === 'APPROVED' || status === 'EFFECTIVE';
+}
+
+function samePersonIdentityServer(
+  uidA?: string | null,
+  nameA?: string | null,
+  uidB?: string | null,
+  nameB?: string | null
+): boolean {
+  if (uidA && uidB && uidA === uidB) return true;
+  const na = (nameA || '').trim().toLowerCase();
+  const nb = (nameB || '').trim().toLowerCase();
+  return Boolean(na && nb && na === nb);
+}
+
+function canApproveProjectServer(user: DbUser, access: { isOwner: boolean; permission: CanvasPermission | null }, storedOrMeta: any): boolean {
+  if (!access.permission || access.permission === 'READ_ONLY' || access.permission === 'COMMENTS') return false;
+  if (user.role === 'ADMIN' || access.isOwner) return true;
+  const designated: unknown[] = Array.isArray(storedOrMeta?.approverUserIds) ? storedOrMeta.approverUserIds : [];
+  return access.permission === 'EDITOR' && designated.includes(user.id);
+}
+
+function buildMinorRevisionVersion(versionStr: unknown): string {
+  const clean = String(versionStr || '1.0').replace(/^v/i, '').trim();
+  const parts = clean.split('.').map((p) => parseInt(p, 10) || 0);
+  const maj = parts[0] || 1;
+  const min = parts[1] || 0;
+  return `${maj}.${min + 1}`;
+}
+
+function generateServerRevisionFilename(title: string, version: string, nowIso: string): string {
+  const dateStr = nowIso.slice(0, 10);
+  const hhmm = `${nowIso.slice(11, 13)}${nowIso.slice(14, 16)}`;
+  const cleanTitle = (title || 'proceso')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  const cleanVer = (version || '1.0').toLowerCase().replace(/^v/, '');
+  return `${dateStr}_${hhmm}_proc-${cleanTitle || 'proceso'}-v${cleanVer}.json`;
+}
 
 // ---------------------------------------------------------------------------
 // Utilidades de grafo
@@ -116,6 +163,7 @@ function rowToSummary(r: any, user: DbUser) {
     totalLeadTimeBusinessDays: minutes > 0 ? Math.ceil(minutes / (60 * 8)) : 0,
     riskCount: Number(r.risk_count) || 0,
     checkpointCount: Number(r.checkpoint_count) || 0,
+    status: (r.doc_status || 'DRAFT') as ProcessDocStatus,
     isFrozenVersion: Boolean(r.is_frozen_version),
     isWorkingDraft: Boolean(r.is_working_draft)
   };
@@ -265,7 +313,7 @@ export function registerProjectRoutes(router: Router): void {
   router.add('GET', '/projects', async (ctx) => {
     const user = await requireUser(ctx);
     const rows = await ctx.db.query(
-      `SELECT p.file_name, p.project_id::text AS project_id, p.document_code, p.document_title, p.version, p.author_name,
+      `SELECT p.file_name, p.project_id::text AS project_id, p.document_code, p.document_title, p.version, p.status AS doc_status, p.author_name,
               p.organization_unit, p.node_count, p.total_lead_time_minutes, p.risk_count, p.checkpoint_count, p.updated_at,
               COALESCE((p.graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen_version,
               COALESCE((p.graph_data ->> 'isWorkingDraft')::boolean, false) AS is_working_draft,
@@ -338,7 +386,174 @@ export function registerProjectRoutes(router: Router): void {
       if (stored.isFrozenVersion === true) {
         throw conflict('Esta versión quedó congelada como registro histórico y no se puede sobrescribir.');
       }
+
+      const prevStatus: ProcessDocStatus =
+        PROCESS_DOC_STATUSES.includes(stored.documentControl?.status)
+          ? stored.documentControl.status
+          : 'DRAFT';
+      const requestedStatusRaw = incoming.documentControl?.status || prevStatus;
+      const nextStatus = oneOf(requestedStatusRaw, PROCESS_DOC_STATUSES, 'status');
+      const storedMeta = stored.documentControl?.manualMetadata || {};
+      const incomingMeta = incoming.documentControl?.manualMetadata || {};
+      const canConfigureGovernance = user.role === 'ADMIN' || access.isOwner;
+      const canApprove = canApproveProjectServer(user, access, storedMeta);
+      const isPromotingApprovedToEffective = prevStatus === 'APPROVED' && nextStatus === 'EFFECTIVE';
+
+      if (isProcessStatusLockedServer(prevStatus) && !isPromotingApprovedToEffective) {
+        throw forbidden('Este proceso está Aprobado o Vigente (solo lectura). Creá una nueva revisión para editarlo.');
+      }
+
+      if (isPromotingApprovedToEffective) {
+        if (!canApprove) {
+          throw forbidden('No tenés permiso de aprobador para marcar como Vigente este proceso.');
+        }
+        const effectiveDate = String(incomingMeta.effectiveDate || storedMeta.effectiveDate || now.slice(0, 10));
+        const promotedRevisions = [
+          ...(Array.isArray(stored.documentControl?.revisionHistory) ? stored.documentControl.revisionHistory : []),
+          {
+            revisionDate: now,
+            version: stored.documentControl?.version || '1.0',
+            author: user.full_name,
+            changeDescription: 'Puesta en vigencia oficial del proceso'
+          }
+        ];
+        const nextPromoted = {
+          ...stored,
+          fileName,
+          projectId,
+          documentControl: {
+            ...(stored.documentControl || {}),
+            status: 'EFFECTIVE' as const,
+            documentCode: projectRow.documentCode,
+            updatedAt: now,
+            revisionHistory: promotedRevisions,
+            manualMetadata: {
+              ...storedMeta,
+              effectiveDate
+            }
+          }
+        };
+        await updateProjectRow(ctx, fileName, nextPromoted);
+        await writeAudit(ctx, actorOf(user), 'PROJECT_STATUS_EFFECTIVE', fileName, { projectId, version: nextPromoted.documentControl.version });
+        return { ok: true, fileName, projectId, documentCode: projectRow.documentCode, updatedAt: now, created: false };
+      }
+
       let next = access.permission === 'COMMENTS' ? mergeCommentsOnly(stored, incoming) : { ...incoming };
+      const effectiveMeta = { ...(next.documentControl?.manualMetadata || {}) };
+
+      // Solo Administrador o propietario modifican reglas D2, autoaprobación o aprobadores designados.
+      if (!canConfigureGovernance) {
+        if (storedMeta.requireReviewerDistinctFromAuthor !== undefined) {
+          effectiveMeta.requireReviewerDistinctFromAuthor = storedMeta.requireReviewerDistinctFromAuthor;
+        } else {
+          delete effectiveMeta.requireReviewerDistinctFromAuthor;
+        }
+        if (storedMeta.preventSelfApproval !== undefined) {
+          effectiveMeta.preventSelfApproval = storedMeta.preventSelfApproval;
+        } else {
+          delete effectiveMeta.preventSelfApproval;
+        }
+        if (storedMeta.approverUserIds !== undefined) {
+          effectiveMeta.approverUserIds = storedMeta.approverUserIds;
+        } else {
+          delete effectiveMeta.approverUserIds;
+        }
+      }
+
+      if (nextStatus !== prevStatus) {
+        if (prevStatus === 'DRAFT' && nextStatus === 'EFFECTIVE') {
+          throw badRequest('Un borrador no puede pasar directo a Vigente; primero envialo a revisión y aprobación.');
+        }
+
+        if (nextStatus === 'APPROVED' || nextStatus === 'EFFECTIVE') {
+          if (!canApprove) {
+            throw forbidden('No tenés permiso de aprobador para aprobar o poner vigente este proceso.');
+          }
+          const bodyApprovalReason = typeof ctx.req.body?.approvalReason === 'string' ? ctx.req.body.approvalReason.trim() : '';
+          const metaApprovalReason = typeof effectiveMeta.approvalChangeReason === 'string' ? effectiveMeta.approvalChangeReason.trim() : '';
+          const approvalReason = bodyApprovalReason || metaApprovalReason;
+          if (!approvalReason) {
+            throw badRequest('Ingresá el motivo de aprobación antes de aprobar el proceso.');
+          }
+
+          const authorUid = stored.documentControl?.createdByUserId ?? access.ownerUserId ?? undefined;
+          const authorName = stored.documentControl?.authorName || next.documentControl?.authorName || '';
+
+          const enforceSelfApproval = Boolean(storedMeta.preventSelfApproval || effectiveMeta.preventSelfApproval);
+          if (enforceSelfApproval && samePersonIdentityServer(authorUid, authorName, user.id, user.full_name)) {
+            throw forbidden('La configuración del proceso impide que quien lo elaboró apruebe su propia versión.');
+          }
+
+          const enforceDistinctReviewer = Boolean(
+            storedMeta.requireReviewerDistinctFromAuthor || effectiveMeta.requireReviewerDistinctFromAuthor
+          );
+          if (enforceDistinctReviewer) {
+            if (prevStatus !== 'IN_REVIEW') {
+              throw badRequest('Este proceso exige pasar por En Revisión antes de poder aprobarlo (D2).');
+            }
+            const revName = typeof effectiveMeta.reviewedByName === 'string' ? effectiveMeta.reviewedByName.trim() : '';
+            const revUid = typeof effectiveMeta.reviewedByUserId === 'string' ? effectiveMeta.reviewedByUserId : undefined;
+            if (!revName && !revUid) {
+              throw badRequest('Este proceso exige registrar un revisor distinto del autor antes de aprobar (D2).');
+            }
+            if (samePersonIdentityServer(authorUid, authorName, revUid, revName)) {
+              throw badRequest('El revisor debe ser una persona distinta del autor para aprobar este proceso (D2).');
+            }
+          }
+
+          effectiveMeta.approvedByUserId = user.id;
+          effectiveMeta.approvedByName = user.full_name;
+          effectiveMeta.approvedAt = now;
+          effectiveMeta.approvalChangeReason = approvalReason;
+          effectiveMeta.effectiveDate = effectiveMeta.effectiveDate || now.slice(0, 10);
+
+          next.documentControl = {
+            ...(next.documentControl || {}),
+            revisionHistory: [
+              ...(Array.isArray(next.documentControl?.revisionHistory) ? next.documentControl.revisionHistory : []),
+              {
+                revisionDate: now,
+                version: next.documentControl?.version || '1.0',
+                author: user.full_name,
+                changeDescription: `Aprobación oficial: ${approvalReason}`
+              }
+            ]
+          };
+        } else if (nextStatus === 'IN_REVIEW' && prevStatus === 'DRAFT') {
+          next.documentControl = {
+            ...(next.documentControl || {}),
+            revisionHistory: [
+              ...(Array.isArray(next.documentControl?.revisionHistory) ? next.documentControl.revisionHistory : []),
+              {
+                revisionDate: now,
+                version: next.documentControl?.version || '1.0',
+                author: user.full_name,
+                changeDescription: 'Enviado a revisión técnica'
+              }
+            ]
+          };
+        } else if (nextStatus === 'DRAFT' && prevStatus === 'IN_REVIEW') {
+          next.documentControl = {
+            ...(next.documentControl || {}),
+            revisionHistory: [
+              ...(Array.isArray(next.documentControl?.revisionHistory) ? next.documentControl.revisionHistory : []),
+              {
+                revisionDate: now,
+                version: next.documentControl?.version || '1.0',
+                author: user.full_name,
+                changeDescription: 'Devuelto a Borrador para ajustes'
+              }
+            ]
+          };
+        }
+      }
+
+      if (Object.keys(effectiveMeta).length > 0) {
+        next.documentControl = {
+          ...(next.documentControl || {}),
+          manualMetadata: effectiveMeta
+        };
+      }
 
       // Cambio de código documental: único entre proyectos y aplicado a todas las versiones.
       const requestedCode = access.permission === 'EDITOR' ? normalizeCode(next.documentControl?.documentCode) : '';
@@ -443,6 +658,99 @@ export function registerProjectRoutes(router: Router): void {
       updatedAt: now,
       created: true
     };
+  });
+
+  router.add('POST', '/projects/:fileName/new-revision', async (ctx, p) => {
+    const user = await requireUser(ctx);
+    const fileName = requireFileName(p.fileName);
+    const access = await requireProjectPermission(ctx, user, fileName, 'EDITOR');
+    const projectId = access.projectId as string;
+    const projectRow = (await getProjectById(ctx, projectId))!;
+    const stored = await loadStoredProject(ctx, fileName);
+    if (!stored) throw notFound('Proyecto no encontrado.');
+
+    const now = new Date(ctx.now()).toISOString();
+    const changeReason =
+      typeof ctx.req.body?.changeReason === 'string' && ctx.req.body.changeReason.trim()
+        ? ctx.req.body.changeReason.trim().slice(0, 500)
+        : `Nueva revisión iniciada desde v${stored.documentControl?.version || '1.0'}`;
+
+    // Congelar la versión origen aprobada/vigente para que siga inalterable en el historial.
+    if (stored.isFrozenVersion !== true) {
+      const frozenSource = {
+        ...stored,
+        isFrozenVersion: true,
+        isWorkingDraft: false,
+        fileName,
+        projectId
+      };
+      await updateProjectRow(ctx, fileName, frozenSource);
+    }
+
+    const nextVersion = buildMinorRevisionVersion(stored.documentControl?.version);
+    const candidateBase = generateServerRevisionFilename(
+      stored.documentControl?.documentTitle || 'proceso',
+      nextVersion,
+      now
+    );
+    let newFileName = candidateBase;
+    const collision = await ctx.db.query(`SELECT 1 FROM process_projects WHERE file_name = $1 LIMIT 1`, [newFileName]);
+    if (collision.length > 0 || newFileName === fileName) {
+      newFileName = candidateBase.replace(/\.json$/i, `-${Date.now().toString(36).slice(-4)}.json`);
+    }
+
+    const prevMeta = stored.documentControl?.manualMetadata || {};
+    const {
+      reviewedByName: _rName,
+      reviewedByRole: _rRole,
+      reviewedByUserId: _rUid,
+      reviewedAt: _rAt,
+      approvedByName: _aName,
+      approvedByRole: _aRole,
+      approvedByUserId: _aUid,
+      approvedAt: _aAt,
+      approvalChangeReason: _aReason,
+      effectiveDate: _effDate,
+      ...keptMeta
+    } = prevMeta;
+
+    const newRevisionProject = {
+      ...stored,
+      fileName: newFileName,
+      projectId,
+      isFrozenVersion: false,
+      isWorkingDraft: true,
+      documentControl: {
+        ...(stored.documentControl || {}),
+        documentCode: projectRow.documentCode,
+        version: nextVersion,
+        status: 'DRAFT' as const,
+        updatedAt: now,
+        createdByUserId: stored.documentControl?.createdByUserId ?? projectRow.ownerUserId ?? undefined,
+        createdByEmail: stored.documentControl?.createdByEmail,
+        revisionHistory: [
+          ...(Array.isArray(stored.documentControl?.revisionHistory) ? stored.documentControl.revisionHistory : []),
+          {
+            revisionDate: now,
+            version: nextVersion,
+            author: user.full_name,
+            changeDescription: changeReason
+          }
+        ],
+        manualMetadata: keptMeta
+      }
+    };
+
+    const inserted = await insertProjectRow(ctx, newFileName, newRevisionProject, projectId, projectRow.ownerUserId);
+    if (!inserted) throw conflict('No se pudo generar un nombre libre para la nueva revisión. Reintentá.');
+
+    await writeAudit(ctx, actorOf(user), 'PROJECT_REVISION_CREATED', newFileName, {
+      projectId,
+      sourceFileName: fileName,
+      version: nextVersion
+    });
+
+    return { ok: true, fileName: newFileName, project: newRevisionProject };
   });
 
   router.add('DELETE', '/projects/:fileName', async (ctx, p) => {

@@ -23,6 +23,8 @@ interface AuthStoreState {
   inactivityWarningSeconds: number | null;
   activeCanvasLock: CanvasActiveLock | null;
   currentCanvasPermission: CanvasPermission | null;
+  /** Permiso real asignado al usuario antes de bloqueos de estado (solo lectura por aprobación/congelamiento). */
+  baseCanvasPermission: CanvasPermission | null;
   concurrencyConflictNotice: string | null;
   /** Mensaje a mostrar en la pantalla de ingreso (ej. error al volver de Google o sesión vencida). */
   authNotice: string | null;
@@ -41,7 +43,7 @@ interface AuthStoreState {
   // Concurrency & Locks
   acquireCanvasLock: (
     projectFileName: string,
-    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string; isFrozenVersion?: boolean } | null
+    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string; isFrozenVersion?: boolean; status?: string } | null
   ) => Promise<{ allowed: boolean; permission: CanvasPermission; message?: string }>;
   releaseCanvasLock: (projectFileName: string) => Promise<void>;
   dismissConcurrencyNotice: () => void;
@@ -64,6 +66,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   inactivityWarningSeconds: null,
   activeCanvasLock: null,
   currentCanvasPermission: null,
+  baseCanvasPermission: null,
   concurrencyConflictNotice: null,
   authNotice: null,
   pendingAccessProfile: null,
@@ -178,6 +181,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       isAdminConsoleOpen: false,
       activeCanvasLock: null,
       currentCanvasPermission: null,
+      baseCanvasPermission: null,
       concurrencyConflictNotice: null,
       isLockedByInactivity: false,
       inactivityWarningSeconds: null
@@ -186,7 +190,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   acquireCanvasLock: async (
     projectFileName: string,
-    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string; isFrozenVersion?: boolean } | null
+    projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string; isFrozenVersion?: boolean; status?: string } | null
   ) => {
     const user = get().currentUser;
     // Obtener permiso asignado al usuario
@@ -200,11 +204,20 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       };
     }
 
-    const effectivePermission: CanvasPermission = projectInfo?.isFrozenVersion ? 'READ_ONLY' : permission;
+    const lockedByDoc =
+      Boolean(projectInfo?.isFrozenVersion) ||
+      projectInfo?.status === 'APPROVED' ||
+      projectInfo?.status === 'EFFECTIVE';
+    const effectivePermission: CanvasPermission = lockedByDoc ? 'READ_ONLY' : permission;
     PresenceService.setLockEligibility(effectivePermission === 'EDITOR');
 
     if (effectivePermission === 'READ_ONLY' || effectivePermission === 'COMMENTS') {
-      set({ currentCanvasPermission: effectivePermission, activeCanvasLock: null, concurrencyConflictNotice: null });
+      set({
+        currentCanvasPermission: effectivePermission,
+        baseCanvasPermission: permission,
+        activeCanvasLock: null,
+        concurrencyConflictNotice: null
+      });
       return { allowed: true, permission: effectivePermission };
     }
 
@@ -216,6 +229,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         const notice = `⚠️ Lienzo en edición activa por "${lockResult.activeConflict.userName}". Has ingresado en modo Solo Lectura para prevenir pérdida de datos.`;
         set({
           currentCanvasPermission: 'READ_ONLY',
+          baseCanvasPermission: permission,
           activeCanvasLock: null,
           concurrencyConflictNotice: notice
         });
@@ -224,6 +238,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
       set({
         currentCanvasPermission: 'EDITOR',
+        baseCanvasPermission: permission,
         activeCanvasLock: lockResult.lock || null,
         concurrencyConflictNotice: null
       });

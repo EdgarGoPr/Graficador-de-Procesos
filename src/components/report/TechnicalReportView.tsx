@@ -1,6 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
+import { useAuthStore } from '../../store/useAuthStore';
+import { PermissionService } from '../../services/permissionService';
+import {
+  canUserApproveProcess,
+  isProcessReadOnly,
+  isProcessStatusLocked,
+  PROCESS_STATUS_LABELS,
+  type ProcessDocStatus
+} from '../../services/processVersionManager';
 import { generateTechnicalReport } from '../../services/topologicalSort';
 import { formatSlaDurationEs, isFunctionalProcessNode } from '../../services/leadTimeCalculator';
 import { ProcessDiagramPrintView } from './ProcessDiagramPrintView';
@@ -12,6 +21,7 @@ import {
   suggestProcessObjective
 } from '../../services/pdfFullManualExportService';
 import { MissingDataWarningModal } from '../modals/MissingDataWarningModal';
+import { ProcessApproveModal } from '../modals/ProcessApproveModal';
 import { ProcessGlossaryTerm, ProcessKpiDefinition } from '../../types/project';
 import {
   Printer,
@@ -29,15 +39,47 @@ import {
   Sliders,
   Plus,
   Trash2,
-  CheckCircle2
+  CheckCircle2,
+  Lock,
+  Send,
+  RotateCcw
 } from 'lucide-react';
 
 export const TechnicalReportView: React.FC = () => {
-  const { currentProject, updateDocumentControl } = useProjectStore();
+  const {
+    currentProject,
+    updateDocumentControl,
+    transitionProcessStatus,
+    createRevisionFromApproved,
+    isSaving
+  } = useProjectStore();
+  const { currentUser, currentCanvasPermission, baseCanvasPermission } = useAuthStore();
   const { showNotification } = useUiStore();
   const [activeTab, setActiveTab] = useState<'DOCUMENT' | 'ENRICHED_FORM' | 'DIAGRAM'>('DOCUMENT');
   const [isExportingManual, setIsExportingManual] = useState(false);
   const [missingWarningItems, setMissingWarningItems] = useState<string[] | null>(null);
+  const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
+  const [editorParticipants, setEditorParticipants] = useState<Array<{ userId: string; fullName: string; email: string }>>([]);
+
+  useEffect(() => {
+    if (activeTab !== 'ENRICHED_FORM' || !currentProject?.fileName) return;
+    let cancelled = false;
+    PermissionService.listProjectParticipants(currentProject.fileName)
+      .then((list) => {
+        if (cancelled) return;
+        setEditorParticipants(
+          list
+            .filter((p) => !p.isOwner && p.permissionLevel === 'EDITOR')
+            .map((p) => ({ userId: p.userId, fullName: p.fullName, email: p.email }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setEditorParticipants([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, currentProject?.fileName]);
 
   const report = useMemo(() => {
     if (!currentProject) return null;
@@ -139,6 +181,37 @@ export const TechnicalReportView: React.FC = () => {
         ...patch
       }
     });
+  };
+
+  const docStatus = (currentProject.documentControl.status || 'DRAFT') as ProcessDocStatus;
+  const isLockedDoc = isProcessReadOnly(currentProject);
+  const isOwner = PermissionService.isOwner(currentUser, currentProject.documentControl);
+  const effectivePerm = baseCanvasPermission || currentCanvasPermission;
+  const canEditDoc = !isLockedDoc && effectivePerm === 'EDITOR';
+  const canConfigureRules = !isLockedDoc && (currentUser?.role === 'ADMIN' || isOwner);
+  const canApproveDoc = canUserApproveProcess({
+    user: currentUser,
+    isOwner,
+    permission: effectivePerm,
+    project: currentProject
+  });
+  const canStartNewRevision =
+    isProcessStatusLocked(docStatus) &&
+    (currentUser?.role === 'ADMIN' || isOwner || effectivePerm === 'EDITOR');
+  const formatTimestamp = (iso?: string) => {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleString('es-AR', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      });
+    } catch {
+      return iso.slice(0, 16);
+    }
   };
 
   return (
@@ -243,55 +316,185 @@ export const TechnicalReportView: React.FC = () => {
               </div>
               <button
                 onClick={handleAutoPopulateMetadata}
-                className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 shrink-0 cursor-pointer"
+                disabled={!canEditDoc}
+                className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Aceptar sugerencias faltantes</span>
               </button>
             </div>
 
-            {/* 1. Estado del Ciclo de Vida y Vigencia */}
-            <div className="p-5 rounded-2xl bg-theme-surface border border-theme-border space-y-4">
-              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-theme-accent">
-                1. Ciclo de Vida Documental y Cuadro de Firmas Oficiales
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-[11px] font-mono text-theme-text-muted mb-1">ESTADO DE APROBACIÓN</label>
-                  <select
-                    value={currentProject.documentControl.status}
-                    onChange={(e) =>
-                      updateDocumentControl({
-                        status: e.target.value as 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'EFFECTIVE'
-                      })
-                    }
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-bold text-theme-text"
-                  >
-                    <option value="DRAFT">📝 BORRADOR (DRAFT)</option>
-                    <option value="IN_REVIEW">🔍 EN REVISIÓN TÉCNICA</option>
-                    <option value="APPROVED">✅ APROBADO FORMALMENTE</option>
-                    <option value="EFFECTIVE">🏛️ VIGENTE / PUBLICADO</option>
-                  </select>
+            {isLockedDoc && (
+              <div className="p-4 rounded-2xl bg-sky-500/15 border border-sky-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="flex items-start gap-2.5 text-sky-200">
+                  <Lock className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-sky-100">
+                      Documento en estado {PROCESS_STATUS_LABELS[docStatus] || docStatus} (Solo Lectura)
+                    </p>
+                    <p className="text-[11px] text-sky-200/85 mt-0.5">
+                      Los procesos aprobados, vigentes o congelados no admiten edición directa. Creá una nueva revisión para realizar cambios sin alterar la versión oficial.
+                    </p>
+                  </div>
                 </div>
+                {canStartNewRevision && (
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => void createRevisionFromApproved()}
+                    className="shrink-0 px-3.5 py-2 rounded-xl bg-theme-accent hover:bg-theme-accent-hover text-white font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Crear nueva revisión
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* 1. Estado del Ciclo de Vida, Aprobación y Firmas */}
+            <div className="p-5 rounded-2xl bg-theme-surface border border-theme-border space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-theme-accent">
+                  1. Ciclo de Vida Documental y Cuadro de Firmas Oficiales
+                </h3>
+                <span
+                  data-testid="process-status-badge"
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border ${
+                    docStatus === 'EFFECTIVE'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : docStatus === 'APPROVED'
+                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                      : docStatus === 'IN_REVIEW'
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                      : 'bg-theme-surface-subtle border-theme-border text-theme-text'
+                  }`}
+                >
+                  Estado: {PROCESS_STATUS_LABELS[docStatus] || docStatus}
+                </span>
+              </div>
+
+              {/* Barra de acciones controladas del circuito ISO 9001 */}
+              <div className="p-3.5 rounded-xl bg-theme-surface-subtle border border-theme-border flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {docStatus === 'DRAFT' && !isLockedDoc && canEditDoc && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void transitionProcessStatus({ targetStatus: 'IN_REVIEW' })}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Enviar a Revisión</span>
+                    </button>
+                  )}
+
+                  {docStatus === 'IN_REVIEW' && !isLockedDoc && canEditDoc && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void transitionProcessStatus({ targetStatus: 'DRAFT' })}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-theme-surface hover:bg-theme-surface-hover border border-theme-border text-theme-text text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Volver a Borrador</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void transitionProcessStatus({ targetStatus: 'IN_REVIEW', markReviewed: true })}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Registrar mi revisión</span>
+                      </button>
+                    </>
+                  )}
+
+                  {(docStatus === 'DRAFT' || docStatus === 'IN_REVIEW') && !isLockedDoc && (
+                    <button
+                      type="button"
+                      disabled={isSaving || !canApproveDoc}
+                      title={
+                        canApproveDoc
+                          ? 'Aprobar versión formalmente (pide motivo y pasa a solo lectura)'
+                          : 'Solo el propietario, un aprobador designado o un Administrador pueden aprobar'
+                      }
+                      onClick={() => setIsApproveModalOpen(true)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Aprobar versión</span>
+                    </button>
+                  )}
+
+                  {docStatus === 'APPROVED' && (
+                    <button
+                      type="button"
+                      disabled={isSaving || !canApproveDoc}
+                      title={
+                        canApproveDoc
+                          ? 'Publicar proceso aprobado como Vigente'
+                          : 'Solo un aprobador autorizado o Administrador puede marcar Vigente'
+                      }
+                      onClick={() =>
+                        void transitionProcessStatus({
+                          targetStatus: 'EFFECTIVE',
+                          effectiveDate: savedMeta.effectiveDate || new Date().toISOString().slice(0, 10)
+                        })
+                      }
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Marcar como Vigente</span>
+                    </button>
+                  )}
+
+                  {isProcessStatusLocked(docStatus) && canStartNewRevision && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void createRevisionFromApproved()}
+                      className="px-3 py-1.5 rounded-lg bg-theme-accent hover:bg-theme-accent-hover text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      Crear nueva revisión
+                    </button>
+                  )}
+                </div>
+
+                {!canApproveDoc && (
+                  <span className="text-[11px] text-theme-text-muted">
+                    No tenés permiso de aprobador para emitir o poner vigente este proceso.
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">FECHA DE ENTRADA EN VIGENCIA</label>
                   <input
                     type="date"
+                    disabled={!canEditDoc}
                     value={savedMeta.effectiveDate || ''}
                     onChange={(e) => updateMetaField({ effectiveDate: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-mono text-theme-text"
+                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs font-mono text-theme-text disabled:opacity-60"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono text-theme-text-muted mb-1">REVISÓ (NOMBRE Y CARGO)</label>
+                  <label className="block text-[11px] font-mono text-theme-text-muted mb-1">REVISÓ (NOMBRE Y FECHA)</label>
                   <input
                     type="text"
+                    disabled={!canEditDoc}
                     value={savedMeta.reviewedByName || ''}
                     onChange={(e) => updateMetaField({ reviewedByName: e.target.value })}
                     placeholder="Sin definir"
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
+                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text disabled:opacity-60"
                   />
-                  {!savedMeta.reviewedByName?.trim() && suggestedMeta.reviewedByName && (
+                  {savedMeta.reviewedAt && (
+                    <p className="mt-1 text-[10px] font-mono text-sky-400">
+                      Registrado: {formatTimestamp(savedMeta.reviewedAt)}
+                    </p>
+                  )}
+                  {canEditDoc && !savedMeta.reviewedByName?.trim() && suggestedMeta.reviewedByName && (
                     <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-2 text-[11px]">
                       <span className="text-theme-text-muted truncate">
                         <strong className="text-sky-400">Sugerencia automática:</strong> {suggestedMeta.reviewedByName}
@@ -307,29 +510,87 @@ export const TechnicalReportView: React.FC = () => {
                   )}
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono text-theme-text-muted mb-1">APROBÓ (AUTORIDAD COMPETENTE)</label>
-                  <input
-                    type="text"
-                    value={savedMeta.approvedByName || ''}
-                    onChange={(e) => updateMetaField({ approvedByName: e.target.value })}
-                    placeholder="Sin definir"
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text"
-                  />
-                  {!savedMeta.approvedByName?.trim() && suggestedMeta.approvedByName && (
-                    <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-theme-text-muted truncate">
-                        <strong className="text-sky-400">Sugerencia automática:</strong> {suggestedMeta.approvedByName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateMetaField({ approvedByName: suggestedMeta.approvedByName, approvedByRole: suggestedMeta.approvedByRole })}
-                        className="shrink-0 px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold hover:bg-sky-500/30 cursor-pointer"
-                      >
-                        Aceptar
-                      </button>
-                    </div>
+                  <span className="block text-[11px] font-mono text-theme-text-muted mb-1">APROBÓ (SELLO OFICIAL)</span>
+                  <div className="px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text">
+                    {savedMeta.approvedByName?.trim() || 'Pendiente de aprobación'}
+                  </div>
+                  {savedMeta.approvedAt && (
+                    <p className="mt-1 text-[10px] font-mono text-emerald-400">
+                      Aprobado: {formatTimestamp(savedMeta.approvedAt)}
+                    </p>
+                  )}
+                  {savedMeta.approvalChangeReason && (
+                    <p className="mt-0.5 text-[10px] text-theme-text-muted truncate" title={savedMeta.approvalChangeReason}>
+                      Motivo: {savedMeta.approvalChangeReason}
+                    </p>
                   )}
                 </div>
+              </div>
+
+              {/* Reglas de aprobación ISO 9001 (D2) */}
+              <div className="p-3.5 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-2.5 text-xs">
+                <div className="text-[10px] font-mono font-bold uppercase text-theme-text-muted">
+                  Reglas de aprobación del proceso (ISO 9001)
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={!canConfigureRules}
+                      checked={Boolean(savedMeta.requireReviewerDistinctFromAuthor)}
+                      onChange={(e) => updateMetaField({ requireReviewerDistinctFromAuthor: e.target.checked })}
+                      className="mt-0.5 rounded border-theme-border accent-theme-accent"
+                    />
+                    <span className="text-theme-text text-[11px]">
+                      Exigir revisor distinto del autor antes de aprobar (D2)
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={!canConfigureRules}
+                      checked={Boolean(savedMeta.preventSelfApproval)}
+                      onChange={(e) => updateMetaField({ preventSelfApproval: e.target.checked })}
+                      className="mt-0.5 rounded border-theme-border accent-theme-accent"
+                    />
+                    <span className="text-theme-text text-[11px]">
+                      Impedir que el autor apruebe su propia versión
+                    </span>
+                  </label>
+                </div>
+
+                {editorParticipants.length > 0 && canConfigureRules && (
+                  <div className="pt-2 border-t border-theme-border/60 space-y-1.5">
+                    <span className="text-[10px] font-mono uppercase text-theme-text-muted block">
+                      Editores autorizados también como Aprobadores (además de Propietario y Administrador)
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {editorParticipants.map((ep) => {
+                        const checked = (savedMeta.approverUserIds || []).includes(ep.userId);
+                        return (
+                          <label
+                            key={ep.userId}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-surface border border-theme-border text-[11px] cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const current = savedMeta.approverUserIds || [];
+                                const next = e.target.checked
+                                  ? [...current, ep.userId]
+                                  : current.filter((id) => id !== ep.userId);
+                                updateMetaField({ approverUserIds: next });
+                              }}
+                              className="rounded border-theme-border accent-theme-accent"
+                            />
+                            <span className="text-theme-text font-medium">{ep.fullName}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -343,12 +604,13 @@ export const TechnicalReportView: React.FC = () => {
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">OBJETIVO DEL PROCESO</label>
                   <textarea
                     rows={3}
+                    disabled={!canEditDoc}
                     value={currentProject.documentControl.processObjective || ''}
                     onChange={(e) => updateDocumentControl({ processObjective: e.target.value })}
                     placeholder="Sin definir — cargá el objetivo real o aceptá la sugerencia"
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed"
+                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed disabled:opacity-60"
                   />
-                  {!currentProject.documentControl.processObjective?.trim() && (
+                  {canEditDoc && !currentProject.documentControl.processObjective?.trim() && (
                     <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 space-y-1 text-[11px]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sky-400 font-semibold">Sugerencia automática</span>
@@ -368,12 +630,13 @@ export const TechnicalReportView: React.FC = () => {
                   <label className="block text-[11px] font-mono text-theme-text-muted mb-1">ALCANCE OPERATIVO DETALLADO (INICIO, FIN Y ÁREAS)</label>
                   <textarea
                     rows={3}
+                    disabled={!canEditDoc}
                     value={savedMeta.detailedScope || ''}
                     onChange={(e) => updateMetaField({ detailedScope: e.target.value })}
                     placeholder="Sin definir — cargá el alcance o aceptá la sugerencia"
-                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed"
+                    className="w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed disabled:opacity-60"
                   />
-                  {!savedMeta.detailedScope?.trim() && suggestedMeta.detailedScope && (
+                  {canEditDoc && !savedMeta.detailedScope?.trim() && suggestedMeta.detailedScope && (
                     <div className="mt-1.5 p-2 rounded-lg bg-sky-500/10 border border-sky-500/30 space-y-1 text-[11px]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sky-400 font-semibold">Sugerencia automática</span>
@@ -401,6 +664,7 @@ export const TechnicalReportView: React.FC = () => {
               </div>
               <textarea
                 rows={4}
+                disabled={!canEditDoc}
                 value={(savedMeta.operationalPolicies || []).join('\n')}
                 onChange={(e) =>
                   updateMetaField({
@@ -408,9 +672,9 @@ export const TechnicalReportView: React.FC = () => {
                   })
                 }
                 placeholder="Sin definir — escribí cada política o regla de negocio en una línea nueva..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border text-xs text-theme-text leading-relaxed disabled:opacity-60"
               />
-              {(!savedMeta.operationalPolicies || savedMeta.operationalPolicies.length === 0) &&
+              {canEditDoc && (!savedMeta.operationalPolicies || savedMeta.operationalPolicies.length === 0) &&
                 suggestedMeta.operationalPolicies &&
                 suggestedMeta.operationalPolicies.length > 0 && (
                   <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1.5 text-[11px]">
@@ -441,6 +705,7 @@ export const TechnicalReportView: React.FC = () => {
                 </h3>
                 <button
                   type="button"
+                  disabled={!canEditDoc}
                   onClick={() => {
                     const nextKpis: ProcessKpiDefinition[] = [
                       ...(savedMeta.kpis || []),
@@ -455,7 +720,7 @@ export const TechnicalReportView: React.FC = () => {
                     ];
                     updateMetaField({ kpis: nextKpis });
                   }}
-                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-theme-accent/15 text-theme-accent text-xs font-bold cursor-pointer"
+                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-theme-accent/15 text-theme-accent text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Agregar KPI</span>
@@ -470,6 +735,7 @@ export const TechnicalReportView: React.FC = () => {
                   >
                     <input
                       type="text"
+                      disabled={!canEditDoc}
                       value={kpi.name}
                       onChange={(e) => {
                         const copy = [...(savedMeta.kpis || [])];
@@ -477,10 +743,11 @@ export const TechnicalReportView: React.FC = () => {
                         updateMetaField({ kpis: copy });
                       }}
                       placeholder="Nombre del KPI"
-                      className="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text font-semibold"
+                      className="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text font-semibold disabled:opacity-60"
                     />
                     <input
                       type="text"
+                      disabled={!canEditDoc}
                       value={kpi.formula}
                       onChange={(e) => {
                         const copy = [...(savedMeta.kpis || [])];
@@ -488,10 +755,11 @@ export const TechnicalReportView: React.FC = () => {
                         updateMetaField({ kpis: copy });
                       }}
                       placeholder="Fórmula de cálculo"
-                      className="md:col-span-4 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text"
+                      className="md:col-span-4 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text disabled:opacity-60"
                     />
                     <input
                       type="text"
+                      disabled={!canEditDoc}
                       value={kpi.target}
                       onChange={(e) => {
                         const copy = [...(savedMeta.kpis || [])];
@@ -499,10 +767,11 @@ export const TechnicalReportView: React.FC = () => {
                         updateMetaField({ kpis: copy });
                       }}
                       placeholder="Meta"
-                      className="md:col-span-2 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-emerald-400 font-mono"
+                      className="md:col-span-2 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-emerald-400 font-mono disabled:opacity-60"
                     />
                     <input
                       type="text"
+                      disabled={!canEditDoc}
                       value={kpi.frequency}
                       onChange={(e) => {
                         const copy = [...(savedMeta.kpis || [])];
@@ -510,21 +779,22 @@ export const TechnicalReportView: React.FC = () => {
                         updateMetaField({ kpis: copy });
                       }}
                       placeholder="Frecuencia"
-                      className="md:col-span-2 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text"
+                      className="md:col-span-2 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text disabled:opacity-60"
                     />
                     <button
                       type="button"
+                      disabled={!canEditDoc}
                       onClick={() => {
                         const copy = (savedMeta.kpis || []).filter((_, i) => i !== idx);
                         updateMetaField({ kpis: copy });
                       }}
-                      className="md:col-span-1 p-1.5 rounded-lg text-theme-text-muted hover:text-rose-400 flex justify-center cursor-pointer"
+                      className="md:col-span-1 p-1.5 rounded-lg text-theme-text-muted hover:text-rose-400 flex justify-center cursor-pointer disabled:opacity-40"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 ))}
-                {(!savedMeta.kpis || savedMeta.kpis.length === 0) && suggestedMeta.kpis && suggestedMeta.kpis.length > 0 && (
+                {canEditDoc && (!savedMeta.kpis || savedMeta.kpis.length === 0) && suggestedMeta.kpis && suggestedMeta.kpis.length > 0 && (
                   <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1.5 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sky-400 font-semibold">Sugerencia automática de KPIs (no entra al documento hasta aceptarla)</span>
@@ -554,6 +824,7 @@ export const TechnicalReportView: React.FC = () => {
                 </h3>
                 <button
                   type="button"
+                  disabled={!canEditDoc}
                   onClick={() => {
                     const nextGlossary: ProcessGlossaryTerm[] = [
                       ...(savedMeta.glossary || []),
@@ -565,7 +836,7 @@ export const TechnicalReportView: React.FC = () => {
                     ];
                     updateMetaField({ glossary: nextGlossary });
                   }}
-                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-theme-accent/15 text-theme-accent text-xs font-bold cursor-pointer"
+                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-theme-accent/15 text-theme-accent text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Agregar Término</span>
@@ -580,31 +851,34 @@ export const TechnicalReportView: React.FC = () => {
                   >
                     <input
                       type="text"
+                      disabled={!canEditDoc}
                       value={g.term}
                       onChange={(e) => {
                         const copy = [...(savedMeta.glossary || [])];
                         copy[idx] = { ...g, term: e.target.value };
                         updateMetaField({ glossary: copy });
                       }}
-                      className="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs font-bold text-theme-accent font-mono"
+                      className="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs font-bold text-theme-accent font-mono disabled:opacity-60"
                     />
                     <input
                       type="text"
+                      disabled={!canEditDoc}
                       value={g.definition}
                       onChange={(e) => {
                         const copy = [...(savedMeta.glossary || [])];
                         copy[idx] = { ...g, definition: e.target.value };
                         updateMetaField({ glossary: copy });
                       }}
-                      className="md:col-span-8 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text"
+                      className="md:col-span-8 px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs text-theme-text disabled:opacity-60"
                     />
                     <button
                       type="button"
+                      disabled={!canEditDoc}
                       onClick={() => {
                         const copy = (savedMeta.glossary || []).filter((_, i) => i !== idx);
                         updateMetaField({ glossary: copy });
                       }}
-                      className="md:col-span-1 p-1.5 rounded-lg text-theme-text-muted hover:text-rose-400 flex justify-center cursor-pointer"
+                      className="md:col-span-1 p-1.5 rounded-lg text-theme-text-muted hover:text-rose-400 flex justify-center cursor-pointer disabled:opacity-40"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -641,7 +915,7 @@ export const TechnicalReportView: React.FC = () => {
                     CÓDIGO: {report.documentCode}
                   </div>
                   <div className="text-xs font-mono text-[#F59E0B] font-semibold print:text-slate-800">
-                    VERSIÓN: {report.version} ({currentProject.documentControl.status})
+                    VERSIÓN: {report.version} ({PROCESS_STATUS_LABELS[docStatus] || currentProject.documentControl.status})
                   </div>
                   <div className="text-[11px] font-mono text-theme-text-muted print:text-slate-600">
                     VIGENCIA: {savedMeta.effectiveDate || 'Sin definir'}
@@ -1042,11 +1316,21 @@ export const TechnicalReportView: React.FC = () => {
                 <div className="border-t border-theme-border pt-2 print:border-black">
                   <div className="font-bold text-theme-text print:text-black">{savedMeta.reviewedByName?.trim() || 'Sin definir'}</div>
                   <div className="text-[11px] text-theme-text-muted print:text-slate-700">{savedMeta.reviewedByRole?.trim() || 'Sin definir'}</div>
+                  {savedMeta.reviewedAt && (
+                    <div className="text-[10px] text-theme-text-muted font-mono print:text-slate-600">
+                      {formatTimestamp(savedMeta.reviewedAt)}
+                    </div>
+                  )}
                   <div className="text-[10px] text-amber-400 font-mono mt-1">REVISIÓN DE CALIDAD ISO 9001</div>
                 </div>
                 <div className="border-t border-theme-border pt-2 print:border-black">
                   <div className="font-bold text-theme-text print:text-black">{savedMeta.approvedByName?.trim() || 'Sin definir'}</div>
                   <div className="text-[11px] text-theme-text-muted print:text-slate-700">{savedMeta.approvedByRole?.trim() || 'Sin definir'}</div>
+                  {savedMeta.approvedAt && (
+                    <div className="text-[10px] text-theme-text-muted font-mono print:text-slate-600">
+                      {formatTimestamp(savedMeta.approvedAt)}
+                    </div>
+                  )}
                   <div className="text-[10px] text-emerald-400 font-mono mt-1">APROBACIÓN Y VIGENCIA</div>
                 </div>
               </div>
@@ -1064,6 +1348,24 @@ export const TechnicalReportView: React.FC = () => {
         onConfirm={() => {
           setMissingWarningItems(null);
           void runManualPdfExport();
+        }}
+      />
+
+      <ProcessApproveModal
+        isOpen={isApproveModalOpen}
+        project={currentProject}
+        canApprove={canApproveDoc}
+        currentUserId={currentUser?.id}
+        currentUserName={currentUser?.fullName}
+        isSubmitting={isSaving}
+        onClose={() => setIsApproveModalOpen(false)}
+        onConfirm={async ({ approvalReason, effectiveDate }) => {
+          const ok = await transitionProcessStatus({
+            targetStatus: 'APPROVED',
+            approvalReason,
+            effectiveDate
+          });
+          if (ok) setIsApproveModalOpen(false);
         }}
       />
     </div>

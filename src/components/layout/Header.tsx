@@ -6,6 +6,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasUserModuleAccess } from '../../types/auth';
 import { PermissionService } from '../../services/permissionService';
+import { isProcessReadOnly, PROCESS_STATUS_LABELS } from '../../services/processVersionManager';
 import {
   autoLayoutProcessCanvas,
   calculateProcessReadinessScore
@@ -333,7 +334,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             { key: 'edit', label: 'Editar ficha del proceso', description: 'Título, código, autor y unidad', icon: Pencil, iconClass: 'text-amber-400', onClick: () => setIsEditModalOpen(true) }
           ]
           : []),
-        ...(currentProject && canAccessCanvas && !currentProject.isFrozenVersion
+  ...(currentProject && canAccessCanvas && !isProcessReadOnly(currentProject)
           ? [{ key: 'revision', label: 'Guardar nueva versión', description: 'Versión congelada e inmutable del proceso', icon: GitCommit, onClick: () => setIsRevisionModalOpen(true) }]
           : []),
         ...(canCreateProjects
@@ -464,7 +465,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   <span className="text-xs font-bold text-theme-text truncate block">
                     {currentProject.documentControl.documentTitle}
                   </span>
-                  {canManageParticipants && (
+                  {canManageParticipants && !isProcessReadOnly(currentProject) && (
                     <button
                       onClick={() => setIsEditModalOpen(true)}
                       title="Editar ficha y metadatos del proyecto"
@@ -492,6 +493,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   <span className="text-theme-accent font-semibold">{currentProject.documentControl.documentCode}</span>
                   <span>&bull;</span>
                   <span className="text-[#F59E0B] font-semibold">v{currentProject.documentControl.version}</span>
+                  {currentProject.documentControl.status && currentProject.documentControl.status !== 'DRAFT' && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded border font-bold ${
+                        currentProject.documentControl.status === 'EFFECTIVE'
+                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                          : currentProject.documentControl.status === 'APPROVED'
+                          ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+                          : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                      }`}
+                    >
+                      {PROCESS_STATUS_LABELS[currentProject.documentControl.status] || currentProject.documentControl.status}
+                    </span>
+                  )}
                   {currentProject.isFrozenVersion ? (
                     <span className="px-1.5 py-0.2 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">
                       Congelada
