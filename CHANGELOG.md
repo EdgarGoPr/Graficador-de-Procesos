@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.27 – Cierre Etapa 7: Conteo al Volver al Listado, Búsqueda sin Tildes, Auditoría y Riesgos Opcionales (`U14`–`U17` · 2026-12-22) · `PST-172`
+
+Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** cerrando todas las implementaciones de la **Etapa 7 — Usabilidad** (`fix`).
+
+**Qué cambió**
+- **Listado de proyectos sincronizado (`U14` · `src/store/useProjectStore.ts`, `Header.tsx`, `ProjectDashboard.tsx`, `tests-client/projectSummarySyncU14.test.ts`):** `syncProjectSummaryInList` actualiza al instante `nodeCount`, `leadTime`, riesgos y checkpoints usando `computeUnifiedProcessStats`, `flushPendingAutoSave` persiste cualquier cambio pendiente al volver a **Proyectos** y `ProjectDashboard` refresca la lista al montar.
+- **Búsqueda insensible a tildes en Navegador (`U15` · `src/utils/orgChartProjectSuggestions.ts`, `src/utils/processHierarchySearch.ts`, `ProcessHierarchyNavigator.tsx`, `tests-client/processHierarchy.test.ts`):** `matchesProcessHierarchyQuery` reutiliza `foldText` para buscar por título, código, rol o carril sin distinguir tildes ni mayúsculas.
+- **Sugerencias separadas en Auditor de Calidad (`U16` · `src/services/qualityLinter.ts`, `QualityAuditModal.tsx`, `tests-client/raciSipocAuditor.test.ts`):** las sugerencias opcionales ya no restan puntos ni disparan `No Conforme para Auditoría` cuando no existen errores críticos (`criticalCount === 0`).
+- **Probabilidad e Impacto en Riesgos Operativos (`U17` · `src/types/process.ts`, `src/utils/operationalRiskHelpers.ts`, `PropertiesPanel.tsx`, `tests-client/operationalRiskU17.test.ts`):** `probability` e `impact` quedan opcionales en `OperationalRiskConfig` y editables al registrar o modificar riesgos en tarjetas sin alterar riesgos heredados.
+
 ## 3.15.26 – Jerarquía y Exportación PNG de Organigramas, Borrado Seguro, Título Visible y Menú Herramientas (`U7`–`U12` · 2026-12-22) · `PST-171`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 7 — Usabilidad** (`fix`).

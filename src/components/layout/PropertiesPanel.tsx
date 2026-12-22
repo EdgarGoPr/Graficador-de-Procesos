@@ -9,6 +9,13 @@ import { OrgChartService } from '../../services/orgChartService';
 import type { OrgChartNode } from '../../types/orgChart';
 import { buildResponsibleSuggestions } from '../../utils/orgChartProjectSuggestions';
 import {
+  createOperationalRiskEntry,
+  RISK_IMPACT_LABELS,
+  RISK_LEVEL_BADGE_CLASSES,
+  RISK_LEVEL_LABELS,
+  type RiskLevel
+} from '../../utils/operationalRiskHelpers';
+import {
   X,
   Trash2,
   Plus,
@@ -178,6 +185,8 @@ export const PropertiesPanel: React.FC = () => {
   const [newOutputText, setNewOutputText] = useState('');
   const [newRiskDesc, setNewRiskDesc] = useState('');
   const [newMitigation, setNewMitigation] = useState('');
+  const [newRiskProbability, setNewRiskProbability] = useState<RiskLevel>('MEDIUM');
+  const [newRiskImpact, setNewRiskImpact] = useState<RiskLevel>('HIGH');
 
   // Process Catalogs Inline Add States (PST-100)
   const [isAddingTool, setIsAddingTool] = useState(false);
@@ -1003,17 +1012,29 @@ export const PropertiesPanel: React.FC = () => {
   const handleAddRisk = () => {
     if (!newRiskDesc.trim() || !newMitigation.trim()) return;
     const currentRisks = data.operationalRisks || [];
-    const newRisk = {
-      riskId: `RSK-0${currentRisks.length + 1}`,
-      description: newRiskDesc.trim(),
-      probability: 'MEDIUM' as const,
-      impact: 'HIGH' as const,
-      mitigatingControl: newMitigation.trim(),
-      controlType: 'PREVENTIVE' as const
-    };
+    const newRisk = createOperationalRiskEntry({
+      existingCount: currentRisks.length,
+      description: newRiskDesc,
+      mitigatingControl: newMitigation,
+      probability: newRiskProbability,
+      impact: newRiskImpact
+    });
     handleUpdate({ operationalRisks: [...currentRisks, newRisk] });
     setNewRiskDesc('');
     setNewMitigation('');
+  };
+
+  const handleUpdateRiskLevel = (idx: number, field: 'probability' | 'impact', val: RiskLevel | '') => {
+    const current = [...(data.operationalRisks || [])];
+    if (!current[idx]) return;
+    const updated = { ...current[idx] };
+    if (val) {
+      updated[field] = val;
+    } else {
+      delete updated[field];
+    }
+    current[idx] = updated;
+    handleUpdate({ operationalRisks: current });
   };
 
   const handleRemoveRisk = (idx: number) => {
@@ -2945,16 +2966,60 @@ export const PropertiesPanel: React.FC = () => {
 
           <div className="space-y-1.5 mb-2">
             {(data.operationalRisks || []).map((r, idx) => (
-              <div key={idx} className="p-2 bg-[#EF4444]/10 border border-[#EF4444]/20 rounded-lg space-y-1 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[#EF4444] font-bold">{r.riskId}</span>
-                  <button onClick={() => handleRemoveRisk(idx)} className="text-red-400 hover:text-red-300">
+              <div key={idx} className="p-2 bg-[#EF4444]/10 border border-[#EF4444]/20 rounded-lg space-y-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-mono text-[#EF4444] font-bold">{r.riskId}</span>
+                    {r.probability && (
+                      <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${RISK_LEVEL_BADGE_CLASSES[r.probability]}`}>
+                        Prob: {RISK_LEVEL_LABELS[r.probability]}
+                      </span>
+                    )}
+                    {r.impact && (
+                      <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${RISK_LEVEL_BADGE_CLASSES[r.impact]}`}>
+                        Imp: {RISK_IMPACT_LABELS[r.impact]}
+                      </span>
+                    )}
+                  </div>
+                  <button onClick={() => handleRemoveRisk(idx)} className="text-red-400 hover:text-red-300 shrink-0">
                     <X className="w-3 h-3" />
                   </button>
                 </div>
                 <div className="text-theme-text font-medium">{r.description}</div>
                 <div className="text-[#10B981] text-[10px]">
                   <strong>Control:</strong> {r.mitigatingControl}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <label className="flex flex-col gap-0.5 text-[9px] text-theme-text-muted">
+                    <span>Probabilidad</span>
+                    <select
+                      aria-label={`Probabilidad riesgo ${r.riskId}`}
+                      disabled={!isNodeEditable}
+                      value={r.probability || ''}
+                      onChange={(e) => handleUpdateRiskLevel(idx, 'probability', (e.target.value as RiskLevel | ''))}
+                      className="bg-theme-surface border border-theme-border rounded px-1.5 py-0.5 text-[10px] text-theme-text outline-none disabled:opacity-60"
+                    >
+                      <option value="">Sin definir</option>
+                      <option value="LOW">Baja</option>
+                      <option value="MEDIUM">Media</option>
+                      <option value="HIGH">Alta</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-0.5 text-[9px] text-theme-text-muted">
+                    <span>Impacto</span>
+                    <select
+                      aria-label={`Impacto riesgo ${r.riskId}`}
+                      disabled={!isNodeEditable}
+                      value={r.impact || ''}
+                      onChange={(e) => handleUpdateRiskLevel(idx, 'impact', (e.target.value as RiskLevel | ''))}
+                      className="bg-theme-surface border border-theme-border rounded px-1.5 py-0.5 text-[10px] text-theme-text outline-none disabled:opacity-60"
+                    >
+                      <option value="">Sin definir</option>
+                      <option value="LOW">Bajo</option>
+                      <option value="MEDIUM">Medio</option>
+                      <option value="HIGH">Alto</option>
+                    </select>
+                  </label>
                 </div>
               </div>
             ))}
@@ -2986,6 +3051,34 @@ export const PropertiesPanel: React.FC = () => {
               onChange={(e) => setNewMitigation(e.target.value)}
               className="w-full bg-theme-surface-subtle border border-theme-border rounded px-2 py-1 text-xs text-[#10B981] outline-none"
             />
+            <div className="grid grid-cols-2 gap-1.5">
+              <label className="flex flex-col gap-0.5 text-[10px] text-theme-text-muted">
+                <span>Probabilidad</span>
+                <select
+                  aria-label="Probabilidad del nuevo riesgo"
+                  value={newRiskProbability}
+                  onChange={(e) => setNewRiskProbability(e.target.value as RiskLevel)}
+                  className="bg-theme-surface border border-theme-border rounded px-2 py-1 text-xs text-theme-text outline-none"
+                >
+                  <option value="LOW">Baja</option>
+                  <option value="MEDIUM">Media</option>
+                  <option value="HIGH">Alta</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px] text-theme-text-muted">
+                <span>Impacto</span>
+                <select
+                  aria-label="Impacto del nuevo riesgo"
+                  value={newRiskImpact}
+                  onChange={(e) => setNewRiskImpact(e.target.value as RiskLevel)}
+                  className="bg-theme-surface border border-theme-border rounded px-2 py-1 text-xs text-theme-text outline-none"
+                >
+                  <option value="LOW">Bajo</option>
+                  <option value="MEDIUM">Medio</option>
+                  <option value="HIGH">Alto</option>
+                </select>
+              </label>
+            </div>
             <button
               onClick={handleAddRisk}
               className="w-full py-1 bg-[#EF4444]/15 hover:bg-[#EF4444]/25 text-[#EF4444] rounded border border-[#EF4444]/30 text-[11px] font-semibold flex items-center justify-center space-x-1 transition-colors"

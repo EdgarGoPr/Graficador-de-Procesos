@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useUiStore } from '../../store/useUiStore';
 import { groupProjectsByProcess } from '../../services/processVersionManager';
@@ -26,6 +26,10 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
     refreshProjectList,
     isLoading
   } = useProjectStore();
+
+  useEffect(() => {
+    void refreshProjectList();
+  }, [refreshProjectList]);
 
   const { currentUser, acquireCanvasLock } = useAuthStore();
   const { setActiveView, showNotification } = useUiStore();

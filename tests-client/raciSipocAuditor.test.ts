@@ -161,5 +161,31 @@ describe('RACI, SIPOC y Auditor WARN-QUAL-002 (PST-115)', () => {
     const titleWarnings = audit.issues.filter((i) => i.code === 'WARN-QUAL-002');
     expect(titleWarnings.map((i) => i.nodeId)).toEqual(['tsk_empty', 'tsk_default']);
   });
+
+  it('U16: sugerencias opcionales no restan puntaje ni califican "No Conforme" cuando hay 0 errores críticos', () => {
+    // 26 tareas conectadas sin SLA ni RSK/QCP generan ~28 sugerencias opcionales y 0 críticos;
+    // agregamos 1 tarea sin descripción/título o gateway para generar a lo sumo advertencias menores.
+    const chainNodes: Node<BpmnNodeData>[] = [makeNode('ini_1', 'StartEvent', 'lane_1', 'Inicio', 'INI-01')];
+    const chainEdges: Edge<SequenceFlowData>[] = [];
+    let prev = 'ini_1';
+    for (let i = 1; i <= 26; i++) {
+      const id = `tsk_${i}`;
+      const std = `TSK-${String(i).padStart(2, '0')}`;
+      const node = makeNode(id, 'UserTask', 'lane_1', `Actividad ${i}`, std);
+      chainNodes.push(node);
+      chainEdges.push(makeEdge(prev, id));
+      prev = id;
+    }
+    const end = makeNode('fin_1', 'EndEvent', 'lane_1', 'Fin', 'FIN-01');
+    chainNodes.push(end);
+    chainEdges.push(makeEdge(prev, 'fin_1'));
+
+    const audit = runQualityAudit(chainNodes, chainEdges, pools);
+    expect(audit.criticalCount).toBe(0);
+    expect(audit.suggestionCount).toBeGreaterThanOrEqual(20);
+    expect(audit.healthScore).toBe(100 - audit.warningCount * 5);
+    expect(audit.grade).not.toBe('CRITICAL');
+    expect(audit.gradeLabel).not.toBe('No Conforme para Auditoría');
+  });
 });
 

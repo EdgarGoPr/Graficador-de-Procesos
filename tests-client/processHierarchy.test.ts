@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Node } from '@xyflow/react';
 import { formatHierarchicalStandardId } from '../src/services/processHierarchyService';
+import { matchesProcessHierarchyQuery } from '../src/utils/processHierarchySearch';
 import type { BpmnNodeData } from '../src/types/process';
 
 function nodeWithId(standardId: string, type = 'UserTask'): Node<BpmnNodeData> {
@@ -55,6 +56,20 @@ describe('Identificadores correlativos unificados (PST-113)', () => {
   it('respeta formato largo P01-N00-PREFIJO-NN en la raíz si el proyecto ya usa ese esquema (PST-140)', () => {
     const nodes = [nodeWithId('P01-N00-INI-01', 'StartEvent'), nodeWithId('P01-N00-TSK-02', 'UserTask')];
     expect(formatHierarchicalStandardId('P01', 'N00', 'UserTask', nodes)).toBe('P01-N00-TSK-03');
+  });
+
+  it('búsqueda del Navegador ignora tildes, mayúsculas y espacios extra (U15)', () => {
+    const adminNode = nodeWithId('TSK-01');
+    adminNode.data.title = 'Revisión en Administración y Despacho';
+    adminNode.data.roleName = 'Coordinación Técnica';
+    adminNode.data.laneName = 'Dirección Jurídica';
+
+    expect(matchesProcessHierarchyQuery(adminNode, 'Administracion')).toBe(true);
+    expect(matchesProcessHierarchyQuery(adminNode, 'revision despacho')).toBe(false); // substring exacto tras normalizar tildes:
+    expect(matchesProcessHierarchyQuery(adminNode, 'revision')).toBe(true);
+    expect(matchesProcessHierarchyQuery(adminNode, 'coordinacion tecnica')).toBe(true);
+    expect(matchesProcessHierarchyQuery(adminNode, 'direccion juridica')).toBe(true);
+    expect(matchesProcessHierarchyQuery(adminNode, 'Inexistente')).toBe(false);
   });
 });
 

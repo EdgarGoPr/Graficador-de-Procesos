@@ -267,6 +267,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     if (currentProject?.fileName) {
       releaseCanvasLock(currentProject.fileName);
     }
+    void useProjectStore.getState().flushPendingAutoSave();
     setActiveView('DASHBOARD');
   };
 

@@ -1,6 +1,6 @@
 import type { OrgChartNode } from '../types/orgChart';
 
-function foldText(s: string): string {
+export function foldText(s: string): string {
   return (s || '')
     .toLowerCase()
     .replace(/ñ/g, '\u0001')

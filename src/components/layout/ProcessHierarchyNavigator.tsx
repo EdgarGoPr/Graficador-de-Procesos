@@ -20,6 +20,7 @@ import {
 import { BPMN_NODE_TYPES } from '../../types/process';
 import { getLayoutMode } from '../../hooks/useBreakpoint';
 import { getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
+import { matchesProcessHierarchyQuery } from '../../utils/processHierarchySearch';
 
 export const ProcessHierarchyNavigator: React.FC = () => {
   const { currentProject } = useProjectStore();
@@ -45,11 +46,7 @@ export const ProcessHierarchyNavigator: React.FC = () => {
 
   // Filtered nodes
   const filteredNodes = currentProject.nodes.filter((node) => {
-    const term = searchTerm.toLowerCase();
-    const matchSearch =
-      node.data.title.toLowerCase().includes(term) ||
-      node.data.standardId.toLowerCase().includes(term) ||
-      (node.data.roleName && node.data.roleName.toLowerCase().includes(term));
+    const matchSearch = matchesProcessHierarchyQuery(node, searchTerm);
 
     if (!matchSearch) return false;
 

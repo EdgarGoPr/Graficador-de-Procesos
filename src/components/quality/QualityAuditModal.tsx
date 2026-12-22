@@ -127,6 +127,7 @@ export const QualityAuditModal: React.FC<QualityAuditModalProps> = ({ isOpen, on
             <div className="text-2xl font-black text-emerald-400 mt-0.5 font-mono">
               {report.suggestionCount}
             </div>
+            <div className="text-[10px] text-emerald-300/80 mt-0.5">Opcionales (no restan puntaje)</div>
           </div>
         </div>
 

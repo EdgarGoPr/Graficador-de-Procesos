@@ -470,12 +470,12 @@ export function runQualityAudit(
     }
   }
 
-  // Calculate Health Score (100 base, -15 critical, -5 warning, -2 suggestion)
+  // Las sugerencias opcionales no restan puntaje ni provocan no conformidad (U16)
   const criticalCount = issues.filter((i) => i.severity === 'CRITICAL').length;
   const warningCount = issues.filter((i) => i.severity === 'WARNING').length;
   const suggestionCount = issues.filter((i) => i.severity === 'SUGGESTION').length;
 
-  let healthScore = 100 - criticalCount * 15 - warningCount * 5 - suggestionCount * 2;
+  let healthScore = 100 - criticalCount * 15 - warningCount * 5;
   if (functionalNodes.length === 0) healthScore = 100;
   healthScore = Math.max(0, Math.min(100, healthScore));
 
@@ -483,7 +483,7 @@ export function runQualityAudit(
   let gradeLabel = 'Excelente Calidad Normativa';
   let gradeColor = '#10B981';
 
-  if (healthScore < 50 || criticalCount > 2) {
+  if (criticalCount > 0 && (healthScore < 50 || criticalCount > 2)) {
     grade = 'CRITICAL';
     gradeLabel = 'No Conforme para Auditoría';
     gradeColor = '#EF4444';
@@ -491,7 +491,7 @@ export function runQualityAudit(
     grade = 'NEEDS_IMPROVEMENT';
     gradeLabel = 'Requiere Correcciones';
     gradeColor = '#F59E0B';
-  } else if (healthScore < 90) {
+  } else if (healthScore < 90 || warningCount > 0) {
     grade = 'GOOD';
     gradeLabel = 'Buena Conformidad Operativa';
     gradeColor = '#3B82F6';

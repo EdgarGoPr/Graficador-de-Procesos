@@ -80,8 +80,8 @@ export interface QualityCheckpointConfig {
 export interface OperationalRiskConfig {
   riskId: string; // e.g. "RSK-01"
   description: string; // e.g. "Caducidad de plazo por omisión de cédula"
-  probability: 'LOW' | 'MEDIUM' | 'HIGH';
-  impact: 'LOW' | 'MEDIUM' | 'HIGH';
+  probability?: 'LOW' | 'MEDIUM' | 'HIGH';
+  impact?: 'LOW' | 'MEDIUM' | 'HIGH';
   mitigatingControl: string; // e.g. "Alerta temprana automatizada en bandeja VUPRA"
   controlType: 'PREVENTIVE' | 'DETECTIVE' | 'CORRECTIVE';
 }

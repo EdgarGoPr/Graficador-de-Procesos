@@ -1536,6 +1536,15 @@ function generateExcel() {
       criteriosAceptacion: '1. getNextSubordinateUnitKind propone Dirección→Gerencia→Área→Oficina→Puesto sin alertas falsas (U7).\n2. Tarjeta de unidad prioriza nombre del área sobre "Sin titular" (U8).\n3. PNG exportado oculta recuadro de selección, evita truncados midiendo altura real y agrega membrete con código, versión y fecha (U9).\n4. OrgChartDeleteModal preselecciona reasignar cuando existen dependientes (U10).\n5. Título de proyecto >= 25 caracteres visibles en >= 1366 px y menú Herramientas con ítems deshabilitados informativos si no hay proyecto abierto (U11, U12) (V 03.15.26).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-172',
+      modulo: 'Métricas de Listado, Navegador, Auditor y Riesgos (U14, U15, U16, U17)',
+      titulo: 'Sincronización de conteo en dashboard, búsqueda sin tildes, sugerencias no punitivas en Auditor y probabilidad/impacto en riesgos',
+      historiaUsuario: 'Como usuario de ProcesStudio, quiero ver el conteo actualizado al volver al dashboard, buscar en el Navegador sin importar tildes, que las sugerencias no penalicen el puntaje del Auditor y cargar probabilidad e impacto en riesgos.',
+      criteriosAceptacion: '1. syncProjectSummaryInList, flushPendingAutoSave y refresh al montar ProjectDashboard mantienen actualizado nodeCount (U14).\n2. matchesProcessHierarchyQuery ignora tildes y mayúsculas en Navegador de jerarquías (U15).\n3. Sugerencias opcionales no restan puntos ni califican No Conforme con 0 críticos en runQualityAudit (U16).\n4. Selectores opcionales de probabilidad e impacto al crear/editar riesgos manteniendo compatibilidad con riesgos previos (U17) (V 03.15.27).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

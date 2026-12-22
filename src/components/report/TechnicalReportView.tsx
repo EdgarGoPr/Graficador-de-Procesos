@@ -1254,7 +1254,9 @@ export const TechnicalReportView: React.FC = () => {
                             {rsk.nodeStandardId} - {rsk.nodeTitle}
                           </td>
                           <td className="p-2.5 text-theme-text-muted print:text-slate-800 leading-snug">{rsk.riskDescription}</td>
-                          <td className="p-2.5 font-mono text-[10px] text-[#F59E0B] font-semibold print:text-slate-700">{rsk.impact}</td>
+                          <td className="p-2.5 font-mono text-[10px] text-[#F59E0B] font-semibold print:text-slate-700">
+                            {rsk.probability ? `P:${rsk.probability}` : ''}{rsk.probability && rsk.impact ? ' / ' : ''}{rsk.impact ? `I:${rsk.impact}` : (!rsk.probability ? 'Sin definir' : '')}
+                          </td>
                           <td className="p-2.5 font-medium text-[#10B981] print:text-emerald-800 leading-snug">
                             {rsk.mitigatingControl}
                           </td>

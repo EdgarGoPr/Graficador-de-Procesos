@@ -23,8 +23,8 @@ export interface RiskControlRow {
   laneName: string;
   riskId: string;
   riskDescription: string;
-  probability: 'LOW' | 'MEDIUM' | 'HIGH';
-  impact: 'LOW' | 'MEDIUM' | 'HIGH';
+  probability?: 'LOW' | 'MEDIUM' | 'HIGH';
+  impact?: 'LOW' | 'MEDIUM' | 'HIGH';
   mitigatingControl: string;
   controlType: 'PREVENTIVE' | 'DETECTIVE' | 'CORRECTIVE';
   itSystem: string;

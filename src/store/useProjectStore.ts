@@ -23,6 +23,7 @@ import { useCanvasStore } from './useCanvasStore';
 import { MasterCatalogsService } from '../services/masterCatalogsService';
 import { apiErrorMessage } from '../services/apiClient';
 import { applyEdgeStyleToProject, migrateProjectEdgeControlPoints } from '../utils/edgeControlPoints';
+import { syncProjectSummaryInList } from '../utils/projectSummarySync';
 
 function notifyError(err: unknown, fallback: string): void {
   useUiStore.getState().showNotification(apiErrorMessage(err, fallback), 'error');
@@ -73,6 +74,7 @@ interface ProjectStoreState {
     iso9001Edition?: Iso9001Edition
   ) => Promise<string>;
   saveCurrentProject: () => Promise<boolean>;
+  flushPendingAutoSave: () => Promise<void>;
   saveProjectAsNewRevision: (options?: SaveRevisionOptions) => Promise<string | null>;
   transitionProcessStatus: (options: {
     targetStatus: ProcessDocStatus;
@@ -255,12 +257,32 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     set({
       currentProject: { ...currentProject, fileName: savedFileName },
+      projectList: syncProjectSummaryInList(get().projectList, { ...currentProject, fileName: savedFileName }),
       lastSavedAt: new Date().toISOString(),
       hasUnsavedChanges: false,
       isSaving: false
     });
     await get().refreshProjectList();
     return true;
+  },
+
+  flushPendingAutoSave: async () => {
+    const hasTimer = Boolean(autoSaveTimeout);
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+      autoSaveTimeout = null;
+    }
+    const { currentProject, hasUnsavedChanges } = get();
+    if (currentProject?.fileName && (hasTimer || hasUnsavedChanges)) {
+      if (await persistSilently(currentProject)) {
+        set({
+          projectList: syncProjectSummaryInList(get().projectList, currentProject),
+          lastSavedAt: new Date().toISOString(),
+          hasUnsavedChanges: false
+        });
+      }
+    }
+    await get().refreshProjectList();
   },
 
   saveProjectAsNewRevision: async (options?: SaveRevisionOptions) => {
@@ -556,16 +578,25 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         .showNotification('Este proceso es de solo lectura (aprobado, vigente o congelado). Creá una nueva revisión para editarlo.', 'warning');
       return;
     }
-    set({ currentProject: project, hasUnsavedChanges: true });
+    set({
+      currentProject: project,
+      projectList: syncProjectSummaryInList(get().projectList, project),
+      hasUnsavedChanges: true
+    });
 
     if (autoSaveTimeout) {
       clearTimeout(autoSaveTimeout);
     }
     autoSaveTimeout = setTimeout(async () => {
+      autoSaveTimeout = null;
       const current = get().currentProject;
       if (current && current.fileName) {
         if (await persistSilently(current)) {
-          set({ lastSavedAt: new Date().toISOString(), hasUnsavedChanges: false });
+          set({
+            projectList: syncProjectSummaryInList(get().projectList, current),
+            lastSavedAt: new Date().toISOString(),
+            hasUnsavedChanges: false
+          });
         }
       }
     }, 800);
@@ -763,6 +794,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     set({
       currentProject: updatedProject,
+      projectList: syncProjectSummaryInList(get().projectList, updatedProject),
       past: newPast,
       future: newFuture,
       canUndo: newPast.length > 0,
@@ -772,9 +804,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     if (autoSaveTimeout) clearTimeout(autoSaveTimeout);
     autoSaveTimeout = setTimeout(async () => {
+      autoSaveTimeout = null;
       if (updatedProject.fileName) {
         if (await persistSilently(updatedProject)) {
-          set({ lastSavedAt: new Date().toISOString(), hasUnsavedChanges: false });
+          set({
+            projectList: syncProjectSummaryInList(get().projectList, updatedProject),
+            lastSavedAt: new Date().toISOString(),
+            hasUnsavedChanges: false
+          });
         }
       }
     }, 800);
@@ -818,6 +855,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     set({
       currentProject: updatedProject,
+      projectList: syncProjectSummaryInList(get().projectList, updatedProject),
       past: newPast,
       future: newFuture,
       canUndo: true,
@@ -827,9 +865,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     if (autoSaveTimeout) clearTimeout(autoSaveTimeout);
     autoSaveTimeout = setTimeout(async () => {
+      autoSaveTimeout = null;
       if (updatedProject.fileName) {
         if (await persistSilently(updatedProject)) {
-          set({ lastSavedAt: new Date().toISOString(), hasUnsavedChanges: false });
+          set({
+            projectList: syncProjectSummaryInList(get().projectList, updatedProject),
+            lastSavedAt: new Date().toISOString(),
+            hasUnsavedChanges: false
+          });
         }
       }
     }, 800);

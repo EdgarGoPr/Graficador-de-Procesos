@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.26`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.27`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.26` (`PST-171`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5, 6** y **`U1`–`U12`** de la **Etapa 7**. Próximo lote final: **`U14`, `U15`, `U16`, `U17` + diagnóstico `U18`**.
+> Documento vivo de ruta técnica de **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar **toda la hoja de ruta pendiente** hasta `V 3.15.27` (`PST-172`).
+> **Estado base en producción (`main`):** **Etapas 4, 5, 6 y 7 completas (`A2`–`A14`, `C8`, `U1`–`U17`)**, más el diagnóstico documentado de **`U18`**.
 
 ---
 
@@ -30,9 +30,9 @@
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
 | **5. Archivos de salida** | ✅ Completada (`C8`, `A6`, `A9`, `A8`, `A7`) | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | ✅ Completada (`A2`, `A12`, `A11`) | Staff con dependientes, plantilla empresa y simulador realista |
-| **7. Usabilidad** | `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* *(ya completados: `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`)* | Aprobación individual de cada punto en el navegador |
+| **7. Usabilidad** | ✅ Completada (`U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`) + diagnóstico `U18` | Validación manual en navegador y `U18` (mouse/táctil) |
 
-**Total pendiente:** **4 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **0 puntos de implementación** (`U18` queda diagnosticado para prueba manual con mouse y pantalla táctil sin modificar el código).
 
 ---
 
@@ -56,18 +56,16 @@
 
 ---
 
-### 3.4. Etapa 7 — Usabilidad (`U`, Lotes 1 y 2 completados: `U1`–`U12`)
+### 3.4. Etapa 7 — Usabilidad (`U`, ✅ Completa en `V 3.15.25`–`V 3.15.27`)
 
 - ✅ Completados en `V 3.15.25` (`PST-170`): **`U1`**, **`U2`**, **`U4`** ([flowStitchingU4.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/flowStitchingU4.test.ts)), **`U5`** y **`U6`**.
 - ✅ Completados en `V 3.15.26` (`PST-171`): **`U7`**, **`U8`**, **`U9`** ([orgChartExportU9.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/orgChartExportU9.test.ts)), **`U10`**, **`U11`** y **`U12`**.
+- ✅ Completados en `V 3.15.27` (`PST-172`): **`U14`** ([projectSummarySyncU14.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/projectSummarySyncU14.test.ts)), **`U15`** ([processHierarchy.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/processHierarchy.test.ts)), **`U16`** ([raciSipocAuditor.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/raciSipocAuditor.test.ts)) y **`U17`** ([operationalRiskU17.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/operationalRiskU17.test.ts)).
 
-| ID | Qué ocurre hoy | Qué falta implementar |
-| --- | --- | --- |
-| **`U14`** | El listado de proyectos mostró 0 figuras en un proyecto recién editado hasta recargar a mano | Refrescar el conteo y métricas del proyecto al volver al listado |
-| **`U15`** | El Navegador de jerarquías distingue tildes (`Administracion` ≠ `Administración`) | Búsqueda insensible a tildes y mayúsculas en el Navegador |
-| **`U16`** | El Auditor calificó 49/100 y «No conforme» con 0 errores y solo advertencia menor | Separar las sugerencias opcionales para que no resten puntaje ni determinen no conformidad |
-| **`U17`** | Los riesgos operativos no permiten indicar probabilidad ni impacto | Agregar `probabilidad` e `impacto` como campos opcionales en riesgos (compatibles con riesgos guardados) |
-| **`U18`** *(solo diagnóstico)* | Botón «+» junto a una figura falló en clics automatizados pero respondió por código | Probar manualmente con mouse y pantalla táctil en producción; **solo corregir si realmente falla en interacción humana** |
+#### Diagnóstico `U18` *(sin edición de código — pendiente solo de prueba humana en navegador)*
+- **Archivo analizado:** [QuickAddNodeToolbar.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/canvas/QuickAddNodeToolbar.tsx) (`L72–L125`).
+- **Causa técnica encontrada:** El botón «+» abre el menú radial (`isRadialOpen = true`) exclusivamente dentro de `onPointerDown` (con `e.preventDefault()`, `e.stopPropagation()` y `setPointerCapture`), y **no define manejador `onClick`**.
+- **Por qué falló en clics automatizados pero respondió por código:** un `.click()` sintético o automatizado que no dispara previamente un evento `pointerdown` no activa `onPointerDown`, mientras que un clic humano de mouse o toque real en pantalla táctil sí dispara `pointerdown`. **No se modificó código** según lo solicitado: probar con mouse y pantalla táctil reales; si responde bien, queda cerrado sin cambios (y si falla en algún dispositivo táctil, bastaría agregar respaldo con teclado/click sin interferir el arrastre).
 
 ---
 
