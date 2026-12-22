@@ -3,7 +3,7 @@ import { auditOrgChartQuality, levenshteinDistance } from '../src/services/orgCh
 import type { OrgChartNode } from '../src/types/orgChart';
 
 describe('Validador de Calidad de Datos en Organigramas (PST-137)', () => {
-  it('detecta titular/dotación faltante, espacios extra, duplicados, ortografía en cargos, Staff con hijos, jerarquía invertida y múltiples raíces', () => {
+  it('detecta titular/dotación faltante, espacios extra, duplicados, ortografía en cargos, jerarquía invertida y múltiples raíces sin marcar Staff con hijos como error (A2)', () => {
     const nodes: OrgChartNode[] = [
       {
         id: 'r1',
@@ -65,12 +65,12 @@ describe('Validador de Calidad de Datos en Organigramas (PST-137)', () => {
     const report = auditOrgChartQuality(nodes);
     const titles = report.findings.map((f) => `${f.title} | ${f.detail}`);
 
-    expect(report.counts.error).toBeGreaterThanOrEqual(1);
+    expect(report.counts.error).toBe(0);
     expect(report.counts.warning).toBeGreaterThanOrEqual(4);
     expect(report.counts.info).toBeGreaterThanOrEqual(1);
 
     expect(titles.some((t) => t.includes('Más de una unidad raíz'))).toBe(true);
-    expect(titles.some((t) => t.includes('Staff con subordinados'))).toBe(true);
+    expect(titles.some((t) => t.includes('Staff con subordinados'))).toBe(false);
     expect(titles.some((t) => t.includes('Niveles jerárquicos desordenados'))).toBe(true);
     expect(titles.some((t) => t.includes('Nombre de unidad duplicado'))).toBe(true);
     expect(titles.some((t) => t.includes('Espacios innecesarios'))).toBe(true);

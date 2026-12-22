@@ -114,9 +114,13 @@ describe('Historial Undo/Redo y Reglas de Store en Organigramas (PST-134)', () =
     expect(staff?.code).toBe('STF-01');
     expect(staff?.roleTitle).toBe('Asesor/a');
 
-    // Regla: Staff no puede tener subordinados ni usarse como superior
-    expect(useOrgChartStore.getState().addUnitNode(staff!.id, 'DEPARTMENT', false)).toBeNull();
-    expect(useOrgChartStore.getState().reparentUnitNode(dept!.id, staff!.id)).toBe(false);
+    // Regla A2: Puesto/Cargo no puede tener subordinados ni usarse como superior; Staff sí puede
+    const posId = useOrgChartStore.getState().addUnitNode('org_root', 'POSITION', false);
+    expect(posId).toBeTruthy();
+    expect(useOrgChartStore.getState().addUnitNode(posId!, 'DEPARTMENT', false)).toBeNull();
+    expect(useOrgChartStore.getState().reparentUnitNode(dept!.id, posId!)).toBe(false);
+    expect(useOrgChartStore.getState().reparentUnitNode(dept!.id, staff!.id)).toBe(true);
+    expect(useOrgChartStore.getState().reparentUnitNode(dept!.id, 'org_root')).toBe(true);
 
     // 2. Editar, mover, cambiar orientación
     useOrgChartStore.getState().updateUnitNode(dept!.id, { name: 'Gerencia de Datos' }, 'edit-dept');

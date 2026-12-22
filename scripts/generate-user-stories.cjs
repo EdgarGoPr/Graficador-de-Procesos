@@ -1491,6 +1491,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Constructor OOXML puro (docxPackageBuilder.ts) generando archivo ZIP .docx estándar ECMA-376.\n2. Incluye diagrama principal y subprocesos embebidos en word/media/, tablas editables con SLA, SIPOC, RACI, riesgos, historial y firmas.\n3. Validado con mammoth en docxRealExportA7.test.ts sin errores de apertura (V 03.15.21).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-167',
+      modulo: 'Organigramas — Unidades Staff (A2)',
+      titulo: 'Subordinados en áreas Staff con layout sin superposición en TB, LR y PNG',
+      historiaUsuario: 'Como responsable organizacional, quiero agregar áreas dependientes debajo de una unidad Staff y elegirla como superior manteniendo su conector punteado lateral, para modelar gerencias o direcciones con equipos asesores.',
+      criteriosAceptacion: '1. canBeParentUnit admite STAFF (manteniendo bloqueado POSITION).\n2. Botones de subordinados habilitados en OrgUnitNode y OrgChartPropertiesPanel.\n3. layoutOrgChartNodes ubica subárboles bajo Staff sin solapes en TB, LR ni PNG sin alterar organigramas sin hijos en Staff.\n4. Validado en orgChartLayout.test.ts (V 03.15.22).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

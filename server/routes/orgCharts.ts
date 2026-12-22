@@ -37,18 +37,14 @@ function findOrgStructureIssues(nodes: any[]): string[] {
   }
   for (const n of nodes) {
     const isStaff = Boolean(n.isStaff || n.unitKind === 'STAFF');
-    if (isStaff && nodes.some((c) => c.parentId === n.id)) {
-      issues.push(`${n.code} (${n.name}) es Staff con subordinados.`);
-    }
     if (!n.parentId) continue;
     const parent = byId.get(n.parentId);
     if (!parent) continue;
-    const parentIsStaff = Boolean(parent.isStaff || parent.unitKind === 'STAFF');
-    if (parentIsStaff || parent.unitKind === 'POSITION') {
-      issues.push(`${n.code} depende de ${parent.code} (Staff o Puesto/Cargo).`);
+    if (parent.unitKind === 'POSITION') {
+      issues.push(`${n.code} depende de ${parent.code} (Puesto/Cargo).`);
       continue;
     }
-    if (!isStaff) {
+    if (!isStaff && !Boolean(parent.isStaff || parent.unitKind === 'STAFF')) {
       const pRank = ORG_HIERARCHY_RANK[parent.unitKind] ?? 0;
       const cRank = ORG_HIERARCHY_RANK[n.unitKind] ?? 0;
       if (pRank <= cRank) {
@@ -752,41 +748,41 @@ export function registerOrgChartRoutes(router: Router): void {
 
     const baseData = isPromotingApprovedToEffective
       ? {
-          ...prevData,
-          status: 'EFFECTIVE' as const,
-          effectiveDate,
-          approvedBy,
-          approvedAt,
-          changeReason: effectiveChangeReason || prevData.changeReason || 'Puesta en vigencia',
-          updatedAt: now
-        }
+        ...prevData,
+        status: 'EFFECTIVE' as const,
+        effectiveDate,
+        approvedBy,
+        approvedAt,
+        changeReason: effectiveChangeReason || prevData.changeReason || 'Puesta en vigencia',
+        updatedAt: now
+      }
       : {
-          ...incoming,
-          schemaVersion: '1.0.0',
-          id,
-          code: effectiveCode,
-          title: validated.title,
-          organizationName: validated.organizationName,
-          scopeUnit: validated.scopeUnit,
-          layoutDirection: validated.layoutDirection,
-          version: nextVersion,
-          status: validated.status,
-          authorName: validated.authorName || curRow.author_name || user.full_name,
-          preparedBy: validated.preparedBy || prevData.preparedBy || validated.authorName || user.full_name,
-          preparedByUserId: prevData.preparedByUserId || curRow.owner_user_id || user.id,
-          reviewedBy,
-          reviewedAt,
-          approvedBy,
-          approvedAt,
-          effectiveDate,
-          changeReason: effectiveChangeReason,
-          preventSelfApproval: validated.preventSelfApproval,
-          blockApprovalWithWarnings: validated.blockApprovalWithWarnings,
-          ownerUserId: access.ownerUserId,
-          codeCounters: validated.codeCounters,
-          updatedAt: now,
-          nodes: validated.nodes
-        };
+        ...incoming,
+        schemaVersion: '1.0.0',
+        id,
+        code: effectiveCode,
+        title: validated.title,
+        organizationName: validated.organizationName,
+        scopeUnit: validated.scopeUnit,
+        layoutDirection: validated.layoutDirection,
+        version: nextVersion,
+        status: validated.status,
+        authorName: validated.authorName || curRow.author_name || user.full_name,
+        preparedBy: validated.preparedBy || prevData.preparedBy || validated.authorName || user.full_name,
+        preparedByUserId: prevData.preparedByUserId || curRow.owner_user_id || user.id,
+        reviewedBy,
+        reviewedAt,
+        approvedBy,
+        approvedAt,
+        effectiveDate,
+        changeReason: effectiveChangeReason,
+        preventSelfApproval: validated.preventSelfApproval,
+        blockApprovalWithWarnings: validated.blockApprovalWithWarnings,
+        ownerUserId: access.ownerUserId,
+        codeCounters: validated.codeCounters,
+        updatedAt: now,
+        nodes: validated.nodes
+      };
 
     const nextData = {
       ...baseData,

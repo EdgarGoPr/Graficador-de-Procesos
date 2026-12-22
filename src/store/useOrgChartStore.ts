@@ -757,7 +757,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       if (parent && !canBeParentUnit(parent)) {
         useUiStore
           .getState()
-          .showNotification('Una unidad Staff o Puesto no puede tener subordinados de línea.', 'warning');
+          .showNotification('Un Puesto / Cargo no puede tener subordinados de línea.', 'warning');
         return null;
       }
     }
@@ -894,7 +894,7 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
       if (targetParent && !canBeParentUnit(targetParent)) {
         useUiStore
           .getState()
-          .showNotification('Una unidad Staff o Puesto / Cargo no puede tener subordinados.', 'warning');
+          .showNotification('Un Puesto / Cargo no puede tener subordinados.', 'warning');
         return false;
       }
     }

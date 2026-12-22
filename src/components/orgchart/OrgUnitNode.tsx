@@ -43,9 +43,8 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
         minHeight: 124,
         borderColor: selected ? accent : undefined
       }}
-      className={`relative rounded-xl bg-theme-surface border-2 transition-all shadow-lg select-none overflow-visible ${
-        selected ? 'ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl' : 'border-theme-border hover:border-theme-accent/50'
-      } ${isStaff ? 'border-dashed' : ''}`}
+      className={`relative rounded-xl bg-theme-surface border-2 transition-all shadow-lg select-none overflow-visible ${selected ? 'ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl' : 'border-theme-border hover:border-theme-accent/50'
+        } ${isStaff ? 'border-dashed' : ''}`}
     >
       {/* Top color bar */}
       <div style={{ backgroundColor: accent }} className="h-1.5 w-full rounded-t-[10px]" />
@@ -92,9 +91,8 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
             </span>
             <span
               title={node.name || 'Sin nombre'}
-              className={`text-[11px] font-semibold flex items-start gap-1 min-w-0 flex-1 ${
-                !node.name?.trim() ? 'text-rose-500 font-bold' : 'text-theme-text-muted'
-              }`}
+              className={`text-[11px] font-semibold flex items-start gap-1 min-w-0 flex-1 ${!node.name?.trim() ? 'text-rose-500 font-bold' : 'text-theme-text-muted'
+                }`}
             >
               {isStaff ? (
                 <ShieldCheck className="w-3 h-3 text-purple-400 shrink-0 mt-0.5" />
@@ -163,7 +161,7 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
       </div>
 
       {/* Quick Add Buttons when selected */}
-      {selected && d.canEdit && !isStaff && (
+      {selected && d.canEdit && node.unitKind !== 'POSITION' && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}

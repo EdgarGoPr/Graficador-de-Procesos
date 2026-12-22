@@ -618,8 +618,8 @@ const OrgChartEditorInner: React.FC = () => {
               canEdit
                 ? 'Agregar nueva unidad raíz'
                 : isDocLocked
-                ? 'Solo lectura en Aprobado/Vigente: usá Nueva revisión'
-                : 'Sin permiso de edición'
+                  ? 'Solo lectura en Aprobado/Vigente: usá Nueva revisión'
+                  : 'Sin permiso de edición'
             }
             className="flex items-center gap-1 px-2.5 py-1.5 min-h-11 lg:min-h-0 rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
           >
@@ -984,7 +984,7 @@ const OrgChartEditorInner: React.FC = () => {
               if (!canBeParentUnit(target) || wouldCreateCycle(currentOrgChart.nodes, node.id, target.id)) {
                 moveUnitPosition(node.id, originPos, false);
                 showNotification(
-                  'No podés asignar esa unidad como superior jerárquico (Staff, Puesto o descendiente).',
+                  'No podés asignar un Puesto / Cargo o descendiente como superior jerárquico.',
                   'warning'
                 );
                 return;

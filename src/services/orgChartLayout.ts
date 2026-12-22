@@ -38,9 +38,9 @@ export function isStaffNode(node: Pick<OrgChartNode, 'isStaff' | 'unitKind'>): b
   return Boolean(node.isStaff || node.unitKind === 'STAFF');
 }
 
-/** Solo unidades de mando de línea (ni Staff ni Puesto/Cargo) pueden tener subordinados. */
+/** Solo unidades organizativas o Staff (no Puesto/Cargo) pueden tener subordinados. */
 export function canBeParentUnit(node: Pick<OrgChartNode, 'isStaff' | 'unitKind'>): boolean {
-  return !isStaffNode(node) && node.unitKind !== 'POSITION';
+  return node.unitKind !== 'POSITION';
 }
 
 export function formatParentOptionLabel(node: OrgChartNode): string {
@@ -150,11 +150,11 @@ export function getOrgChartStructureWarnings(nodes: OrgChartNode[]): OrgStructur
     const parent = byId.get(n.parentId);
     if (!parent) continue;
 
-    if (isStaffNode(parent) && !isStaffNode(n)) {
+    if (parent.unitKind === 'POSITION') {
       warnings.push({
-        code: 'STAFF_WITH_CHILDREN',
+        code: 'HIERARCHY_ORDER',
         nodeId: n.id,
-        message: `«${n.code} ${n.name}» depende de la unidad Staff «${parent.code} ${parent.name}» (un Staff no debería tener subordinados de línea).`
+        message: `«${n.code} ${n.name}» depende de «${parent.code} ${parent.name}» (Puesto / Cargo).`
       });
       continue;
     }
@@ -229,6 +229,7 @@ interface TreeMetrics {
   staff: OrgChartNode[];
   regular: OrgChartNode[];
   staffSpan: number;
+  staffSubW: number;
   childrenSpan: number;
 }
 
@@ -273,26 +274,44 @@ export function layoutOrgChartNodes(
     const regular = rawChildren.filter((c) => !isStaffNode(c));
 
     if (direction === 'TB') {
+      const staffMetrics = staff.map((s) => measure(s.id, nextSeen));
       const staffGroupH =
-        staff.length > 0 ? staff.length * ORG_NODE_HEIGHT + (staff.length - 1) * STAFF_STACK_GAP : 0;
-      const staffBlockW = staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X + ORG_NODE_WIDTH : ORG_NODE_WIDTH;
+        staffMetrics.length > 0
+          ? staffMetrics.reduce((acc, sm) => acc + sm.height, 0) + (staffMetrics.length - 1) * STAFF_STACK_GAP
+          : 0;
+      const staffSubW =
+        staffMetrics.length > 0 ? Math.max(...staffMetrics.map((sm) => sm.width)) : ORG_NODE_WIDTH;
+      const staffBlockW = staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X + staffSubW : ORG_NODE_WIDTH;
       const regularWidths = regular.map((c) => measure(c.id, nextSeen).width);
       const childrenWidth =
         regular.length > 0 ? regularWidths.reduce((a, b) => a + b, 0) + (regular.length - 1) * H_GAP : 0;
 
-      // En TB, el Staff queda lateral a la derecha de su superior y centrado verticalmente hacia el siguiente nivel.
+      // En TB, el Staff queda lateral a la derecha de su superior y sus subordinados (si existen) debajo del Staff.
       const width = Math.max(ORG_NODE_WIDTH, staffBlockW, childrenWidth);
       const verticalGap = staff.length > 0 ? staffGroupH + STAFF_GAP_Y * 2 : regular.length > 0 ? V_GAP : 0;
       const maxChildH = regular.reduce((m, c) => Math.max(m, measure(c.id, nextSeen).height), 0);
       const height = ORG_NODE_HEIGHT + verticalGap + (regular.length > 0 ? maxChildH : 0);
 
-      const m: TreeMetrics = { width, height, staff, regular, staffSpan: staffGroupH, childrenSpan: childrenWidth };
+      const m: TreeMetrics = {
+        width,
+        height,
+        staff,
+        regular,
+        staffSpan: staffGroupH,
+        staffSubW,
+        childrenSpan: childrenWidth
+      };
       metrics.set(nodeId, m);
       return m;
     } else {
       // Dirección LR (izquierda a derecha): Staff debajo de su superior y a mitad de camino horizontal hacia hijos.
+      const staffMetrics = staff.map((s) => measure(s.id, nextSeen));
       const staffGroupH =
-        staff.length > 0 ? staff.length * ORG_NODE_HEIGHT + (staff.length - 1) * STAFF_STACK_GAP : 0;
+        staffMetrics.length > 0
+          ? staffMetrics.reduce((acc, sm) => acc + sm.height, 0) + (staffMetrics.length - 1) * STAFF_STACK_GAP
+          : 0;
+      const staffSubW =
+        staffMetrics.length > 0 ? Math.max(...staffMetrics.map((sm) => sm.width)) : ORG_NODE_WIDTH;
       const staffBlockH = staff.length > 0 ? ORG_NODE_HEIGHT + STAFF_GAP_Y + staffGroupH : ORG_NODE_HEIGHT;
       const regularHeights = regular.map((c) => measure(c.id, nextSeen).height);
       const childrenHeight =
@@ -300,11 +319,19 @@ export function layoutOrgChartNodes(
 
       const height = Math.max(ORG_NODE_HEIGHT, staffBlockH, childrenHeight);
       const horizontalGap =
-        staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X * 2 : regular.length > 0 ? V_GAP : 0;
+        staff.length > 0 ? staffSubW + STAFF_GAP_X * 2 : regular.length > 0 ? V_GAP : 0;
       const maxChildW = regular.reduce((m, c) => Math.max(m, measure(c.id, nextSeen).width), 0);
       const width = ORG_NODE_WIDTH + horizontalGap + (regular.length > 0 ? maxChildW : 0);
 
-      const m: TreeMetrics = { width, height, staff, regular, staffSpan: staffGroupH, childrenSpan: childrenHeight };
+      const m: TreeMetrics = {
+        width,
+        height,
+        staff,
+        regular,
+        staffSpan: staffGroupH,
+        staffSubW,
+        childrenSpan: childrenHeight
+      };
       metrics.set(nodeId, m);
       return m;
     }
@@ -316,7 +343,7 @@ export function layoutOrgChartNodes(
 
   const placeTB = (nodeId: string, boxLeft: number, top: number) => {
     const m = metrics.get(nodeId)!;
-    const staffBlockW = m.staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X + ORG_NODE_WIDTH : ORG_NODE_WIDTH;
+    const staffBlockW = m.staff.length > 0 ? ORG_NODE_WIDTH + STAFF_GAP_X + m.staffSubW : ORG_NODE_WIDTH;
     const idealCenteredParentX = boxLeft + (m.width - ORG_NODE_WIDTH) / 2;
     const maxSafeParentX = boxLeft + m.width - staffBlockW;
     const parentX = Math.round(Math.min(idealCenteredParentX, maxSafeParentX));
@@ -328,8 +355,9 @@ export function layoutOrgChartNodes(
       let staffY = top + ORG_NODE_HEIGHT + STAFF_GAP_Y;
       const staffX = parentX + ORG_NODE_WIDTH + STAFF_GAP_X;
       for (const s of m.staff) {
-        positions.set(s.id, { x: Math.round(staffX), y: Math.round(staffY) });
-        staffY += ORG_NODE_HEIGHT + STAFF_STACK_GAP;
+        const sm = metrics.get(s.id)!;
+        placeTB(s.id, staffX, staffY);
+        staffY += sm.height + STAFF_STACK_GAP;
       }
       childTop = top + ORG_NODE_HEIGHT + m.staffSpan + STAFF_GAP_Y * 2;
     }
@@ -356,10 +384,11 @@ export function layoutOrgChartNodes(
       const staffLeft = left + ORG_NODE_WIDTH + STAFF_GAP_X;
       let staffY = parentY + ORG_NODE_HEIGHT + STAFF_GAP_Y;
       for (const s of m.staff) {
-        positions.set(s.id, { x: Math.round(staffLeft), y: Math.round(staffY) });
-        staffY += ORG_NODE_HEIGHT + STAFF_STACK_GAP;
+        const sm = metrics.get(s.id)!;
+        placeLR(s.id, staffLeft, staffY);
+        staffY += sm.height + STAFF_STACK_GAP;
       }
-      childLeft = left + ORG_NODE_WIDTH + ORG_NODE_WIDTH + STAFF_GAP_X * 2;
+      childLeft = left + ORG_NODE_WIDTH + m.staffSubW + STAFF_GAP_X * 2;
     }
 
     let cursorY = boxTop + (m.height - m.childrenSpan) / 2;

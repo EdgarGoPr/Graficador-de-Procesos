@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.22 – Unidades Staff con Subordinados sin Superposición en Vertical, Horizontal y PNG (`A2` · 2026-12-22) · `PST-167`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 6 — Alcance para Empresas** (`fix`) para admitir dependientes debajo de áreas Staff conservando su ubicación lateral y conector punteado.
+
+**Qué cambió**
+- **Reglas de parentesco (`orgChartLayout.ts`, `useOrgChartStore.ts`, `OrgChartEditor.tsx`, `server/routes/orgCharts.ts`):** `canBeParentUnit` habilita las unidades `STAFF` como superiores jerárquicos (solo `POSITION` queda excluido) y elimina la advertencia/bloqueo de Staff con hijos.
+- **Botones de árbol (`OrgChartPropertiesPanel.tsx`, `OrgUnitNode.tsx`):** habilita **Subordinado**, **Staff / Asesor** y **Par (mismo nivel)** en las tarjetas y panel de unidades Staff.
+- **Layout recursivo (`orgChartLayout.ts`):** `layoutOrgChartNodes` mide y posiciona recursivamente subárboles bajo unidades Staff tanto en `TB` como en `LR` con línea normal hacia sus dependientes, manteniendo intacta la distribución de organigramas sin hijos en Staff.
+- **Tests (`tests-client/orgChartLayout.test.ts`):** valida `canBeParentUnit` y `STF-01` con 2 subordinados sin solapes en `TB` y `LR`.
+
 ## 3.15.21 – Exportador Word Real `.docx` con Diagramas, Tablas Editables, Subprocesos, SIPOC, RACI e Historial (`A7` · 2026-12-22) · `PST-166`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** cerrando la **Etapa 5 — Archivos de salida** (`fix`) para generar un paquete OOXML `.docx` real en lugar de un HTML disfrazado como `.doc`.

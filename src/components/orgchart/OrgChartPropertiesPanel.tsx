@@ -382,12 +382,12 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
-                      disabled={selectedIsStaff}
+                      disabled={selectedNode.unitKind === 'POSITION'}
                       onClick={() => addUnitNode(selectedNode.id, 'DEPARTMENT', false)}
                       aria-label={`Agregar subordinado a ${selectedNode.code} ${selectedNode.name}`}
                       title={
-                        selectedIsStaff
-                          ? 'Una unidad Asesoría / Staff no puede tener subordinados de línea'
+                        selectedNode.unitKind === 'POSITION'
+                          ? 'Un Puesto / Cargo no puede tener subordinados'
                           : 'Agregar unidad subordinada'
                       }
                       className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -397,12 +397,12 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     </button>
                     <button
                       type="button"
-                      disabled={selectedIsStaff}
+                      disabled={selectedNode.unitKind === 'POSITION'}
                       onClick={() => addUnitNode(selectedNode.id, 'STAFF', true)}
                       aria-label={`Agregar Staff o Asesor a ${selectedNode.code} ${selectedNode.name}`}
                       title={
-                        selectedIsStaff
-                          ? 'Una unidad Asesoría / Staff no puede tener subordinados'
+                        selectedNode.unitKind === 'POSITION'
+                          ? 'Un Puesto / Cargo no puede tener asesoría subordinada'
                           : 'Agregar asesoría / Staff lateral'
                       }
                       className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-400 border border-purple-500/40 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -412,15 +412,10 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     </button>
                     <button
                       type="button"
-                      disabled={selectedIsStaff}
-                      onClick={() => addUnitNode(selectedNode.parentId, selectedNode.unitKind, false)}
+                      onClick={() => addUnitNode(selectedNode.parentId, selectedNode.unitKind, selectedIsStaff)}
                       aria-label={`Agregar par al mismo nivel que ${selectedNode.code} ${selectedNode.name}`}
-                      title={
-                        selectedIsStaff
-                          ? 'El botón Par de línea está deshabilitado para unidades Staff'
-                          : 'Agregar unidad par al mismo nivel'
-                      }
-                      className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      title="Agregar unidad par al mismo nivel"
+                      className="flex items-center justify-center gap-1 px-2.5 py-2 max-lg:min-h-[44px] rounded-xl bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border border-theme-border text-xs font-semibold cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Par (mismo nivel)</span>
@@ -582,11 +577,10 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     disabled={!canEdit}
                     value={selectedNode.parentId || ''}
                     onChange={(e) => reparentUnitNode(selectedNode.id, e.target.value || null)}
-                    className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${
-                      isCurrentParentDisallowed
-                        ? 'border-amber-500/70 focus:border-amber-400'
-                        : 'border-theme-border focus:border-theme-accent'
-                    }`}
+                    className={`w-full px-3 py-2 rounded-xl bg-theme-surface-subtle border text-xs text-theme-text focus:outline-none disabled:opacity-60 ${isCurrentParentDisallowed
+                      ? 'border-amber-500/70 focus:border-amber-400'
+                      : 'border-theme-border focus:border-theme-accent'
+                      }`}
                   >
                     <option value="">(Nivel raíz / sin superior)</option>
                     {isCurrentParentDisallowed && currentParentNode && (
@@ -602,7 +596,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   </select>
                   {isCurrentParentDisallowed && currentParentNode && (
                     <p className="mt-1 text-[10px] font-medium text-amber-400 leading-tight">
-                      Depende de {currentParentNode.code} (Asesoría/Staff o Puesto/Cargo). Conviene reasignarlo a una unidad de línea.
+                      Depende de {currentParentNode.code} (Puesto / Cargo). Conviene reasignarlo a una unidad organizativa.
                     </p>
                   )}
                 </div>
@@ -925,14 +919,13 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                   </span>
                   <div className="px-2.5 py-2 rounded-xl bg-theme-surface-subtle/60 border border-theme-border text-[11px] text-theme-text truncate">
                     {currentOrgChart.approvedBy
-                      ? `${currentOrgChart.approvedBy}${
-                          currentOrgChart.approvedAt
-                            ? ` · ${formatOrgDateTime24h(currentOrgChart.approvedAt)}`
-                            : ''
-                        }`
+                      ? `${currentOrgChart.approvedBy}${currentOrgChart.approvedAt
+                        ? ` · ${formatOrgDateTime24h(currentOrgChart.approvedAt)}`
+                        : ''
+                      }`
                       : currentOrgChart.status === 'APPROVED' || currentOrgChart.status === 'EFFECTIVE'
-                      ? 'Sin aprobador registrado'
-                      : 'Pendiente'}
+                        ? 'Sin aprobador registrado'
+                        : 'Pendiente'}
                   </div>
                 </div>
               </div>

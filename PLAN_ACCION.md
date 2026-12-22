@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.21`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.22`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.21` (`PST-166`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4 y 5**. Próximo punto: **`A2`** (*Subordinados en áreas Staff — Organigramas*) iniciando **Etapa 6 — Alcance para Empresas**.
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.22` (`PST-167`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5** y **`A2`** de la **Etapa 6**. Próximo punto: **`A12`** (*Plantillas para Empresas en Organigramas*).
 
 ---
 
@@ -29,10 +29,10 @@
 | --- | --- | --- |
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
 | **5. Archivos de salida** | ✅ Completada (`C8`, `A6`, `A9`, `A8`, `A7`) | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
-| **6. Alcance para empresas** | `A2`, `A12`, `A11` | Aprobación individual de Staff con dependientes, plantilla empresa y simulador |
+| **6. Alcance para empresas** | `A12`, `A11` *(ya completado: `A2`)* | Plantilla empresa y simulador |
 | **7. Usabilidad** | `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **19 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **18 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -53,12 +53,7 @@
 ### 3.3. Etapa 6 — Alcance para Empresas (`A2 → A12 → A11`)
 
 #### `A2` · Subordinados en áreas Staff (Organigramas)
-- **Problema actual:** las unidades de tipo Staff tienen deshabilitados los botones para agregar dependientes y están excluidas de las opciones de superior jerárquico.
-- **Objetivo:**
-  - Permitir agregar dependientes debajo de una unidad Staff y poder elegirla como superior.
-  - Conservar la posición lateral y conector punteado de la unidad Staff, conectando a sus dependientes con línea normal y sin superposición en vertical, horizontal ni exportación PNG.
-- **Límites:** no alterar el layout de organigramas que no tengan dependientes bajo unidades Staff.
-- **Criterio de aceptación:** `STF-01` admite dos subordinados visibles sin superposición en ambas orientaciones y en PNG.
+- **Estado:** ✅ Completado en `V 3.15.22` (`PST-167`). `canBeParentUnit` admite `STAFF`, botones habilitados en tarjeta y panel, `layoutOrgChartNodes` ubica subárboles bajo Staff sin solapes en `TB`, `LR` y PNG manteniendo intactos los árboles sin hijos en Staff. Validado en [orgChartLayout.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/orgChartLayout.test.ts).
 
 #### `A12` · Plantillas para Empresas en Organigramas
 - **Problema actual:** la plantilla de organigrama carga estructura y textos de organismo público (*Mesa de Entradas*, *resoluciones*, *trámites*) y al renombrar un área queda descripción pública oculta.

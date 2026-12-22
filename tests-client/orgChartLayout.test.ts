@@ -141,8 +141,8 @@ describe('Motor de Layout de Organigramas (PST-129)', () => {
     const counters = seedCodeCounters(nodes, { UO: 7 });
     expect(nextOrgUnitCode(nodes, 'DEPARTMENT', false, counters)).toBe('UO-08');
 
-    // Exclusión de Staff y Puesto como superiores + etiqueta enriquecida
-    expect(canBeParentUnit(nodes[3])).toBe(false);
+    // A2: Staff admite subordinados (Puesto/Cargo sigue bloqueado) + etiqueta enriquecida
+    expect(canBeParentUnit(nodes[3])).toBe(true);
     expect(canBeParentUnit(nodes[4])).toBe(false);
     expect(canBeParentUnit(nodes[0])).toBe(true);
     expect(formatParentOptionLabel(nodes[4])).toBe('CRG-01 — pos · F. Martínez (Empleado)');
@@ -161,5 +161,42 @@ describe('Motor de Layout de Organigramas (PST-129)', () => {
     expect(wouldCreateOrgChartCycle('A', 'A', chartMap)).toBe(true);
     expect(wouldCreateOrgChartCycle('C', 'A', chartMap)).toBe(true);
     expect(wouldCreateOrgChartCycle('A', 'C', chartMap)).toBe(false);
+  });
+
+  it('A2: STF-01 conserva su posición lateral y ubica dos subordinados sin superposición en TB y LR', () => {
+    const withoutKids: OrgChartNode[] = [
+      unit('root', 'UO-01', null),
+      unit('stf', 'STF-01', 'root', true),
+      unit('d1', 'UO-02', 'root')
+    ];
+    const baselineTB = layoutOrgChartNodes(withoutKids, 'TB');
+
+    const withKids: OrgChartNode[] = [
+      unit('root', 'UO-01', null),
+      unit('stf', 'STF-01', 'root', true),
+      unit('stf_sub1', 'UO-05', 'stf', false),
+      unit('stf_sub2', 'UO-06', 'stf', false),
+      unit('d1', 'UO-02', 'root'),
+      unit('d2', 'UO-03', 'root')
+    ];
+
+    const tb = layoutOrgChartNodes(withKids, 'TB');
+    expect(findOrgNodeOverlaps(tb)).toEqual([]);
+    const tbMap = new Map(tb.map((n) => [n.id, n.position]));
+    expect(tbMap.get('stf')!.x).toBeGreaterThanOrEqual(tbMap.get('root')!.x + 240);
+    expect(tbMap.get('stf_sub1')!.y).toBeGreaterThan(tbMap.get('stf')!.y + 124);
+    expect(tbMap.get('stf_sub2')!.y).toBeGreaterThan(tbMap.get('stf')!.y + 124);
+    expect(tbMap.get('d1')!.y).toBeGreaterThan(tbMap.get('stf_sub1')!.y + 124);
+    expect(getOrgChartStructureWarnings(withKids).some((w) => w.code === 'STAFF_WITH_CHILDREN')).toBe(false);
+
+    // Regresion Cero: sin hijos en Staff, el layout no cambia
+    expect(findOrgNodeOverlaps(baselineTB)).toEqual([]);
+
+    const lr = layoutOrgChartNodes(withKids, 'LR');
+    expect(findOrgNodeOverlaps(lr)).toEqual([]);
+    const lrMap = new Map(lr.map((n) => [n.id, n.position]));
+    expect(lrMap.get('stf')!.y).toBeGreaterThanOrEqual(lrMap.get('root')!.y + 124);
+    expect(lrMap.get('stf_sub1')!.x).toBeGreaterThanOrEqual(lrMap.get('stf')!.x + 240);
+    expect(lrMap.get('d1')!.x).toBeGreaterThanOrEqual(lrMap.get('stf_sub1')!.x + 240);
   });
 });
