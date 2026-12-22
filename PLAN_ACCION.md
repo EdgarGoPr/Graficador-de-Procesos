@@ -1,7 +1,7 @@
-# Plan de Acción Pendiente — ProcesStudio (`V 3.15.25`)
+# Plan de Acción Pendiente — ProcesStudio (`V 3.15.26`)
 
-> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.25` (`PST-170`).
-> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5, 6** y **`U1`, `U2`, `U4`, `U5`, `U6`** de la **Etapa 7**. Próximo lote: **`U7` → `U17` + diagnóstico `U18`**.
+> Documento vivo de ruta técnica sobre **lo que falta por hacer** en **ProcesStudio** (`https://graficador-de-procesos.vercel.app/`), actualizado al **22/12/2026** tras completar hasta `V 3.15.26` (`PST-171`).
+> **Estado base en producción (`main`):** ya completadas las **Etapas 1, 2, 3, 4, 5, 6** y **`U1`–`U12`** de la **Etapa 7**. Próximo lote final: **`U14`, `U15`, `U16`, `U17` + diagnóstico `U18`**.
 
 ---
 
@@ -30,9 +30,9 @@
 | **4. Control documental** | ✅ Completada (`A4`, `A5`, `A3`, `A13`, `A14`) | Un proceso aprobado queda en solo lectura, con edición ISO y alcance del sello aclarados |
 | **5. Archivos de salida** | ✅ Completada (`C8`, `A6`, `A9`, `A8`, `A7`) | BPMN, Manual PDF (< 5 MB), PDF multi-hoja, Subprocesos en manual y Word `.docx` coinciden en contenido y abren sin errores |
 | **6. Alcance para empresas** | ✅ Completada (`A2`, `A12`, `A11`) | Staff con dependientes, plantilla empresa y simulador realista |
-| **7. Usabilidad** | `U7`, `U8`, `U9`, `U10`, `U11`, `U12`, `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* *(ya completados: `U1`, `U2`, `U4`, `U5`, `U6`)* | Aprobación individual de cada punto en el navegador |
+| **7. Usabilidad** | `U14`, `U15`, `U16`, `U17`, `U18` *(solo diagnóstico)* *(ya completados: `U1`, `U2`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `U10`, `U11`, `U12`)* | Aprobación individual de cada punto en el navegador |
 
-**Total pendiente:** **11 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
+**Total pendiente:** **4 puntos de implementación** + **1 punto de diagnóstico (`U18`)**.
 
 ---
 
@@ -56,18 +56,13 @@
 
 ---
 
-### 3.4. Etapa 7 — Usabilidad (`U`, Batch 1 completado: `U1, U2, U4, U5, U6`)
+### 3.4. Etapa 7 — Usabilidad (`U`, Lotes 1 y 2 completados: `U1`–`U12`)
 
 - ✅ Completados en `V 3.15.25` (`PST-170`): **`U1`**, **`U2`**, **`U4`** ([flowStitchingU4.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/flowStitchingU4.test.ts)), **`U5`** y **`U6`**.
+- ✅ Completados en `V 3.15.26` (`PST-171`): **`U7`**, **`U8`**, **`U9`** ([orgChartExportU9.test.ts](file:///d:/Proyectos/Graficador-de-Procesos/tests-client/orgChartExportU9.test.ts)), **`U10`**, **`U11`** y **`U12`**.
 
 | ID | Qué ocurre hoy | Qué falta implementar |
 | --- | --- | --- |
-| **`U7`** | Al crear un subordinado en el organigrama hereda el tipo del superior y dispara aviso jerárquico | Proponer por defecto el nivel jerárquico inmediato inferior |
-| **`U8`** | «Sin titular» tiene mayor jerarquía visual que el nombre del área | Priorizar tipográfica y visualmente el nombre del área/unidad sobre «Sin titular» |
-| **`U9`** | El PNG del organigrama incluye el borde de selección, corta nombres largos y carece de membrete | Exportar sin recuadro de selección, sin truncar nombres y con encabezado (título, versión y fecha) |
-| **`U10`** | Al eliminar un área con dependientes viene marcada por defecto «borrar toda la rama» | Preseleccionar por defecto la opción de reasignar dependientes |
-| **`U11`** | El encabezado oculta casi todo el título del proyecto | Mostrar al menos 25 caracteres visibles del título en pantallas `>= 1366 px` |
-| **`U12`** | El menú Herramientas se abre vacío cuando no hay proyecto activo | Mostrar las opciones deshabilitadas indicando el motivo (requiere proyecto abierto) |
 | **`U14`** | El listado de proyectos mostró 0 figuras en un proyecto recién editado hasta recargar a mano | Refrescar el conteo y métricas del proyecto al volver al listado |
 | **`U15`** | El Navegador de jerarquías distingue tildes (`Administracion` ≠ `Administración`) | Búsqueda insensible a tildes y mayúsculas en el Navegador |
 | **`U16`** | El Auditor calificó 49/100 y «No conforme» con 0 errores y solo advertencia menor | Separar las sugerencias opcionales para que no resten puntaje ni determinen no conformidad |

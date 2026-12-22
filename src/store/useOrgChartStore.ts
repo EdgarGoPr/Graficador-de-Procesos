@@ -4,6 +4,7 @@ import {
   bumpCodeCounters,
   canBeParentUnit,
   getDescendantIds,
+  getNextSubordinateUnitKind,
   layoutOrgChartNodes,
   nextOrgUnitCode,
   seedCodeCounters,
@@ -748,10 +749,11 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
 
   requestDeleteNode: (nodeId: string | null) => set({ pendingDeleteNodeId: nodeId }),
 
-  addUnitNode: (parentId: string | null, unitKind: OrgUnitKind = 'DEPARTMENT', isStaff = false) => {
+  addUnitNode: (parentId: string | null, unitKind?: OrgUnitKind, isStaff = false) => {
     const { currentOrgChart, currentPermission } = get();
     if (!currentOrgChart || !canModifyOrgChartContent(currentPermission, currentOrgChart)) return null;
 
+    let resolvedKind: OrgUnitKind = isStaff ? 'STAFF' : unitKind || 'DEPARTMENT';
     if (parentId) {
       const parent = currentOrgChart.nodes.find((n) => n.id === parentId);
       if (parent && !canBeParentUnit(parent)) {
@@ -760,11 +762,14 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
           .showNotification('Un Puesto / Cargo no puede tener subordinados de línea.', 'warning');
         return null;
       }
+      if (!isStaff && !unitKind && parent) {
+        resolvedKind = getNextSubordinateUnitKind(parent.unitKind);
+      }
     }
 
     get().pushHistorySnapshot(isStaff ? 'Agregar unidad Staff' : 'Agregar unidad');
 
-    const effectiveKind: OrgUnitKind = isStaff ? 'STAFF' : unitKind;
+    const effectiveKind: OrgUnitKind = isStaff ? 'STAFF' : resolvedKind;
     const id = `org_unit_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const seeded = seedCodeCounters(currentOrgChart.nodes, currentOrgChart.codeCounters);
     const code = nextOrgUnitCode(currentOrgChart.nodes, effectiveKind, isStaff, seeded);
@@ -776,9 +781,11 @@ export const useOrgChartStore = create<OrgChartStoreState>((set, get) => ({
         ? 'Nuevo Puesto / Cargo'
         : effectiveKind === 'OFFICE'
           ? 'Nueva Oficina'
-          : effectiveKind === 'EXECUTIVE'
-            ? 'Nueva Dirección'
-            : 'Nueva Área / Departamento';
+          : effectiveKind === 'MANAGEMENT'
+            ? 'Nueva Gerencia'
+            : effectiveKind === 'EXECUTIVE'
+              ? 'Nueva Dirección'
+              : 'Nueva Área / Departamento';
 
     const newNode: OrgChartNode = {
       id,

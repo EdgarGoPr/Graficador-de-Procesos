@@ -460,9 +460,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             </div>
           ) : currentProject && activeView !== 'ORG_DASHBOARD' ? (
             <div className="hidden lg:flex items-center space-x-2 pl-3 border-l border-theme-border min-w-0">
-              <div className="max-w-xs xl:max-w-sm truncate min-w-0">
-                <div className="flex items-center space-x-1.5">
-                  <span className="text-xs font-bold text-theme-text truncate block">
+              <div className="min-w-[200px] xl:min-w-[250px] max-w-xs xl:max-w-md 2xl:max-w-xl truncate min-w-0">
+                <div className="flex items-center space-x-1.5 min-w-0">
+                  <span
+                    title={currentProject.documentControl.documentTitle}
+                    className="text-xs font-bold text-theme-text truncate block min-w-0 flex-1"
+                  >
                     {currentProject.documentControl.documentTitle}
                   </span>
                   {canManageParticipants && !isProcessReadOnly(currentProject) && (
@@ -723,6 +726,36 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   style={{ backgroundColor: 'var(--theme-surface)' }}
                   className="absolute top-full mt-1.5 left-0 w-72 bg-theme-surface border border-theme-border rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95"
                 >
+                  {!currentProject && (
+                    <div className="px-2 py-1 space-y-0.5">
+                      <div className="px-2.5 py-1.5 mb-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-300">
+                        Abrí un proyecto para usar estas herramientas.
+                      </div>
+                      {[
+                        { label: 'Texto a BPMN / Plantillas', desc: 'Requiere un proyecto abierto' },
+                        { label: 'Auto-Ordenar Lienzo (1-Clic)', desc: 'Requiere un proyecto abierto' },
+                        { label: 'Transcribir con IA', desc: 'Requiere un proyecto abierto' },
+                        { label: 'Auditor de Calidad', desc: 'Requiere un proyecto abierto' },
+                        { label: 'Simulador de Flujos', desc: 'Requiere un proyecto abierto' },
+                        { label: 'Comparador de Versiones', desc: 'Requiere un proyecto abierto' },
+                        { label: 'Navegador de Jerarquías', desc: 'Requiere un proyecto abierto' },
+                        { label: 'Editar Ficha del Proceso', desc: 'Requiere un proyecto abierto' }
+                      ].map((tool) => (
+                        <button
+                          key={tool.label}
+                          type="button"
+                          disabled
+                          title="Abrí un proyecto para habilitar esta herramienta"
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs text-left rounded-lg opacity-55 cursor-not-allowed text-theme-text-muted"
+                        >
+                          <div>
+                            <div className="font-bold text-theme-text">{tool.label}</div>
+                            <div className="text-[10px] text-theme-text-muted">{tool.desc}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {currentProject && (
                     <>
                       {/* 1. Generador Texto a Diagrama y Plantillas */}

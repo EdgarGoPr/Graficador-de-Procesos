@@ -4,6 +4,8 @@ import {
   canBeParentUnit,
   findOrgNodeOverlaps,
   formatParentOptionLabel,
+  getDefaultOrgDeleteMode,
+  getNextSubordinateUnitKind,
   getOrgChartStructureWarnings,
   layoutOrgChartNodes,
   nextOrgUnitCode,
@@ -216,5 +218,25 @@ describe('Motor de Layout de Organigramas (PST-129)', () => {
     const allPublicText = publicNodes.map((n) => `${n.name} ${n.description || ''}`).join(' ').toLowerCase();
     expect(allPublicText).toContain('mesa de entradas');
     expect(allPublicText).toContain('resoluciones');
+  });
+
+  it('U7 & U10: propone el nivel jerárquico inmediato inferior sin avisos y preselecciona reasignar al eliminar con dependientes', () => {
+    expect(getNextSubordinateUnitKind('EXECUTIVE')).toBe('MANAGEMENT');
+    expect(getNextSubordinateUnitKind('MANAGEMENT')).toBe('DEPARTMENT');
+    expect(getNextSubordinateUnitKind('DEPARTMENT')).toBe('OFFICE');
+    expect(getNextSubordinateUnitKind('OFFICE')).toBe('POSITION');
+    expect(getNextSubordinateUnitKind('STAFF')).toBe('DEPARTMENT');
+
+    const chain: OrgChartNode[] = [
+      { id: '1', code: 'UO-01', name: 'Dir', unitKind: 'EXECUTIVE', parentId: null, position: { x: 0, y: 0 } },
+      { id: '2', code: 'UO-02', name: 'Ger', unitKind: getNextSubordinateUnitKind('EXECUTIVE'), parentId: '1', position: { x: 0, y: 0 } },
+      { id: '3', code: 'UO-03', name: 'Área', unitKind: getNextSubordinateUnitKind('MANAGEMENT'), parentId: '2', position: { x: 0, y: 0 } },
+      { id: '4', code: 'UO-04', name: 'Ofi', unitKind: getNextSubordinateUnitKind('DEPARTMENT'), parentId: '3', position: { x: 0, y: 0 } },
+      { id: '5', code: 'CRG-01', name: 'Puesto', unitKind: getNextSubordinateUnitKind('OFFICE'), parentId: '4', position: { x: 0, y: 0 } }
+    ];
+    expect(getOrgChartStructureWarnings(chain)).toEqual([]);
+
+    expect(getDefaultOrgDeleteMode(true)).toBe('reassign');
+    expect(getDefaultOrgDeleteMode(false)).toBe('subtree');
   });
 });

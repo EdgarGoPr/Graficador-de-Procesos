@@ -3,7 +3,8 @@ import { AlertTriangle, Trash2, X } from 'lucide-react';
 import {
   canBeParentUnit,
   formatParentOptionLabel,
-  getDescendantIds
+  getDescendantIds,
+  getDefaultOrgDeleteMode
 } from '../../services/orgChartLayout';
 import type { OrgChartNode } from '../../types/orgChart';
 
@@ -46,11 +47,11 @@ export const OrgChartDeleteModal: React.FC<OrgChartDeleteModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !unit) return;
-    setMode('subtree');
+    setMode(getDefaultOrgDeleteMode(descendants.size > 0));
     setReassignTargetId(unit.parentId || '');
     const t = setTimeout(() => cancelBtnRef.current?.focus(), 20);
     return () => clearTimeout(t);
-  }, [isOpen, unit]);
+  }, [isOpen, unit, descendants.size]);
 
   useEffect(() => {
     if (!isOpen) return;

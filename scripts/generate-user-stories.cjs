@@ -1527,6 +1527,15 @@ function generateExcel() {
       criteriosAceptacion: '1. maxZoom=1 en fitView inicial y paneo sin cambiar zoom si lastCreatedNodeId queda fuera de vista (U1).\n2. Minimapa con initialWidth/initialHeight estimados y bgColor temático (U2).\n3. Botón de unión directa en aviso cuando un nodo borrado tiene 1 entrada y 1 salida (U4).\n4. Etiquetas de PALETTE_GROUPS 100 % en español sin tocar nodeType (U5).\n5. Ocultamiento no destructivo de campos de tarea en StartEvent/EndEvent (U6) (V 03.15.25).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-171',
+      modulo: 'Organigramas y Encabezado (U7, U8, U9, U10, U11, U12)',
+      titulo: 'Subordinado jerárquico automático, prioridad tipográfica, PNG con membrete sin cortes, borrado seguro y menú contextualizado',
+      historiaUsuario: 'Como usuario de Organigramas y ProcesStudio, quiero que los subordinados propongan el nivel inferior, que destaque el nombre del área, exportar PNG limpio con membrete, preseleccionar reasignación al borrar y ver título y herramientas claras en el encabezado.',
+      criteriosAceptacion: '1. getNextSubordinateUnitKind propone Dirección→Gerencia→Área→Oficina→Puesto sin alertas falsas (U7).\n2. Tarjeta de unidad prioriza nombre del área sobre "Sin titular" (U8).\n3. PNG exportado oculta recuadro de selección, evita truncados midiendo altura real y agrega membrete con código, versión y fecha (U9).\n4. OrgChartDeleteModal preselecciona reasignar cuando existen dependientes (U10).\n5. Título de proyecto >= 25 caracteres visibles en >= 1366 px y menú Herramientas con ítems deshabilitados informativos si no hay proyecto abierto (U11, U12) (V 03.15.26).',
+      fechaImplementacion: '2026-12-22',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

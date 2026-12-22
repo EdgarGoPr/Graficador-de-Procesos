@@ -1,5 +1,17 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.26 – Jerarquía y Exportación PNG de Organigramas, Borrado Seguro, Título Visible y Menú Herramientas (`U7`–`U12` · 2026-12-22) · `PST-171`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 7 — Usabilidad** (`fix`).
+
+**Qué cambió**
+- **Subordinado con nivel inmediato inferior (`U7` · `src/services/orgChartLayout.ts`, `useOrgChartStore.ts`, `OrgChartEditor.tsx`, `OrgChartPropertiesPanel.tsx`):** `getNextSubordinateUnitKind` propone el nivel inmediato inferior (`Dirección → Gerencia → Área → Oficina → Puesto`, y `Área / Depto.` para Staff) evitando heredar el mismo tipo y disparar advertencias de jerarquía.
+- **Jerarquía visual en tarjetas de Organigrama (`U8` · `OrgUnitNode.tsx`):** prioriza tipográfica y visualmente el nombre del área/unidad (`text-[13px] font-extrabold text-theme-text`) por encima del subtítulo de titular / `Sin titular`.
+- **PNG de Organigrama limpio y con membrete (`U9` · `src/utils/orgChartExport.ts`, `OrgChartEditor.tsx`, `OrgUnitNode.tsx`, `tests-client/orgChartExportU9.test.ts`):** oculta el recuadro de selección y los botones rápidos, desactiva el truncado (`line-clamp-2`/`truncate`) midiendo la altura real de las tarjetas para no cortar nombres largos, y compone un membrete superior con título, organización, código, versión unificada, estado y fecha 24h.
+- **Modal de eliminación de unidad seguro por defecto (`U10` · `OrgChartDeleteModal.tsx`, `orgChartLayout.ts`):** preselecciona `Reasignar dependientes` cuando la unidad tiene dependientes (`getDefaultOrgDeleteMode`).
+- **Título visible en encabezado (`U11` · `Header.tsx`):** amplía y asegura el ancho mínimo del bloque de título (`xl:min-w-[250px]`, `xl:max-w-md 2xl:max-w-xl`) con `title` completo para mostrar al menos 25 caracteres en pantallas `>= 1366 px`.
+- **Menú Herramientas informativo sin proyecto abierto (`U12` · `Header.tsx`):** muestra las herramientas de proceso deshabilitadas indicando `"Requiere un proyecto abierto"` en lugar de desplegar un menú vacío.
+
 ## 3.15.25 – Usabilidad del Lienzo, Minimapa, Paleta en Español, Puenteo al Eliminar y Panel Contextual (`U1`, `U2`, `U4`, `U5`, `U6` · 2026-12-22) · `PST-170`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** de la **Etapa 7 — Usabilidad** (`fix`).

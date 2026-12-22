@@ -22,6 +22,7 @@ import {
   canBeParentUnit,
   formatParentOptionLabel,
   getDescendantIds,
+  getNextSubordinateUnitKind,
   getOrgChartStructureWarnings,
   isStaffNode,
   validateOrgChartUnits,
@@ -383,7 +384,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
                     <button
                       type="button"
                       disabled={selectedNode.unitKind === 'POSITION'}
-                      onClick={() => addUnitNode(selectedNode.id, 'DEPARTMENT', false)}
+                      onClick={() => addUnitNode(selectedNode.id, getNextSubordinateUnitKind(selectedNode.unitKind), false)}
                       aria-label={`Agregar subordinado a ${selectedNode.code} ${selectedNode.name}`}
                       title={
                         selectedNode.unitKind === 'POSITION'

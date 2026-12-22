@@ -7,6 +7,7 @@ export interface OrgUnitFlowNodeData extends Record<string, unknown> {
   orgNode: OrgChartNode;
   direction: OrgChartLayoutDirection;
   canEdit: boolean;
+  exportingPng?: boolean;
   linkedProcessCount: number;
   hasLinkedSubOrg: boolean;
   onAddChild: (nodeId: string) => void;
@@ -26,6 +27,8 @@ const KIND_LABELS: Record<OrgUnitKind, string> = {
 export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
   const d = data as OrgUnitFlowNodeData;
   const node = d.orgNode;
+  const isExporting = Boolean(d.exportingPng);
+  const showSelected = Boolean(selected && !isExporting);
   const accent = node.colorHex || (node.isStaff || node.unitKind === 'STAFF' ? '#8B5CF6' : '#0284C7');
   const isStaff = Boolean(node.isStaff || node.unitKind === 'STAFF');
   const isLR = d.direction === 'LR';
@@ -41,9 +44,9 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
       style={{
         width: 240,
         minHeight: 124,
-        borderColor: selected ? accent : undefined
+        borderColor: showSelected ? accent : undefined
       }}
-      className={`relative rounded-xl bg-theme-surface border-2 transition-all shadow-lg select-none overflow-visible ${selected ? 'ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl' : 'border-theme-border hover:border-theme-accent/50'
+      className={`relative rounded-xl bg-theme-surface border-2 transition-all shadow-lg select-none overflow-visible ${showSelected ? 'ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl' : 'border-theme-border hover:border-theme-accent/50'
         } ${isStaff ? 'border-dashed' : ''}`}
     >
       {/* Top color bar */}
@@ -91,15 +94,15 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
             </span>
             <span
               title={node.name || 'Sin nombre'}
-              className={`text-[11px] font-semibold flex items-start gap-1 min-w-0 flex-1 ${!node.name?.trim() ? 'text-rose-500 font-bold' : 'text-theme-text-muted'
+              className={`text-[13px] font-extrabold flex items-start gap-1.5 min-w-0 flex-1 ${!node.name?.trim() ? 'text-rose-500 font-bold' : 'text-theme-text'
                 }`}
             >
               {isStaff ? (
-                <ShieldCheck className="w-3 h-3 text-purple-400 shrink-0 mt-0.5" />
+                <ShieldCheck className="w-3.5 h-3.5 text-purple-400 shrink-0 mt-0.5" />
               ) : (
-                <Building2 className="w-3 h-3 shrink-0 mt-0.5" />
+                <Building2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-theme-accent" />
               )}
-              <span className="line-clamp-2 break-words leading-snug">
+              <span className={isExporting ? 'break-words leading-snug' : 'line-clamp-2 break-words leading-snug'}>
                 {node.name?.trim() || '⚠ Nombre obligatorio'}
               </span>
             </span>
@@ -116,10 +119,14 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
           )}
         </div>
 
-        {/* Nombre del titular en negro */}
+        {/* Titular de la unidad (secundario respecto al nombre del área) */}
         <div
           title={node.holderName?.trim() || 'Sin titular'}
-          className="text-xs font-extrabold text-theme-text leading-snug truncate"
+          className={`text-[11px] leading-snug ${isExporting ? 'break-words' : 'truncate'} ${
+            node.holderName?.trim()
+              ? 'font-semibold text-theme-text-muted'
+              : 'font-normal italic text-theme-text-muted/65'
+          }`}
         >
           {node.holderName?.trim() || 'Sin titular'}
         </div>
@@ -128,10 +135,12 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
         <div className="flex items-center justify-between gap-2 text-[11px] text-theme-text-muted pt-0.5">
           <span
             title={node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || 'Sin cargo'}
-            className="truncate flex items-center gap-1 min-w-0"
+            className={`flex items-center gap-1 min-w-0 ${isExporting ? '' : 'truncate'}`}
           >
             <Briefcase className="w-3 h-3 shrink-0 opacity-75" />
-            <span className="truncate">{node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || 'Sin cargo'}</span>
+            <span className={isExporting ? 'break-words' : 'truncate'}>
+              {node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || 'Sin cargo'}
+            </span>
           </span>
           {typeof node.headcount === 'number' && node.headcount > 0 && (
             <span className="text-[10px] font-mono shrink-0 flex items-center gap-0.5">
@@ -161,7 +170,7 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
       </div>
 
       {/* Quick Add Buttons when selected */}
-      {selected && d.canEdit && node.unitKind !== 'POSITION' && (
+      {showSelected && d.canEdit && node.unitKind !== 'POSITION' && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}

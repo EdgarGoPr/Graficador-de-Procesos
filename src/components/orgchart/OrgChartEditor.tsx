@@ -38,11 +38,16 @@ import {
 import { useLayoutMode } from '../../hooks/useBreakpoint';
 import {
   canBeParentUnit,
+  getNextSubordinateUnitKind,
   isStaffNode,
   ORG_NODE_HEIGHT,
   ORG_NODE_WIDTH,
   wouldCreateCycle
 } from '../../services/orgChartLayout';
+import {
+  buildOrgChartPngHeaderInfo,
+  composeOrgChartCanvasWithHeader
+} from '../../utils/orgChartExport';
 import { auditOrgChartQuality, type OrgChartQualityReport } from '../../services/orgChartQuality';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useOrgChartStore } from '../../store/useOrgChartStore';
@@ -406,21 +411,23 @@ const OrgChartEditorInner: React.FC = () => {
       type: 'orgUnit',
       position: orgNode.position,
       width: ORG_NODE_WIDTH,
-      height: ORG_NODE_HEIGHT,
+      height: isExportingPng ? undefined : ORG_NODE_HEIGHT,
       initialWidth: ORG_NODE_WIDTH,
       initialHeight: ORG_NODE_HEIGHT,
-      style: { width: ORG_NODE_WIDTH, height: ORG_NODE_HEIGHT },
-      selected: orgNode.id === selectedNodeId,
+      style: isExportingPng ? { width: ORG_NODE_WIDTH } : { width: ORG_NODE_WIDTH, height: ORG_NODE_HEIGHT },
+      selected: !isExportingPng && orgNode.id === selectedNodeId,
       draggable: canEdit && !isCanvasLocked,
       data: {
         orgNode,
         direction: currentOrgChart.layoutDirection,
         canEdit,
+        exportingPng: isExportingPng,
         linkedProcessCount: linkedCounts.get(orgNode.id) || 0,
         hasLinkedSubOrg: Boolean(orgNode.linkedOrgChartId),
         onAddChild: (id: string) => {
           lastQuickAddAtRef.current = Date.now();
-          addUnitNode(id, 'DEPARTMENT', false);
+          const parent = currentOrgChart.nodes.find((n) => n.id === id);
+          addUnitNode(id, getNextSubordinateUnitKind(parent?.unitKind), false);
         },
         onAddStaff: (id: string) => {
           lastQuickAddAtRef.current = Date.now();
@@ -431,7 +438,7 @@ const OrgChartEditorInner: React.FC = () => {
         }
       }
     }));
-  }, [currentOrgChart, selectedNodeId, canEdit, isCanvasLocked, linkedCounts, addUnitNode, openOrgChart]);
+  }, [currentOrgChart, selectedNodeId, canEdit, isCanvasLocked, isExportingPng, linkedCounts, addUnitNode, openOrgChart]);
 
   const flowEdges: Edge[] = useMemo(() => {
     if (!currentOrgChart) return [];
@@ -515,13 +522,22 @@ const OrgChartEditorInner: React.FC = () => {
 
     setIsExportingPng(true);
     try {
+      // Esperar 2 frames para quitar borde de selección, botones "+" y truncamientos antes de capturar (U9)
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+
       const union = unionRects(
-        currentOrgChart.nodes.map((n) => ({
-          x: n.position.x,
-          y: n.position.y,
-          width: ORG_NODE_WIDTH,
-          height: ORG_NODE_HEIGHT
-        }))
+        currentOrgChart.nodes.map((n) => {
+          const domEl = viewport.querySelector(`[data-id="${CSS.escape(n.id)}"]`) as HTMLElement | null;
+          const measuredH = domEl ? Math.max(ORG_NODE_HEIGHT, domEl.offsetHeight) : ORG_NODE_HEIGHT;
+          return {
+            x: n.position.x,
+            y: n.position.y,
+            width: ORG_NODE_WIDTH,
+            height: measuredH
+          };
+        })
       );
       if (!union) throw new Error('Sin unidades para exportar.');
       const bounds = expandToIntegerRect(union, EXPORT_MARGIN);
@@ -529,7 +545,7 @@ const OrgChartEditorInner: React.FC = () => {
       const bg =
         getComputedStyle(document.documentElement).getPropertyValue('--theme-canvas-bg').trim() || '#0f172a';
 
-      const canvas = await toCanvas(viewport, {
+      const diagramCanvas = await toCanvas(viewport, {
         width: bounds.width,
         height: bounds.height,
         pixelRatio: safe.scale,
@@ -546,8 +562,14 @@ const OrgChartEditorInner: React.FC = () => {
         }
       });
 
+      const finalCanvas = composeOrgChartCanvasWithHeader(
+        diagramCanvas,
+        buildOrgChartPngHeaderInfo(currentOrgChart),
+        { backgroundColor: bg, scale: safe.scale }
+      );
+
       const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo generar el PNG.'))), 'image/png');
+        finalCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo generar el PNG.'))), 'image/png');
       });
       const rawBytes = new Uint8Array(await blob.arrayBuffer());
       const withDpi = setPngDpi(rawBytes, 300);
@@ -560,7 +582,7 @@ const OrgChartEditorInner: React.FC = () => {
       URL.revokeObjectURL(outUrl);
 
       showNotification(
-        `PNG ${safe.pixelWidth} × ${safe.pixelHeight} px · 300 ppp exportado.`,
+        `PNG ${finalCanvas.width} × ${finalCanvas.height} px · 300 ppp exportado con membrete.`,
         'success'
       );
     } catch (err: any) {

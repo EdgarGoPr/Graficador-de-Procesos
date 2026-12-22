@@ -43,6 +43,34 @@ export function canBeParentUnit(node: Pick<OrgChartNode, 'isStaff' | 'unitKind'>
   return node.unitKind !== 'POSITION';
 }
 
+/**
+ * Devuelve el nivel jerárquico inmediato inferior recomendado al agregar un subordinado de línea (U7).
+ * Mantiene el orden: Dirección > Gerencia > Área / Depto. > Oficina > Puesto / Cargo.
+ */
+export function getNextSubordinateUnitKind(parentKind?: OrgUnitKind | null): OrgUnitKind {
+  switch (parentKind) {
+    case 'EXECUTIVE':
+      return 'MANAGEMENT';
+    case 'MANAGEMENT':
+      return 'DEPARTMENT';
+    case 'DEPARTMENT':
+      return 'OFFICE';
+    case 'OFFICE':
+      return 'POSITION';
+    case 'STAFF':
+      return 'DEPARTMENT';
+    case 'POSITION':
+      return 'POSITION';
+    default:
+      return 'DEPARTMENT';
+  }
+}
+
+/** Opción por defecto segura al abrir el modal de eliminación de unidad (U10). */
+export function getDefaultOrgDeleteMode(hasDependents: boolean): 'reassign' | 'subtree' {
+  return hasDependents ? 'reassign' : 'subtree';
+}
+
 export function formatParentOptionLabel(node: OrgChartNode): string {
   const holder = node.holderName?.trim();
   const role = node.roleTitle?.trim();
