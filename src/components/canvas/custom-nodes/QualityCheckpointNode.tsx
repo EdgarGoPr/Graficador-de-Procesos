@@ -1,14 +1,15 @@
 import React, { memo } from 'react';
-import { Handle, Position, NodeProps, NodeResizer } from '@xyflow/react';
+import { Handle, Position, NodeProps, NodeResizer, useStore } from '@xyflow/react';
 import { BpmnNodeData } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
+import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { ShieldCheck, CheckCircle2, AlertOctagon } from 'lucide-react';
 
-export const QualityCheckpointNode = memo(({ data, selected, width }: NodeProps<any>) => {
+export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
-  const hasExplicitWidth = typeof width === 'number' && width > 0;
+  const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
   const qc = nodeData.qualityCheckpoint;
   const isTitleOnly = nodeData.displayMode === 'title_only';
 

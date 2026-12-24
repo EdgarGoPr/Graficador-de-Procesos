@@ -99,17 +99,17 @@ export function estimateNodeSize(node: NodeLike, measuredSizes?: Record<string, 
     }
     case 'QualityCheckpointEvent': {
       if (titleOnly) return { width: 185, height: 80 };
-      const titleLines = Math.max(1, Math.ceil(title.length / 34));
+      const titleLines = Math.max(1, Math.ceil(title.length / 32));
       const estW = title.length > 26 ? Math.min(CARD_MAX_WIDTH, 210 + title.length * 2.5) : 210;
-      const estH = Math.max(125, 92 + titleLines * 16 + (node.data?.qualityCheckpoint ? 34 : 0));
+      const estH = Math.max(125, 92 + titleLines * 18 + (node.data?.qualityCheckpoint ? 38 : 0));
       return { width: Math.round(estW), height: Math.round(estH) };
     }
     case 'SubProcess': {
       if (titleOnly) return { width: 200, height: 85 };
       const estW = Math.min(CARD_MAX_WIDTH, Math.max(240, 220 + Math.max(title.length, description.length) * 1.8));
-      const titleLines = Math.max(1, Math.ceil(title.length / 38));
-      const descLines = description ? Math.ceil(description.length / 44) : 0;
-      const estH = Math.max(145, 96 + titleLines * 16 + descLines * 15);
+      const titleLines = Math.max(1, Math.ceil(title.length / 36));
+      const descLines = description ? Math.ceil(description.length / 42) : 0;
+      const estH = Math.max(145, 100 + titleLines * 18 + descLines * 18);
       return { width: Math.round(estW), height: Math.round(estH) };
     }
     case 'StickyNote':
@@ -117,23 +117,23 @@ export function estimateNodeSize(node: NodeLike, measuredSizes?: Record<string, 
     default: {
       if (vertical) {
         const titleLines = Math.max(1, Math.ceil(title.length / 20));
-        return { width: 180, height: Math.max(200, 140 + titleLines * 16) };
+        return { width: 180, height: Math.max(200, 140 + titleLines * 18) };
       }
       if (titleOnly) {
         const estW = Math.min(280, Math.max(180, 150 + title.length * 4));
-        const titleLines = Math.max(1, Math.ceil(title.length / 32));
-        return { width: Math.round(estW), height: Math.max(75, 58 + titleLines * 16) };
+        const titleLines = Math.max(1, Math.ceil(title.length / 30));
+        return { width: Math.round(estW), height: Math.max(75, 58 + titleLines * 18) };
       }
       const longestSnippet = Math.max(title.length, Math.min(80, description.length));
       const estW = Math.min(CARD_MAX_WIDTH, Math.max(220, 195 + longestSnippet * 2.2));
-      const charsPerTitleLine = Math.max(24, Math.floor((estW - 24) / 6.3));
-      const charsPerDescLine = Math.max(28, Math.floor((estW - 24) / 5.7));
+      const charsPerTitleLine = Math.max(22, Math.floor((estW - 24) / 6.8));
+      const charsPerDescLine = Math.max(26, Math.floor((estW - 24) / 6.4));
       const titleLines = Math.max(1, Math.ceil(title.length / charsPerTitleLine));
       const descLines = description ? Math.ceil(description.length / charsPerDescLine) : 0;
       const metaCount = (hasSystem ? 1 : 0) + (hasResponsible ? 1 : 0) + (hasSla ? 1 : 0);
       const estH = Math.max(
         135,
-        74 + titleLines * 16 + descLines * 15 + metaCount * 16 + (hasBadges ? 22 : 0)
+        80 + titleLines * 18 + descLines * 18 + metaCount * 18 + (hasBadges ? 26 : 0)
       );
       return { width: Math.round(estW), height: Math.round(estH) };
     }

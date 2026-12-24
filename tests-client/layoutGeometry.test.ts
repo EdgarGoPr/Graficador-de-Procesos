@@ -12,6 +12,9 @@ import {
   NODE_MARGIN,
   placeNodeWithoutOverlap
 } from '../src/utils/layoutGeometry';
+import { hasExplicitNodeWidth } from '../src/utils/nodeSizing';
+import { buildDiagramFromText } from '../src/services/textToBpmn';
+import { ALL_CASES } from './fixtures/textToBpmnCases';
 import type { BpmnNodeData, SequenceFlowData } from '../src/types/process';
 import type { ProcessProjectFile } from '../src/types/project';
 
@@ -251,5 +254,78 @@ describe('Geometría y Auto-Ordenar del lienzo (PST-114)', () => {
       expect(n.position.y).toBeGreaterThanOrEqual(laneTop);
       expect(n.position.y + h).toBeLessThanOrEqual(laneBottom);
     });
+  });
+
+  it('C3 / D4 · hasExplicitNodeWidth ignora initialWidth/measured y respeta solo anchos fijados por el usuario', () => {
+    // Nodo automático en React Flow v12: tiene initialWidth y measured.width, pero NO width ni style.width
+    expect(hasExplicitNodeWidth(undefined)).toBe(false);
+    expect(hasExplicitNodeWidth({})).toBe(false);
+    expect(
+      hasExplicitNodeWidth({
+        internals: { userNode: { style: {} } }
+      })
+    ).toBe(false);
+    expect(
+      hasExplicitNodeWidth({
+        style: { width: 'auto' }
+      })
+    ).toBe(false);
+
+    // Nodo redimensionado manualmente con NodeResizer (fija node.width) o legado con style.width
+    expect(hasExplicitNodeWidth({ width: 480 })).toBe(true);
+    expect(hasExplicitNodeWidth({ internals: { userNode: { width: 420 } } })).toBe(true);
+    expect(hasExplicitNodeWidth({ style: { width: 390 } })).toBe(true);
+    expect(hasExplicitNodeWidth({ style: { width: '410px' } })).toBe(true);
+  });
+
+  it('C3 / D4 · los diagramas generados desde texto (A.1, A.2, A.5) salen con 0 superposiciones y tarjetas <= 320 px', () => {
+    const baseProject: ProcessProjectFile = {
+      schemaVersion: '1.0.0',
+      documentControl: {
+        documentTitle: 'Proyecto Prueba',
+        documentCode: 'PRC-GEN',
+        version: '1.0',
+        authorName: 'Analista',
+        organizationUnit: 'Calidad',
+        processObjective: '',
+        createdAt: '2026-12-24T00:00:00.000Z',
+        updatedAt: '2026-12-24T00:00:00.000Z',
+        status: 'DRAFT',
+        legalNormativeBasis: [],
+        revisionHistory: []
+      },
+      pools: [{ id: 'pool_1', name: 'Prueba', organization: 'Calidad', lanes: [] }],
+      nodes: [],
+      edges: []
+    };
+
+    const a5Text = [
+      '1. Mesa de Entradas recibe la solicitud del ciudadano por portal web.',
+      '2. Área Técnica evalúa la factibilidad y elabora un informe detallado en un plazo de 3 días hábiles.',
+      '3. Dirección aprueba la resolución definitiva y Mesa de Entradas notifica por correo electrónico.',
+      '4. Fin: solicitud resuelta.'
+    ].join('\n');
+
+    const texts = [...ALL_CASES.map((c) => c.text), a5Text];
+    for (const rawText of texts) {
+      const built = buildDiagramFromText(rawText);
+      expect(built).not.toBeNull();
+      const applied = autoLayoutProcessCanvas({
+        ...baseProject,
+        pools: [{ id: 'pool_1', name: 'Prueba', organization: 'Calidad', lanes: built!.lanes }],
+        nodes: built!.nodes,
+        edges: built!.edges
+      });
+      const workNodes = applied.nodes.filter((n) => n.type !== 'PoolLane' && n.type !== 'StickyNote');
+
+      // Ningún nodo generado trae ancho explícito ni supera 320 px
+      for (const n of workNodes) {
+        expect(hasExplicitNodeWidth(n)).toBe(false);
+        expect(estimateNodeSize(n).width).toBeLessThanOrEqual(CARD_MAX_WIDTH);
+      }
+
+      // 0 superposiciones recién generado, sin ejecutar Auto-Ordenar aparte
+      expect(findOverlaps(workNodes, NODE_MARGIN)).toEqual([]);
+    }
   });
 });

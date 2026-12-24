@@ -1,15 +1,16 @@
 import React, { memo } from 'react';
-import { Handle, Position, NodeProps, NodeResizer } from '@xyflow/react';
+import { Handle, Position, NodeProps, NodeResizer, useStore } from '@xyflow/react';
 import { BpmnNodeData } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
+import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { Layers, ListOrdered, Plus, ExternalLink } from 'lucide-react';
 
-export const SubProcessNode = memo(({ id, data, selected, width }: NodeProps<any>) => {
+export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
-  const hasExplicitWidth = typeof width === 'number' && width > 0;
+  const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
   const { enterSubProcess } = useCanvasStore();
 
   const handleOpenLink = (e: React.MouseEvent) => {

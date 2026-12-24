@@ -1,14 +1,15 @@
 import React, { memo } from 'react';
-import { Handle, Position, NodeProps, NodeResizer } from '@xyflow/react';
+import { Handle, Position, NodeProps, NodeResizer, useStore } from '@xyflow/react';
 import { BpmnNodeData, BPMN_NODE_TYPES } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
+import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { User, Cpu, Wrench, Clock, AlertTriangle, ShieldCheck, ExternalLink } from 'lucide-react';
 
-export const TaskNode = memo(({ data, selected, width }: NodeProps<any>) => {
+export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
-  const hasExplicitWidth = typeof width === 'number' && width > 0;
+  const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
 
   const handleOpenLink = (e: React.MouseEvent) => {
     e.stopPropagation();

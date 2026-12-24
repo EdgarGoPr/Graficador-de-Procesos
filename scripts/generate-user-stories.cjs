@@ -1554,6 +1554,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Helper quickAddRadialInteraction.ts evita el doble toggle entre onPointerDown y onClick en clics y toques táctiles.\n2. Primer clic/toque deja el menú abierto; segundo clic lo cierra; onPointerCancel limpia el estado.\n3. El gesto de mantener apretado y arrastrar a un sector sigue conectando el nodo y no reabre el menú en click.\n4. Se corrige el orden de useMemo en RadialNodeMenu.tsx y se validan todos los escenarios en tests-client/quickAddNodeToolbarU18.test.ts (V 03.15.28).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-174',
+      modulo: 'Layout y Generador Texto a BPMN (C3, D4)',
+      titulo: 'Tope real de 320 px en tarjetas automáticas y cero superposiciones al generar desde texto',
+      historiaUsuario: 'Como analista de procesos, quiero que al generar un diagrama desde texto ninguna tarjeta automática supere 320 px ni se encime con otras figuras, respetando los tamaños fijados manualmente por el usuario.',
+      criteriosAceptacion: '1. hasExplicitNodeWidth (nodeSizing.ts) distingue node.width/style.width fijados por el usuario de initialWidth/measured.width inyectados por React Flow v12.\n2. TaskNode, QualityCheckpointNode y SubProcessNode aplican efectivamente max-w-[320px] con descripción en varias líneas salvo redimensionamiento manual.\n3. estimateNodeSize ajusta la altura envuelta a 18 px por línea.\n4. Generación directa con A.1, A.2 y A.5 valida 0 superposiciones y ancho <= 320 px en tests-client/layoutGeometry.test.ts (V 03.15.29).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

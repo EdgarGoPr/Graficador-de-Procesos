@@ -86,7 +86,7 @@
 | Etapa | Ajuste | ID / Referencia | Resumen | Estado |
 | --- | :---: | --- | --- | --- |
 | **1** | **1** | `U18` (`PST-173`) | Botón «+» radial de las figuras: clic/toque abre y cierra en el mismo evento | ✅ **Implementado (`V 3.15.28`)** |
-| **1** | 2 | `C3` / `D4` | Figuras encimadas al generar desde texto (máximo 320 px + mismo cálculo que Auto-Ordenar) | Pendiente |
+| **1** | 2 | `C3` / `D4` (`PST-174`) | Figuras encimadas al generar desde texto (máximo 320 px + mismo cálculo que Auto-Ordenar) | ✅ **Implementado (`V 3.15.29`)** |
 | **1** | 3 | `A6` / `A7` | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | Pendiente (después del Ajuste 2) |
 | **2** | 4 | `C4` / `E1` | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | Pendiente |
 | **2** | 5 | `C5` | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | Pendiente |
@@ -128,3 +128,37 @@
   - `QuickAddNodeToolbar` se renderiza únicamente en `src/components/canvas/ProcessCanvas.tsx` (`L763`), utilizado en `src/components/layout/EditorLayout.tsx` (escritorio, tableta, móvil y edición de subprocesos vía `subProcessPath`).
   - No afecta Organigramas, Dashboard, Flujograma, SIPOC, RACI ni ninguna exportación (PDF, PNG, SVG, Word, BPMN).
 - **Versionado previsto:** PATCH **`3.15.28`** (`V 03.15.28`) · `PST-173`.
+
+---
+
+### 5.3. Diagnóstico Técnico — Ajuste 2: Figuras encimadas al generar desde texto (`C3`, `D4` · `PST-174` · `V 3.15.29`)
+
+- **Archivos involucrados:**
+  - `src/utils/nodeSizing.ts` *(nuevo helper puro `hasExplicitNodeWidth` + constante compartida)*
+  - `src/components/canvas/custom-nodes/TaskNode.tsx` (`L9–L11`, `L61–L67`)
+  - `src/components/canvas/custom-nodes/QualityCheckpointNode.tsx` (`L9–L11`, `L36–L40`)
+  - `src/components/canvas/custom-nodes/SubProcessNode.tsx` (`L10–L12`, `L56–L60`)
+  - `src/utils/layoutGeometry.ts` (`L95–L135`: afinar alto estimado de descripción envuelta en `estimateNodeSize`)
+  - `tests-client/layoutGeometry.test.ts` (pruebas de `hasExplicitNodeWidth`, tope 320 px y 0 superposiciones en generación directa con A.1, A.2 y A.5)
+- **Causa real confirmada en el código (confirma y precisa la hipótesis del diagnóstico):**
+  1. `applyGeneratedDiagram` (`src/services/autoLayoutAndGeneratorService.ts` `L203` y `L113`) **ya invoca `autoLayoutProcessCanvas`**, que reserva hasta `CARD_MAX_WIDTH = 320 px` por tarjeta usando `estimateNodeSize`.
+  2. Sin embargo, en `TaskNode.tsx` (`L11`), `QualityCheckpointNode.tsx` (`L11`) y `SubProcessNode.tsx` (`L12`), el límite `max-w-[320px]` está condicionado a:
+     ```ts
+     const hasExplicitWidth = typeof width === 'number' && width > 0;
+     ```
+  3. En `@xyflow/react` v12 (`NodeWrapper`, `L2359` + `getNodeDimensions` en `@xyflow/system`, `L750–L754`), la prop `width` que reciben los nodos **siempre** viene poblada con `node.measured?.width ?? node.width ?? node.initialWidth ?? 0`. Como `ProcessCanvas.tsx` (`L604`) asigna `initialWidth: ... ?? est.width` a todos los nodos (y luego React Flow llena `measured.width`), **`hasExplicitWidth` resultaba siempre `true` en todos los nodos**.
+  4. Como consecuencia, `max-w-[320px]` (y `max-w-[280px]` / `max-w-[240px]`) **nunca se aplicaba**: una vez que React Flow termina la medición inicial (`getNodeInlineStyleDimensions` deja `width: undefined` cuando no hay `node.width` ni `node.style.width`), el texto de descripción sin tope estiraba la tarjeta en una sola línea hasta ~692 px, encimándose sobre las columnas adyacentes (`TSK-04` sobre `TSK-02`/`TSK-03`, `TSK-08` sobre `PAR-02`). Al ejecutar luego **Auto-Ordenar**, se pasaban esas medidas DOM infladas (`measuredNodeSizes`) y se separaban las columnas, ocultando el encimado pero incumpliendo igualmente D4 (320 px).
+  5. En `useCanvasStore.ts` (`L665–L708`) se confirmó que las mediciones automáticas de DOM **no** escriben `node.width` ni `node.style.width`; únicamente el redimensionamiento manual con `NodeResizer` (`setAttributes: true`) fija `node.width` (o `node.style.width` en proyectos legados).
+- **Cambio mínimo propuesto:**
+  1. Crear helper puro `hasExplicitNodeWidth(node)` en `src/utils/nodeSizing.ts`: devuelve `true` **solo** cuando el nodo tiene `node.width > 0` o `node.style?.width` definido por el usuario (ignora `initialWidth` y `measured.width`).
+  2. En `TaskNode.tsx`, `QualityCheckpointNode.tsx` y `SubProcessNode.tsx`: reemplazar `typeof width === 'number' && width > 0` por `useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)))` (usando el `id` de `NodeProps`). Así:
+     - Toda tarjeta con ancho automático aplica efectivamente `max-w-[320px]` (`max-w-[280px]` en `title_only`, `max-w-[240px]` en `vertical`) y envuelve el título y la descripción en varias líneas (`whitespace-normal break-words`).
+     - Toda tarjeta redimensionada manualmente por el usuario (vía `NodeResizer` o con `style.width` guardado) conserva intacto su ancho explícito, incluso más allá de 320 px.
+     - No se migran ni modifican proyectos existentes al abrirlos.
+  3. En `src/utils/layoutGeometry.ts` (`estimateNodeSize`): ajustar el cálculo de líneas envueltas de descripción/título (`18 px` por línea y `~46` caracteres por línea a 320 px) para que la altura reservada al generar coincida con el alto real tras envolver en varias líneas y evitar solapamientos verticales en pilas de la misma columna.
+  4. Sumar tests en `tests-client/layoutGeometry.test.ts` validando `hasExplicitNodeWidth` (distingue `initialWidth`/`measured` vs `width`/`style.width`), que ninguna tarjeta generada exceda 320 px estimados y que A.1, A.2 y A.5 generen **0 superposiciones** directamente sin ejecutar Auto-Ordenar aparte.
+- **Otras pantallas / exportaciones que usan este código:**
+  - `TaskNode`, `QualityCheckpointNode` y `SubProcessNode` se renderizan en `ProcessCanvas.tsx` (lienzo principal y subprocesos) y en `ExportStage.tsx` (exportaciones PNG y PDF multi-hoja, dentro de `<ReactFlow>`, donde `nodeLookup` funciona igual).
+  - `estimateNodeSize` y `autoLayoutProcessCanvas` se usan en `autoLayoutAndGeneratorService.ts` (Texto a BPMN), `Header.tsx` (Auto-Ordenar), `useCanvasStore.ts` (alta de nodos sin solapamiento) y `ProcessCanvas.tsx` (tamaños iniciales del MiniMap).
+  - No modifica el exportador SVG/PDF manual (se aborda en el Ajuste 3) ni BPMN XML ni Organigramas.
+- **Versionado previsto:** PATCH **`3.15.29`** (`V 03.15.29`) · `PST-174`.

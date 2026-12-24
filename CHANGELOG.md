@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.29 – Tope Real de 320 px en Tarjetas Automáticas y Cero Encimamientos al Generar desde Texto (`C3`, `D4` · 2026-12-24) · `PST-174`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 2 del diagnóstico QA del 24/12/2026).
+
+**Qué cambió**
+- **Detección real de ancho manual vs. automático (`src/utils/nodeSizing.ts`, `TaskNode.tsx`, `QualityCheckpointNode.tsx`, `SubProcessNode.tsx`):** en `@xyflow/react` v12 la prop `width` incluye `initialWidth` y `measured.width`, lo que hacía que `hasExplicitWidth` fuera siempre `true` e impidiera aplicar `max-w-[320px]`. Ahora `hasExplicitNodeWidth` inspecciona `nodeLookup` y solo desactiva el tope de `320 px` cuando el usuario fijó `node.width` (vía `NodeResizer`) o `node.style.width`, preservando intactos los tamaños manuales y proyectos existentes.
+- **Estimación de alto envuelto (`src/utils/layoutGeometry.ts`):** se ajustó el alto estimado por línea (`18 px`) en `estimateNodeSize` para que los diagramas recién generados desde texto salgan con 0 superposiciones sin necesidad de ejecutar Auto-Ordenar aparte.
+- **Tests (`tests-client/layoutGeometry.test.ts`):** cobertura para `hasExplicitNodeWidth`, tope ≤ 320 px y 0 superposiciones inmediatas en generación directa desde texto (A.1, A.2 y A.5).
+
 ## 3.15.28 – Corrección del Botón Radial «+» en Figuras del Lienzo (`U18` · 2026-12-24) · `PST-173`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 1 del diagnóstico QA del 24/12/2026).
