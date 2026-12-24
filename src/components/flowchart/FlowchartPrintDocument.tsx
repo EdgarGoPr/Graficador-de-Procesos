@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { ProcessProjectFile } from '../../types/project';
 import { computeFlowchartLayout } from '../../services/flowchartLayout';
+import { getJoinGatewayNodeIds, resolveProcessNodeDisplayTitle } from '../../services/topologicalSort';
 import {
   Play,
   Square,
@@ -21,13 +22,14 @@ interface FlowchartPrintDocumentProps {
 
 export const FlowchartPrintDocument: React.FC<FlowchartPrintDocumentProps> = ({ project }) => {
   // Compartir exactamente el cálculo de niveles y detección de retornos del lienzo interactivo (C1)
-  const { layers, nodeMap, forwardOutgoingMap, backOutgoingMap } = useMemo(() => {
+  const { layers, nodeMap, joinGatewayIds, forwardOutgoingMap, backOutgoingMap } = useMemo(() => {
     const layout = computeFlowchartLayout(project.nodes, project.edges);
     const processNodes = project.nodes.filter((n) => n.type !== 'PoolLane');
     const validNodeIds = new Set(processNodes.map((n) => n.id));
     const processEdges = project.edges.filter(
       (e) => validNodeIds.has(e.source) && validNodeIds.has(e.target)
     );
+    const joinGatewayIds = getJoinGatewayNodeIds(processNodes, processEdges);
 
     const nodeMap = new Map(processNodes.map((n) => [n.id, n]));
     const forwardOutgoingMap = new Map<string, typeof processEdges>();
@@ -46,7 +48,7 @@ export const FlowchartPrintDocument: React.FC<FlowchartPrintDocumentProps> = ({ 
       }
     });
 
-    return { layers: layout.layers, nodeMap, forwardOutgoingMap, backOutgoingMap };
+    return { layers: layout.layers, nodeMap, joinGatewayIds, forwardOutgoingMap, backOutgoingMap };
   }, [project]);
 
   // Helper to render icon for BPMN node type
@@ -153,8 +155,11 @@ export const FlowchartPrintDocument: React.FC<FlowchartPrintDocumentProps> = ({ 
                             </span>
                           )}
                         </div>
-                        <h3 className="text-xs font-bold text-black leading-tight line-clamp-2" title={data.title}>
-                          {data.title || 'Sin Título'}
+                        <h3
+                          className="text-xs font-bold text-black leading-tight line-clamp-2"
+                          title={resolveProcessNodeDisplayTitle(node, joinGatewayIds.has(node.id))}
+                        >
+                          {resolveProcessNodeDisplayTitle(node, joinGatewayIds.has(node.id))}
                         </h3>
                       </div>
                     </div>

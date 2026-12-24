@@ -15,8 +15,16 @@ import {
 } from 'lucide-react';
 
 export const FlowchartNode: React.FC<NodeProps> = memo(({ data, selected }) => {
-  const nodeData = data as BpmnNodeData & { originalType?: string };
+  const nodeData = data as BpmnNodeData & {
+    originalType?: string;
+    displayTitle?: string;
+    isJoinGateway?: boolean;
+  };
   const type = nodeData.originalType || nodeData.nodeType;
+  const resolvedTitle =
+    (nodeData.title || '').trim() ||
+    nodeData.displayTitle ||
+    (nodeData.isJoinGateway ? 'Unión' : nodeData.standardId || 'Elemento');
 
   // Semantic icon and color theme
   let icon = <User className="w-4 h-4 text-sky-400 shrink-0" />;
@@ -102,9 +110,9 @@ export const FlowchartNode: React.FC<NodeProps> = memo(({ data, selected }) => {
           </div>
           <h4
             className="text-xs font-bold text-slate-100 print:text-black leading-tight line-clamp-2"
-            title={nodeData.title}
+            title={resolvedTitle}
           >
-            {nodeData.title || 'Sin Título'}
+            {resolvedTitle}
           </h4>
         </div>
       </div>

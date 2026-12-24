@@ -193,4 +193,41 @@ describe('Flujograma secuencial con retornos (C1)', () => {
     expect(printDoc).toContain('computeFlowchartLayout');
     expect(printDoc).toContain('Vuelve a ');
   });
+
+  it('muestra "Unión" en compuertas de unión sin título (GTW-03 y PAR-02) sin usar "Sin Título" (C6)', () => {
+    const nodes = [
+      fcNode('ini', 'StartEvent', 'INI-01', 'Inicio'),
+      fcNode('g1', 'ExclusiveGateway', 'GTW-01', '¿Aprobado?'),
+      fcNode('t1', 'UserTask', 'TSK-01', 'Opción A'),
+      fcNode('t2', 'UserTask', 'TSK-02', 'Opción B'),
+      fcNode('g3', 'ExclusiveGateway', 'GTW-03', ''),
+      fcNode('p1', 'ParallelGateway', 'PAR-01', ''),
+      fcNode('t3', 'UserTask', 'TSK-03', 'Paralelo 1'),
+      fcNode('t4', 'UserTask', 'TSK-04', 'Paralelo 2'),
+      fcNode('p2', 'ParallelGateway', 'PAR-02', ''),
+      fcNode('fin', 'EndEvent', 'FIN-01', 'Fin')
+    ];
+    const edges = [
+      fcEdge('e1', 'ini', 'g1'),
+      fcEdge('e2', 'g1', 't1', 'Sí'),
+      fcEdge('e3', 'g1', 't2', 'No'),
+      fcEdge('e4', 't1', 'g3'),
+      fcEdge('e5', 't2', 'g3'),
+      fcEdge('e6', 'g3', 'p1'),
+      fcEdge('e7', 'p1', 't3'),
+      fcEdge('e8', 'p1', 't4'),
+      fcEdge('e9', 't3', 'p2'),
+      fcEdge('e10', 't4', 'p2'),
+      fcEdge('e11', 'p2', 'fin')
+    ];
+
+    const res = computeFlowchartLayout(nodes, edges);
+    const g3 = res.nodes.find((n) => n.id === 'g3')?.data as Record<string, unknown>;
+    const p2 = res.nodes.find((n) => n.id === 'p2')?.data as Record<string, unknown>;
+    const p1 = res.nodes.find((n) => n.id === 'p1')?.data as Record<string, unknown>;
+
+    expect(g3.displayTitle).toBe('Unión');
+    expect(p2.displayTitle).toBe('Unión');
+    expect(p1.displayTitle).toBe('Bifurcación en paralelo');
+  });
 });

@@ -1,5 +1,6 @@
 import { Node, Edge, MarkerType } from '@xyflow/react';
 import { BpmnNodeData, SequenceFlowData } from '../types/process';
+import { getJoinGatewayNodeIds, resolveProcessNodeDisplayTitle } from './topologicalSort';
 
 export interface FlowchartLayoutResult {
   nodes: Node<BpmnNodeData>[];
@@ -180,6 +181,7 @@ export function computeFlowchartLayout(
   const centerX = totalWidth / 2;
 
   // 6. Position nodes deterministically
+  const joinGatewayIds = getJoinGatewayNodeIds(processNodes, processEdges);
   const positionedNodes: Node<BpmnNodeData>[] = [];
 
   sortedRanks.forEach((rank, layerIndex) => {
@@ -192,6 +194,8 @@ export function computeFlowchartLayout(
     nodeIds.forEach((id, idx) => {
       const origNode = processNodes.find((n) => n.id === id)!;
       const currentX = startX + idx * (NODE_WIDTH + HORIZONTAL_GAP);
+      const isJoinGateway = joinGatewayIds.has(origNode.id);
+      const displayTitle = resolveProcessNodeDisplayTitle(origNode, isJoinGateway);
 
       positionedNodes.push({
         ...origNode,
@@ -206,6 +210,8 @@ export function computeFlowchartLayout(
         data: {
           ...origNode.data,
           originalType: origNode.type,
+          isJoinGateway,
+          displayTitle,
         }
       });
     });

@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.34 – Conteo Unificado en Listado, Sin «Sin Título», Riesgos en Español y Numeración Corrida (`C6` · 2026-12-24) · `PST-179`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 6 del diagnóstico QA del 24/12/2026).
+
+**Qué cambió**
+- **Conteo unificado en el listado de proyectos sin modificar proyectos existentes (`server/routes/projects.ts`):** `GET /projects` calcula al vuelo `nodeCount` sobre `graph_data -> 'nodes'` usando `computeMetrics` (excluyendo `PoolLane` y `StickyNote`), corrigiendo proyectos guardados antes de `C6` (p. ej. `PRC-5354` y `PRC-5356` pasan a mostrar `21` nodos en el listado igual que en el manual, sin modificar registros en BD).
+- **Eliminación de «Sin Título» en compuertas de unión (`topologicalSort.ts`, `TechnicalReportView.tsx`, `flowchartLayout.ts`, `FlowchartNode.tsx`, `FlowchartPrintDocument.tsx`):** `getJoinGatewayNodeIds` excluye las compuertas de unión (`GTW-03`, `PAR-02`) de las fichas jerárquicas del manual en pantalla, y `resolveProcessNodeDisplayTitle` muestra `Unión` en el flujograma interactivo y paginado.
+- **Severidad de riesgos en español (`operationalRiskHelpers.ts`, `TechnicalReportView.tsx`, `docxExportService.ts`):** `formatRiskSeverityEs` muestra `Media / Alto` (y `Baja`/`Alta`, `Bajo`/`Medio` o `Sin definir` por campo individual según `C4`) tanto en la vista previa del manual como en Word `.docx`.
+- **Numeración corrida de secciones (`TechnicalReportView.tsx`, `docxExportService.ts`):** en la vista previa y en el Manual Word `.docx` las secciones se numeran de corrido sin saltos (p. ej. `3 → 4` en vez de `3 → 5`) cuando no existen riesgos o subprocesos.
+- **Tests (`tests-client/processMetricsC6.test.ts`, `tests-client/missingDataC4.test.ts`, `tests-client/flowchartLayout.test.ts`):** cobertura para compuertas de unión, severidad en español y numeración continua en Word.
+
 ## 3.15.33 – Encabezados RACI con Área y Cargo en PDF, Word, Excel y Pantalla (`C5` · 2026-12-24) · `PST-178`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 5 del diagnóstico QA del 24/12/2026).

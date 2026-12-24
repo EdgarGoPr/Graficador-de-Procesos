@@ -146,6 +146,11 @@ function rowToSummary(r: any, user: DbUser) {
   const isOwner = !!r.owner_user_id && r.owner_user_id === user.id;
   const myPermission: CanvasPermission | null =
     user.role === 'ADMIN' || isOwner ? 'EDITOR' : (r.permission_level as CanvasPermission | null) || null;
+  const parsedGraphNodes =
+    r.graph_nodes !== undefined && r.graph_nodes !== null ? parseJson(r.graph_nodes) : null;
+  const functionalNodeCount = Array.isArray(parsedGraphNodes)
+    ? computeMetrics({ nodes: parsedGraphNodes }).nodeCount
+    : Number(r.node_count) || 0;
   return {
     fileName: r.file_name,
     projectId: r.project_id,
@@ -158,7 +163,7 @@ function rowToSummary(r: any, user: DbUser) {
     ownerUserId: r.owner_user_id || null,
     myPermission,
     updatedAt: toIso(r.updated_at),
-    nodeCount: Number(r.node_count) || 0,
+    nodeCount: functionalNodeCount,
     totalLeadTimeHours: Math.round((minutes / 60) * 10) / 10,
     totalLeadTimeBusinessDays: minutes > 0 ? Math.ceil(minutes / (60 * 8)) : 0,
     riskCount: Number(r.risk_count) || 0,
@@ -315,7 +320,7 @@ export function registerProjectRoutes(router: Router): void {
     const user = await requireUser(ctx);
     const rows = await ctx.db.query(
       `SELECT p.file_name, p.project_id::text AS project_id, p.document_code, p.document_title, p.version, p.status AS doc_status, p.author_name,
-              p.organization_unit, p.node_count, p.total_lead_time_minutes, p.risk_count, p.checkpoint_count, p.updated_at,
+              p.organization_unit, p.node_count, p.graph_data -> 'nodes' AS graph_nodes, p.total_lead_time_minutes, p.risk_count, p.checkpoint_count, p.updated_at,
               COALESCE(NULLIF(p.graph_data -> 'documentControl' ->> 'iso9001Edition', ''), '2015') AS iso9001_edition,
               COALESCE((p.graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen_version,
               COALESCE((p.graph_data ->> 'isWorkingDraft')::boolean, false) AS is_working_draft,

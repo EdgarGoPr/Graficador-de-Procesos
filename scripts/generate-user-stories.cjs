@@ -1599,6 +1599,15 @@ function generateExcel() {
       criteriosAceptacion: '1. formatRaciColumnLabel coloca siempre el área primero y el cargo debajo/entre paréntesis si difiere, sin repetir texto cuando coinciden.\n2. Manual PDF (planRaciTableBlocks y subtítulo de bloques), Word (.docx), Excel (buildRaciExcelHeaders / exportRaciMatrixToExcel) y pantalla (RaciMatrixView) muestran área primero.\n3. No se alteran asignaciones RACI, raciOverrides ni la división en bloques horizontales del PDF.\n4. Validado con áreas distintas que comparten "Responsable de Unidad" en tests-client/pdfTableLayoutC5.test.ts (V 03.15.33).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-179',
+      modulo: 'Métricas, Manual en Pantalla, Flujograma y Word (C6)',
+      titulo: 'Conteo unificado en listado, compuertas de unión sin «Sin Título», riesgos en español y numeración corrida',
+      historiaUsuario: 'Como analista de procesos, quiero que el listado muestre siempre el mismo conteo funcional que el manual sin modificar proyectos viejos, que las compuertas de unión no aparezcan como «Sin Título», que la severidad de riesgos esté en español y que las secciones se numeren de corrido.',
+      criteriosAceptacion: '1. GET /projects calcula nodeCount funcional al vuelo desde graph_data -> nodes sin alterar proyectos guardados en BD (21 en Compras, 11 en No Conformidades).\n2. Las compuertas de unión (GTW-03, PAR-02) se excluyen de las fichas del manual en pantalla y muestran «Unión» en el flujograma interactivo y paginado.\n3. formatRiskSeverityEs traduce Probabilidad/Impacto a español («Media / Alto», «Sin definir») en vista previa del manual y en Word.\n4. Las secciones condicionales de la vista previa y del Word se numeran de corrido sin saltar de 3 a 5 (V 03.15.34).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

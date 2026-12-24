@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import mammoth from 'mammoth';
 import type { Edge, Node } from '@xyflow/react';
 import { computeUnifiedProcessStats, formatSlaDurationEs } from '../src/services/leadTimeCalculator';
-import { generateTechnicalReport } from '../src/services/topologicalSort';
+import {
+  generateTechnicalReport,
+  getJoinGatewayNodeIds,
+  resolveProcessNodeDisplayTitle
+} from '../src/services/topologicalSort';
 import { computeRaciMatrix } from '../src/services/raciCalculator';
 import { autoGenerateManualMetadataFromGraph } from '../src/services/pdfFullManualExportService';
+import { buildDocxManualPackage } from '../src/services/docxExportService';
+import { formatRiskSeverityEs } from '../src/utils/operationalRiskHelpers';
 import type { BpmnNodeData, BpmnNodeType, IsoDuration, PoolDefinition, SequenceFlowData } from '../src/types/process';
 import type { ProcessProjectFile } from '../src/types/project';
 
@@ -251,5 +258,42 @@ describe('Pasos e indicadores unificados — Caso Compras A.3 (C6)', () => {
     ]);
     expect(subDayStats.leadTime.totalHours).toBe(4);
     expect(subDayStats.leadTime.businessDays).toBe(1);
+  });
+
+  it('excluye compuertas de unión (GTW-03 y PAR-02) de fichas, traduce riesgos al español y numera secciones de corrido en Word (Ajuste 6 · C6 · PST-179)', async () => {
+    // 1. Identificación exacta de compuertas de unión en Compras
+    const joins = getJoinGatewayNodeIds(nodes, edges);
+    expect(Array.from(joins).sort()).toEqual(['g3', 'p2']);
+
+    const g3Node = nodes.find((n) => n.id === 'g3')!;
+    const p2Node = nodes.find((n) => n.id === 'p2')!;
+    expect(resolveProcessNodeDisplayTitle(g3Node, joins.has('g3'))).toBe('Unión');
+    expect(resolveProcessNodeDisplayTitle(p2Node, joins.has('p2'))).toBe('Unión');
+
+    // 2. Severidad de riesgos en español
+    expect(formatRiskSeverityEs('MEDIUM', 'HIGH')).toBe('Media / Alto');
+    expect(formatRiskSeverityEs('LOW', 'MEDIUM')).toBe('Baja / Medio');
+    expect(formatRiskSeverityEs('HIGH', 'LOW')).toBe('Alta / Bajo');
+    expect(formatRiskSeverityEs(undefined, undefined)).toBe('Sin definir');
+
+    // 3. Word sin subprocesos numera de corrido 1..7 sin saltar de 3 a 5
+    const comprasProject: ProcessProjectFile = {
+      formatVersion: '1.0',
+      documentControl: docControl,
+      pools,
+      nodes,
+      edges
+    };
+    const docxBytes = await buildDocxManualPackage(comprasProject);
+    const docxHtml = (await mammoth.convertToHtml({ buffer: Buffer.from(docxBytes) })).value;
+    expect(docxHtml).toContain('1. Objetivo, Alcance, Políticas y Marco Normativo');
+    expect(docxHtml).toContain('2. Mapa Gráfico del Proceso');
+    expect(docxHtml).toContain('3. Secuencia de Actividades por Rol, Sistema y Plazo (SLA)');
+    expect(docxHtml).toContain('4. Matriz SIPOC del Proceso');
+    expect(docxHtml).toContain('5. Matriz de Asignación de Responsabilidades (RACI)');
+    expect(docxHtml).toContain('6. Matriz de Riesgos Operativos');
+    expect(docxHtml).toContain('7. Historial de Cambios y Cuadro de Firmas');
+    expect(docxHtml).not.toContain('5. Matriz SIPOC');
+    expect(docxHtml).not.toContain('Sin Título');
   });
 });

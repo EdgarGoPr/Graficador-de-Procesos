@@ -15,7 +15,12 @@ import {
   type ProcessDocStatus
 } from '../../services/processVersionManager';
 import type { Iso9001Edition } from '../../types/project';
-import { generateTechnicalReport } from '../../services/topologicalSort';
+import {
+  generateTechnicalReport,
+  getJoinGatewayNodeIds,
+  resolveProcessNodeDisplayTitle
+} from '../../services/topologicalSort';
+import { formatRiskSeverityEs } from '../../utils/operationalRiskHelpers';
 import { formatSlaDurationEs, isFunctionalProcessNode } from '../../services/leadTimeCalculator';
 import { ProcessDiagramPrintView } from './ProcessDiagramPrintView';
 import {
@@ -112,16 +117,23 @@ export const TechnicalReportView: React.FC = () => {
     return suggestProcessObjective(currentProject.documentControl.documentTitle);
   }, [currentProject]);
 
-  // Group nodes hierarchically by Lane / Functional Area
+  // Group nodes hierarchically by Lane / Functional Area (excluye compuertas de unión como GTW-03 y PAR-02, C6)
   const hierarchicalLanes = useMemo(() => {
     if (!currentProject) return [];
 
     const defaultPool = currentProject.pools[0];
     if (!defaultPool) return [];
 
+    const joinGatewayIds = getJoinGatewayNodeIds(currentProject.nodes, currentProject.edges);
+
     return defaultPool.lanes.map((lane) => {
       const laneNodes = currentProject.nodes
-        .filter((n) => isFunctionalProcessNode(n) && (n.data?.laneId === lane.id || (!n.data?.laneId && lane.order === 0)))
+        .filter(
+          (n) =>
+            isFunctionalProcessNode(n) &&
+            !joinGatewayIds.has(n.id) &&
+            (n.data?.laneId === lane.id || (!n.data?.laneId && lane.order === 0))
+        )
         .sort((a, b) => (a.position?.x || 0) - (b.position?.x || 0));
 
       return {
@@ -1180,7 +1192,7 @@ export const TechnicalReportView: React.FC = () => {
                                   {data?.standardId || `ID-${laneIdx + 1}.${nodeIdx + 1}`}
                                 </span>
                                 <span className="font-bold text-sm text-theme-text print:text-black">
-                                  {data?.title || 'Sin Título'}
+                                  {resolveProcessNodeDisplayTitle(node, false)}
                                 </span>
                               </div>
                               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-theme-surface-subtle text-theme-text-muted border border-theme-border print:bg-slate-200 print:text-slate-800">
@@ -1301,7 +1313,7 @@ export const TechnicalReportView: React.FC = () => {
                           </td>
                           <td className="p-2.5 text-theme-text-muted print:text-slate-800 leading-snug">{rsk.riskDescription}</td>
                           <td className="p-2.5 font-mono text-[10px] text-[#F59E0B] font-semibold print:text-slate-700">
-                            {rsk.probability ? `P:${rsk.probability}` : ''}{rsk.probability && rsk.impact ? ' / ' : ''}{rsk.impact ? `I:${rsk.impact}` : (!rsk.probability ? 'Sin definir' : '')}
+                            {formatRiskSeverityEs(rsk.probability, rsk.impact)}
                           </td>
                           <td className="p-2.5 font-medium text-[#10B981] print:text-emerald-800 leading-snug">
                             {rsk.mitigatingControl}
@@ -1315,12 +1327,12 @@ export const TechnicalReportView: React.FC = () => {
               </div>
             )}
 
-            {/* 6. Decision Gateways Matrix */}
+            {/* 6. Decision Gateways Matrix (numeración corrida si no hay matriz de riesgos, C6) */}
             {report.decisionGateways.length > 0 && (
               <div className="page-break-avoid">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-[#F59E0B] mb-3 font-mono print:text-slate-900 flex items-center">
                   <GitBranch className="w-4 h-4 mr-1.5" />
-                  5. Matriz de Decisiones y Lógica de Bifurcación
+                  {report.riskMatrix.length > 0 ? '5' : '4'}. Matriz de Decisiones y Lógica de Bifurcación
                 </h3>
                 <div className="space-y-3">
                   {report.decisionGateways.map((gw, idx) => (

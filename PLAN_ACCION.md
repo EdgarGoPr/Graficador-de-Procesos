@@ -90,7 +90,7 @@
 | **1** | 3 | `A6` / `A7` (`PST-175`) | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | ✅ **Implementado (`V 3.15.30`)** |
 | **2** | 4 | `C4` / `E1` (`PST-176`, `PST-177`) | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | ✅ **Implementado (`V 3.15.32`)** |
 | **2** | 5 | `C5` (`PST-178`) | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | ✅ **Implementado (`V 3.15.33`)** |
-| **2** | 6 | `C6` | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | Pendiente |
+| **2** | 6 | `C6` (`PST-179`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.34`)** |
 | **2** | 7 | `A7` | Incorporar matriz de riesgos en Manual PDF alineada al Word | Pendiente |
 | **3** | 8 | `A9` | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | Pendiente |
 | **3** | 9 | `U9` | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | Pendiente |
@@ -274,3 +274,44 @@
   - `exportRaciMatrixToExcel` (`raciCalculator.ts`): solo descarga Excel desde la vista Matriz RACI.
   - `RaciMatrixView.tsx`: solo encabezado de columnas en la pantalla Matriz RACI.
 - **Versionado previsto:** PATCH **`3.15.33`** (`V 03.15.33`) · `PST-178`.
+
+---
+
+### 5.7. Diagnóstico Técnico — Ajuste 6: Diferencias de conteo y textos (`C6` · `PST-179` · `V 3.15.34`)
+
+- **Archivos involucrados:**
+  - `server/routes/projects.ts` (`L145–L171` `rowToSummary`, `L314–L329` `GET /projects`)
+  - `src/services/topologicalSort.ts` (exportar helper `isJoinGatewayNode` / `buildFunctionalDegreeMaps`)
+  - `src/components/report/TechnicalReportView.tsx` (`L116–L130` `hierarchicalLanes`, `L1183` título de fichas, `L1281` / `L1323` numeración corrida de secciones, `L1304` severidad de riesgos en español)
+  - `src/services/flowchartLayout.ts`, `src/components/flowchart/FlowchartNode.tsx` (`L107`) y `src/components/flowchart/FlowchartPrintDocument.tsx` (`L157`)
+  - `src/utils/operationalRiskHelpers.ts` (nuevo helper puro `formatRiskSeverityEs`)
+  - `src/services/docxExportService.ts` (`L34–L39` `formatDocxRiskSeverity` en español y `L283–L435` numeración corrida de secciones en `buildDocxManualPackage`)
+  - Tests unitarios: ampliar `tests-client/processMetricsC6.test.ts`, `tests-client/missingDataC4.test.ts` y `tests-client/flowchartLayout.test.ts` (y verificar suite backend `tests/`)
+- **Causas confirmadas en el código (los 4 puntos de `C6`):**
+  1. **Conteo distinto en el listado (`server/routes/projects.ts:318, 161`):** aunque `computeMetrics()` (`L80–L97`) ya excluye `PoolLane` y `StickyNote` al guardar, `GET /projects` lee la columna histórica `p.node_count` grabada antes de `C6` (`26` en `PRC-5354` y `PRC-5356` = 21 figuras + 5 carriles), mientras `PRC-5355` (guardado después) ya tiene `11`.
+  2. **«Sin Título» en compuertas de unión (`GTW-03`, `PAR-02`):**
+     - En *Documento del Proceso → Estructura Jerárquica y Fichas Operativas* (`TechnicalReportView.tsx:116-130, 1183`), `hierarchicalLanes` filtra `isFunctionalProcessNode(n)` sin excluir compuertas de unión, y muestra `{data?.title || 'Sin Título'}`.
+     - En el Flujograma (`FlowchartNode.tsx:107` y `FlowchartPrintDocument.tsx:157`), las compuertas de unión sin título también caen en `{title || 'Sin Título'}`.
+  3. **Riesgos en inglés (`P:MEDIUM / I:HIGH` y `MEDIUM / HIGH`):**
+     - `TechnicalReportView.tsx:1304` imprime directamente `P:${rsk.probability} / I:${rsk.impact}` con las claves en inglés.
+     - `docxExportService.ts:34-39` (`formatDocxRiskSeverity`, usado en `L138` y `L402`) mantiene los valores crudos `LOW`/`MEDIUM`/`HIGH` en inglés.
+  4. **Numeración de secciones saltada (`3 → 5` cuando falta la `4`):**
+     - En `TechnicalReportView.tsx` (`L1228`, `L1281`, `L1323`), la sección 4 (Riesgos) es condicional y la 5 (Decisiones) tiene el número `5.` fijo; sin riesgos (como en Compras), salta de `3.` a `5.`.
+     - En `docxExportService.ts` (`L283–L435`), la sección `4. Subprocesos Detallados` (`L334`) es condicional y las siguientes (`5. SIPOC`, `6. RACI`, `7. Riesgos`, `8. Historial y Firmas`) tienen números fijos; sin subprocesos (como en Compras), salta de `3.` a `5.`.
+- **Cambio mínimo propuesto:**
+  1. **Listado (`server/routes/projects.ts`):** en `GET /projects` proyectar `p.graph_data -> 'nodes' AS graph_nodes` (sin modificar ningún registro en BD ni migración SQL) y calcular `nodeCount` en `rowToSummary` con `computeMetrics({ nodes: graphNodes }).nodeCount` (fallback `r.node_count` si no hay arreglo), garantizando `21` en `PRC-5354`/`PRC-5356` y `11` en `PRC-5355` con el mismo criterio en todos los proyectos.
+  2. **Compuertas de unión sin «Sin Título»:**
+     - Excluir compuertas de unión (`isJoinGatewayNode`: compuerta con `inCount > 1 && outCount <= 1`) de `hierarchicalLanes` en `TechnicalReportView.tsx` (igual que `chronologicalSteps` y `RACI`).
+     - En `flowchartLayout.ts`, `FlowchartNode.tsx` y `FlowchartPrintDocument.tsx`, identificar compuertas de unión sin título y mostrar **`Unión`** en lugar de `Sin Título` (y en compuertas de bifurcación paralela sin título mostrar `Bifurcación`).
+  3. **Riesgos en español (`operationalRiskHelpers.ts`, `TechnicalReportView.tsx`, `docxExportService.ts`):**
+     - Exportar `formatRiskSeverityEs(probability?, impact?)` usando `RISK_LEVEL_LABELS` (`Baja`/`Media`/`Alta`) y `RISK_IMPACT_LABELS` (`Bajo`/`Medio`/`Alto`), conservando el comportamiento exacto de `C4`: ambos ausentes → `Sin definir`; uno ausente → `<valor en español> / Sin definir` o `Sin definir / <valor en español>`; ambos presentes → `Media / Alto`.
+     - Aplicarlo tanto en la vista previa (`TechnicalReportView.tsx:1304`) como en Word (`docxExportService.ts:formatDocxRiskSeverity`).
+  4. **Numeración corrida (`TechnicalReportView.tsx` y `docxExportService.ts`):**
+     - En `TechnicalReportView.tsx`, numerar dinámicamente las secciones condicionales de Riesgos y Decisiones (`4.` y `5.`, o `4.` si no hay riesgos).
+     - En `docxExportService.ts` (`buildDocxManualPackage`), usar un contador secuencial `nextSection()` para las secciones 1..N (y `${subSectionNum}.${idx + 1}` para subprocesos) sin saltos cuando faltan subprocesos.
+- **Otras pantallas / exportaciones que usan este código:**
+  - `server/routes/projects.ts`: solo `GET /projects` (tarjetas del Dashboard de Proyectos), sin modificar registros en PostgreSQL.
+  - `TechnicalReportView.tsx`: solo vista previa / impresión de Documento del Proceso.
+  - `FlowchartNode.tsx` / `FlowchartPrintDocument.tsx` / `flowchartLayout.ts`: solo vista Flujograma y su impresión paginada.
+  - `docxExportService.ts`: solo exportación Manual Word `.docx` (la matriz de riesgos del Manual PDF se agrega en el Ajuste 7).
+- **Versionado previsto:** PATCH **`3.15.34`** (`V 03.15.34`) · `PST-179`.

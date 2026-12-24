@@ -9,6 +9,7 @@ import { formatIso9001Label, resolveIso9001Edition } from './processVersionManag
 import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { formatRaciColumnLabel } from '../utils/pdfTableLayout';
+import { formatRiskSeverityEs } from '../utils/operationalRiskHelpers';
 import { renderProjectToPngDataUrl } from './imageExportService';
 import type { Size } from '../utils/layoutGeometry';
 import {
@@ -29,14 +30,11 @@ import {
 } from '../utils/docxPackageBuilder';
 
 /**
- * Formatea la celda "Prob. / Imp." de la matriz de riesgos en Word sin inventar
- * valores por defecto (Ajuste 4 · C4). Mantiene valores crudos hasta Ajuste 6.
+ * Formatea la celda "Prob. / Imp." de la matriz de riesgos en Word en español
+ * sin inventar valores por defecto (C4, C6).
  */
 export function formatDocxRiskSeverity(probability?: string, impact?: string): string {
-  const prob = (probability || '').trim();
-  const imp = (impact || '').trim();
-  if (!prob && !imp) return 'Sin definir';
-  return `${prob || 'Sin definir'} / ${imp || 'Sin definir'}`;
+  return formatRiskSeverityEs(probability, impact);
 }
 
 export function buildDocxManualHtml(project: ProcessProjectFile): string {
@@ -279,8 +277,11 @@ export async function buildDocxManualPackage(
     )
   );
 
+  let sectionNumber = 1;
+  const nextSection = () => sectionNumber++;
+
   // Sección 1: Objetivo, Alcance, Políticas y Normativa
-  body.push(wParagraph('1. Objetivo, Alcance, Políticas y Marco Normativo', { styleId: 'Heading2' }));
+  body.push(wParagraph(`${nextSection()}. Objetivo, Alcance, Políticas y Marco Normativo`, { styleId: 'Heading2' }));
   body.push(wParagraph(`Objetivo: ${docControl.processObjective?.trim() || 'Sin definir'}`));
   body.push(wParagraph(`Alcance operativo: ${savedMeta.detailedScope?.trim() || 'Sin definir'}`));
 
@@ -297,7 +298,7 @@ export async function buildDocxManualPackage(
   }
 
   // Sección 2: Mapa Gráfico del Proceso
-  body.push(wParagraph('2. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)', { styleId: 'Heading2' }));
+  body.push(wParagraph(`${nextSection()}. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)`, { styleId: 'Heading2' }));
   if (mainImage) {
     body.push(wImageParagraph(mainImage, docPrCounter++));
   } else {
@@ -307,7 +308,7 @@ export async function buildDocxManualPackage(
   }
 
   // Sección 3: Actividades con plazos SLA
-  body.push(wParagraph('3. Secuencia de Actividades por Rol, Sistema y Plazo (SLA)', { styleId: 'Heading2' }));
+  body.push(wParagraph(`${nextSection()}. Secuencia de Actividades por Rol, Sistema y Plazo (SLA)`, { styleId: 'Heading2' }));
   const stepNodeMap = new Map(nodes.map((n) => [n.data?.standardId, n]));
   const activityRows = report.chronologicalSteps.map((step) => {
     const matched = stepNodeMap.get(step.standardId);
@@ -329,13 +330,14 @@ export async function buildDocxManualPackage(
     )
   );
 
-  // Sección 4: Subprocesos detallados (A8)
+  // Sección condicional: Subprocesos detallados (A8, numeración corrida C6)
   if (subProcessSections.length > 0) {
-    body.push(wParagraph('4. Subprocesos Detallados', { styleId: 'Heading2' }));
-    for (const subSec of subProcessSections) {
+    const subMainSection = nextSection();
+    body.push(wParagraph(`${subMainSection}. Subprocesos Detallados`, { styleId: 'Heading2' }));
+    subProcessSections.forEach((subSec, subIdx) => {
       body.push(
         wParagraph(
-          `${subSec.sectionCode} Subproceso (Paso ${subSec.parentStepNumber} · ${subSec.standardId}): ${subSec.title}`,
+          `${subMainSection}.${subIdx + 1} Subproceso (Paso ${subSec.parentStepNumber} · ${subSec.standardId}): ${subSec.title}`,
           { styleId: 'Heading3' }
         )
       );
@@ -360,11 +362,11 @@ export async function buildDocxManualPackage(
           [1250, 3410, 1900, 1450, 1350]
         )
       );
-    }
+    });
   }
 
-  // Sección 5: Matriz SIPOC
-  body.push(wParagraph('5. Matriz SIPOC del Proceso', { styleId: 'Heading2' }));
+  // Matriz SIPOC
+  body.push(wParagraph(`${nextSection()}. Matriz SIPOC del Proceso`, { styleId: 'Heading2' }));
   body.push(
     wTable(
       ['ID', 'Proveedor', 'Entrada', 'Etapa del Proceso', 'Salida', 'Cliente'],
@@ -382,8 +384,8 @@ export async function buildDocxManualPackage(
     )
   );
 
-  // Sección 6: Matriz RACI
-  body.push(wParagraph('6. Matriz de Asignación de Responsabilidades (RACI)', { styleId: 'Heading2' }));
+  // Matriz RACI
+  body.push(wParagraph(`${nextSection()}. Matriz de Asignación de Responsabilidades (RACI)`, { styleId: 'Heading2' }));
   body.push(
     wParagraph(
       `Leyenda ${isoLabel}: R = Responsable | A = Aprobador | A/R = Ejecuta y aprueba | C = Consultado | I = Informado.`,
@@ -408,8 +410,8 @@ export async function buildDocxManualPackage(
     body.push(wParagraph('No se registran roles ni actividades para la matriz RACI.'));
   }
 
-  // Sección 7: Riesgos Operativos
-  body.push(wParagraph(`7. Matriz de Riesgos Operativos (${isoLabel} Cláusula 6.1)`, { styleId: 'Heading2' }));
+  // Riesgos Operativos
+  body.push(wParagraph(`${nextSection()}. Matriz de Riesgos Operativos (${isoLabel} Cláusula 6.1)`, { styleId: 'Heading2' }));
   const riskRows = nodes.flatMap((n) =>
     (n.data?.operationalRisks || []).map((r) => [
       r.riskId || 'RSK',
@@ -427,8 +429,8 @@ export async function buildDocxManualPackage(
     )
   );
 
-  // Sección 8: Historial de Cambios y Cuadro de Firmas
-  body.push(wParagraph('8. Historial de Cambios y Cuadro de Firmas', { styleId: 'Heading2' }));
+  // Historial de Cambios y Cuadro de Firmas
+  body.push(wParagraph(`${nextSection()}. Historial de Cambios y Cuadro de Firmas`, { styleId: 'Heading2' }));
   const revHistory = docControl.revisionHistory || [];
   body.push(
     wTable(

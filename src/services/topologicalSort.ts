@@ -5,13 +5,58 @@ import { generateSipocMatrix } from './sipocEngine';
 import { computeUnifiedProcessStats, formatSlaDurationEs, isFunctionalProcessNode } from './leadTimeCalculator';
 import { ProjectDocumentControl } from '../types/project';
 
-function isGatewayNode(node: Node<BpmnNodeData>): boolean {
+export function isGatewayNode(node: Node<BpmnNodeData>): boolean {
   const t = node.type || node.data?.nodeType;
   return t === 'ExclusiveGateway' || t === 'ParallelGateway';
 }
 
-function isJoinGatewayNode(node: Node<BpmnNodeData>, inCount: number, outCount: number): boolean {
+export function isJoinGatewayNode(node: Node<BpmnNodeData>, inCount: number, outCount: number): boolean {
   return isGatewayNode(node) && inCount > 1 && outCount <= 1;
+}
+
+/**
+ * Devuelve el conjunto de IDs de compuertas de unión (múltiples entradas y <= 1 salida)
+ * en el grafo funcional para excluirlas de fichas del manual o rotularlas como "Unión" (C6).
+ */
+export function getJoinGatewayNodeIds(
+  nodes: Node<BpmnNodeData>[],
+  edges: Edge<SequenceFlowData>[]
+): Set<string> {
+  const functionalNodes = nodes.filter(isFunctionalProcessNode);
+  const functionalIds = new Set(functionalNodes.map((n) => n.id));
+  const inCount = new Map<string, number>();
+  const outCount = new Map<string, number>();
+
+  for (const e of edges) {
+    if (!functionalIds.has(e.source) || !functionalIds.has(e.target)) continue;
+    outCount.set(e.source, (outCount.get(e.source) || 0) + 1);
+    inCount.set(e.target, (inCount.get(e.target) || 0) + 1);
+  }
+
+  const joins = new Set<string>();
+  for (const node of functionalNodes) {
+    if (isJoinGatewayNode(node, inCount.get(node.id) || 0, outCount.get(node.id) || 0)) {
+      joins.add(node.id);
+    }
+  }
+  return joins;
+}
+
+/**
+ * Devuelve un título legible cuando un nodo (como una compuerta de unión) no tiene título cargado,
+ * evitando mostrar "Sin Título" en fichas o flujogramas (C6).
+ */
+export function resolveProcessNodeDisplayTitle(
+  node: Pick<Node<BpmnNodeData>, 'type' | 'data'>,
+  isJoinGateway: boolean = false
+): string {
+  const trimmed = (node.data?.title || '').trim();
+  if (trimmed) return trimmed;
+  const t = node.type || node.data?.nodeType;
+  if (isJoinGateway) return 'Unión';
+  if (t === 'ParallelGateway') return 'Bifurcación en paralelo';
+  if (t === 'ExclusiveGateway') return 'Decisión';
+  return node.data?.standardId || 'Elemento';
 }
 
 /**

@@ -44,3 +44,24 @@ export function formatRiskProbabilityLabel(level?: RiskLevel): string {
 export function formatRiskImpactLabel(level?: RiskLevel): string {
   return level ? RISK_IMPACT_LABELS[level] : 'Sin definir';
 }
+
+function normalizeRiskLevel(raw?: string): RiskLevel | undefined {
+  const upper = (raw || '').trim().toUpperCase();
+  if (upper === 'LOW' || upper === 'MEDIUM' || upper === 'HIGH') return upper;
+  return undefined;
+}
+
+/**
+ * Formatea severidad "Probabilidad / Impacto" en español (C4, C6):
+ * - Ambos ausentes -> "Sin definir"
+ * - Uno ausente -> conserva el valor real en español y "Sin definir" en el faltante
+ * - Ambos presentes -> p. ej. "Media / Alto"
+ */
+export function formatRiskSeverityEs(probability?: string, impact?: string): string {
+  const probLevel = normalizeRiskLevel(probability);
+  const impLevel = normalizeRiskLevel(impact);
+  const probText = probLevel ? RISK_LEVEL_LABELS[probLevel] : (probability || '').trim();
+  const impText = impLevel ? RISK_IMPACT_LABELS[impLevel] : (impact || '').trim();
+  if (!probText && !impText) return 'Sin definir';
+  return `${probText || 'Sin definir'} / ${impText || 'Sin definir'}`;
+}
