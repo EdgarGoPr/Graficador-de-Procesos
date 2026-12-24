@@ -1716,6 +1716,15 @@ function generateExcel() {
       criteriosAceptacion: '1. openProject invoca acquireCanvasLock cuando el proyecto no es solo lectura y el llamador no resolvió el candado previamente, cubriendo Abrir Borrador, importar JSON, buscador Ctrl+K y tour sin tocar los textos del aviso.\n2. createNewProject adquiere candado de edición y restablece EDITOR tras guardar el proyecto nuevo, incluso después de abrir una versión congelada.\n3. Si otro editor tiene el candado del borrador, mantiene READ_ONLY y muestra el aviso de conflicto; si se cambia de archivo, acquireCanvasLock libera el candado anterior.\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.43).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-192',
+      modulo: 'Concurrencia de Candados y Buscador Rápido (Ctrl+K)',
+      titulo: 'Desduplicación de POST/DELETE /api/locks y etiqueta Borrador / Congelada en el buscador rápido',
+      historiaUsuario: 'Como analista de procesos, quiero que al abrir o cambiar de proyecto se envíe un único POST o DELETE de candado sin duplicados y que el buscador rápido Ctrl+K distinga claramente entre Borrador y versión Congelada.',
+      criteriosAceptacion: '1. PresenceService sincroniza lockedProjectFileName con useAuthStore (syncLockState), evitando el segundo POST /api/locks al abrir proyectos editables desde Cargar, Abrir Borrador, Nuevo Proyecto, Importar JSON y Ctrl+K.\n2. stopPresenceHeartbeat limpia lockedProjectFileName sincrónicamente antes del await, reduciendo de 3 a 1 el DELETE /api/locks al cambiar de versión y manteniendo intactos el heartbeat (60 s), la liberación por inactividad y al salir.\n3. CommandPaletteModal (Ctrl+K) muestra la píldora Borrador o Congelada junto a cada proceso y permite buscar por esos términos.\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.44).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

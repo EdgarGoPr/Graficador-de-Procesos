@@ -9,7 +9,8 @@ export class PresenceService {
   private static heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   private static lastActionTimestamp: number = Date.now();
   private static listenersInitialized = false;
-  private static isCurrentlyLockedByMe = false;
+  /** Archivo actualmente bloqueado por este usuario (sincronizado con useAuthStore para evitar POST/DELETE duplicados). */
+  private static lockedProjectFileName: string | null = null;
   private static currentUserRef: AppUser | null = null;
   private static activeProjectFileNameRef: string | null = null;
   /** Solo quien tiene permiso de editor sobre el lienzo abierto intenta tomar el candado. */
@@ -17,6 +18,14 @@ export class PresenceService {
 
   public static setLockEligibility(eligible: boolean): void {
     this.lockEligible = eligible;
+  }
+
+  public static syncLockState(projectFileName: string | null): void {
+    this.lockedProjectFileName = projectFileName;
+  }
+
+  public static getSyncedLockedProjectFileName(): string | null {
+    return this.lockedProjectFileName;
   }
 
   public static isUserCurrentlyActive(): boolean {
@@ -57,14 +66,24 @@ export class PresenceService {
     activeProjectTitle?: string | null
   ): void {
     this.initActivityListeners();
-    this.stopPresenceHeartbeat();
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
+
+    const nextFileName = activeProjectFileName || null;
+    const prevLocked = this.lockedProjectFileName;
+    if (prevLocked && prevLocked !== nextFileName) {
+      this.lockedProjectFileName = null;
+      void ConcurrencyLockService.releaseLock(prevLocked, user);
+    }
 
     this.currentUserRef = user;
-    this.activeProjectFileNameRef = activeProjectFileName || null;
+    this.activeProjectFileNameRef = nextFileName;
 
-    this.sendPresencePing(user, activeProjectFileName, activeProjectTitle);
+    this.sendPresencePing(user, nextFileName, activeProjectTitle);
     this.heartbeatInterval = setInterval(() => {
-      this.sendPresencePing(user, activeProjectFileName, activeProjectTitle);
+      this.sendPresencePing(user, nextFileName, activeProjectTitle);
     }, HEARTBEAT_MS);
   }
 
@@ -75,12 +94,19 @@ export class PresenceService {
     }
 
     const targetUser = user || this.currentUserRef;
-    const targetProject = activeProjectFileName || this.activeProjectFileNameRef;
+    const targetProject = activeProjectFileName !== undefined ? activeProjectFileName : this.activeProjectFileNameRef;
+    const shouldReleaseLock = Boolean(
+      targetUser &&
+        this.lockedProjectFileName &&
+        (!targetProject || this.lockedProjectFileName === targetProject)
+    );
 
-    if (targetUser && targetProject && this.isCurrentlyLockedByMe) {
+    if (shouldReleaseLock && targetUser && this.lockedProjectFileName) {
+      const toRelease = this.lockedProjectFileName;
+      // Limpiar sincrónicamente ANTES del await para evitar DELETE duplicados si cleanup/unload corren en el mismo tick
+      this.lockedProjectFileName = null;
       try {
-        await ConcurrencyLockService.releaseLock(targetProject, targetUser);
-        this.isCurrentlyLockedByMe = false;
+        await ConcurrencyLockService.releaseLock(toRelease, targetUser);
       } catch {
         // ignore
       }
@@ -100,7 +126,7 @@ export class PresenceService {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
-    this.isCurrentlyLockedByMe = false;
+    this.lockedProjectFileName = null;
     this.currentUserRef = null;
     this.activeProjectFileNameRef = null;
     try {
@@ -117,19 +143,19 @@ export class PresenceService {
   ): Promise<void> {
     const isUserActive = Date.now() - this.lastActionTimestamp < IDLE_THRESHOLD_MS;
 
-    // Control dinámico del candado: activo => lo toma; inactivo => lo libera para otros.
+    // Control dinámico del candado: activo => lo toma si aún no está tomado; inactivo => lo libera para otros.
     if (activeProjectFileName && this.lockEligible) {
       if (isUserActive) {
-        if (!this.isCurrentlyLockedByMe) {
+        if (this.lockedProjectFileName !== activeProjectFileName) {
           const res = await ConcurrencyLockService.acquireLock(activeProjectFileName, user);
-          if (res.ok) this.isCurrentlyLockedByMe = true;
+          if (res.ok) this.lockedProjectFileName = activeProjectFileName;
         }
-      } else if (this.isCurrentlyLockedByMe) {
+      } else if (this.lockedProjectFileName === activeProjectFileName) {
+        this.lockedProjectFileName = null;
         await ConcurrencyLockService.releaseLock(activeProjectFileName, user);
-        this.isCurrentlyLockedByMe = false;
       }
-    } else {
-      this.isCurrentlyLockedByMe = false;
+    } else if (!this.lockEligible && this.lockedProjectFileName === activeProjectFileName) {
+      this.lockedProjectFileName = null;
     }
 
     try {

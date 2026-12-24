@@ -1,5 +1,17 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.44 – Desduplicación de `POST`/`DELETE /api/locks` y Etiqueta «Borrador» / «Congelada» en Buscador Rápido `Ctrl+K` (2026-12-24) · `PST-192`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (mejoras menores sobre `V 03.15.43`).
+
+**Qué cambió**
+- **Un único `POST /api/locks` por apertura y un único `DELETE /api/locks` al cambiar/salir (`src/services/presenceService.ts`, `src/store/useAuthStore.ts`):**
+  - `PresenceService` reemplaza el booleano `isCurrentlyLockedByMe` por `lockedProjectFileName: string | null` sincronizado vía `syncLockState(...)` desde `useAuthStore` al adquirir o liberar candados.
+  - Al abrir un proyecto editable («Cargar», «Abrir Borrador», «Nuevo Proyecto», buscador o importar JSON), `startPresenceHeartbeat` detecta que el archivo ya está bloqueado y no dispara un segundo `POST /api/locks`.
+  - Al cambiar de versión o cerrar pestaña, `lockedProjectFileName` se limpia sincrónicamente antes del `await` y `startPresenceHeartbeat` solo limpia su intervalo previo sin re-liberar candados ya liberados, eliminando los `DELETE` repetidos y preservando el heartbeat periódico (60 s), la liberación por inactividad y la liberación al salir.
+- **Distinción «Borrador» / «Congelada» en el buscador rápido `Ctrl+K` (`src/components/modals/CommandPaletteModal.tsx`):** cada proceso muestra su píldora **`Borrador`** o **`Congelada`** (y permite filtrar por ambos términos), conservando intactos el modo edición tras congelada y los textos del aviso.
+- **Tests (`tests-client/frozenVersionsDiffA5.test.ts`):** cobertura verificando exactamente 1 `POST /api/locks` al abrir + iniciar presencia y exactamente 1 `DELETE /api/locks` al cambiar a una versión congelada.
+
 ## 3.15.43 – Cierre Ajuste 13: Restablecimiento de Edición y Candado (`POST /api/locks`) al Abrir Borradores o Crear Proyectos tras Ver Versiones Congeladas (2026-12-24) · `PST-191`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 13 tras validación en producción de `V 03.15.42`).

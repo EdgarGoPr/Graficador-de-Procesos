@@ -165,6 +165,8 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   logout: async () => {
     const { activeCanvasLock, currentUser } = get();
     if (currentUser) {
+      PresenceService.syncLockState(null);
+      PresenceService.setLockEligibility(false);
       try {
         if (activeCanvasLock) {
           await ConcurrencyLockService.releaseLock(activeCanvasLock.projectFileName, currentUser);
@@ -194,6 +196,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   ) => {
     const { currentUser: user, activeCanvasLock } = get();
     if (user && activeCanvasLock && activeCanvasLock.projectFileName !== projectFileName) {
+      PresenceService.syncLockState(null);
       try {
         await ConcurrencyLockService.releaseLock(activeCanvasLock.projectFileName, user);
       } catch {
@@ -205,6 +208,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     const permission = await PermissionService.getEffectivePermission(user, projectFileName, projectInfo);
     if (!permission) {
       PresenceService.setLockEligibility(false);
+      PresenceService.syncLockState(null);
       return {
         allowed: false,
         permission: 'READ_ONLY',
@@ -220,6 +224,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     PresenceService.setLockEligibility(effectivePermission === 'EDITOR');
 
     if (effectivePermission === 'READ_ONLY' || effectivePermission === 'COMMENTS') {
+      PresenceService.syncLockState(null);
       set({
         currentCanvasPermission: effectivePermission,
         baseCanvasPermission: permission,
@@ -234,6 +239,8 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       const lockResult = await ConcurrencyLockService.acquireLock(projectFileName, user);
       if (!lockResult.ok && lockResult.activeConflict) {
         // Conflicto de edición activa: degradar a Solo Lectura con aviso
+        PresenceService.setLockEligibility(false);
+        PresenceService.syncLockState(null);
         const notice = `⚠️ Lienzo en edición activa por "${lockResult.activeConflict.userName}". Has ingresado en modo Solo Lectura para prevenir pérdida de datos.`;
         set({
           currentCanvasPermission: 'READ_ONLY',
@@ -244,6 +251,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         return { allowed: true, permission: 'READ_ONLY', message: notice };
       }
 
+      PresenceService.syncLockState(lockResult.ok ? projectFileName : null);
       set({
         currentCanvasPermission: 'EDITOR',
         baseCanvasPermission: permission,
@@ -259,6 +267,9 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   releaseCanvasLock: async (projectFileName: string) => {
     const { currentUser, activeCanvasLock } = get();
     if (currentUser && activeCanvasLock && activeCanvasLock.projectFileName === projectFileName) {
+      // Sincronizar PresenceService antes del await para que el cleanup del efecto no repita DELETE
+      PresenceService.syncLockState(null);
+      PresenceService.setLockEligibility(false);
       await ConcurrencyLockService.releaseLock(projectFileName, currentUser);
       if (get().activeCanvasLock?.projectFileName === projectFileName) {
         set({ activeCanvasLock: null, concurrencyConflictNotice: null });

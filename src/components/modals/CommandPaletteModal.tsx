@@ -7,6 +7,7 @@ import { OrgChartService } from '../../services/orgChartService';
 import { formatOrgVersion, type OrgChartSearchIndexItem } from '../../types/orgChart';
 import { useIsMobile } from '../../hooks/useBreakpoint';
 import { autoLayoutProcessCanvas } from '../../services/autoLayoutAndGeneratorService';
+import { resolveVersionKindLabel } from '../../services/processVersionManager';
 import { hasCustomEdgeTrajectory } from '../../utils/edgeControlPoints';
 import { analyzeManualMissingData, exportFullStandardizedManualPdf } from '../../services/pdfFullManualExportService';
 import { MissingDataWarningModal } from './MissingDataWarningModal';
@@ -203,16 +204,24 @@ export const CommandPaletteModal: React.FC = () => {
       }
     ];
 
-    const projectActions = projectList.slice(0, 12).map((p) => ({
-      id: `proj_${p.fileName}`,
-      title: `Abrir Proceso: ${p.documentTitle} (${p.documentCode} v${p.version})`,
-      category: 'Proyectos Disponibles',
-      icon: GitGraph,
-      run: async () => {
-        const ok = await openProject(p.fileName);
-        if (ok) setActiveView('CANVAS');
-      }
-    }));
+    const projectActions = projectList.slice(0, 12).map((p) => {
+      const versionKind = resolveVersionKindLabel(p);
+      return {
+        id: `proj_${p.fileName}`,
+        title: `Abrir Proceso: ${p.documentTitle} (${p.documentCode} v${p.version})`,
+        keywords: `${p.documentTitle} ${p.documentCode} v${p.version} ${versionKind} ${p.fileName}`,
+        badge: {
+          label: versionKind,
+          isDraft: versionKind === 'Borrador'
+        },
+        category: 'Proyectos Disponibles',
+        icon: GitGraph,
+        run: async () => {
+          const ok = await openProject(p.fileName);
+          if (ok) setActiveView('CANVAS');
+        }
+      };
+    });
 
     const orgChartActions = orgChartList.slice(0, 15).map((o) => ({
       id: `org_${o.id}`,
@@ -332,6 +341,8 @@ export const CommandPaletteModal: React.FC = () => {
           ) : (
             filtered.map((item) => {
               const Icon = item.icon;
+              const badge =
+                'badge' in item ? (item.badge as { label: string; isDraft: boolean } | undefined) : undefined;
               return (
                 <button
                   key={item.id}
@@ -346,7 +357,20 @@ export const CommandPaletteModal: React.FC = () => {
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-theme-text truncate">{item.title}</div>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="text-xs font-bold text-theme-text truncate">{item.title}</div>
+                        {badge && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 ${
+                              badge.isDraft
+                                ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                                : 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+                            }`}
+                          >
+                            {badge.label}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] font-mono text-theme-text-muted">{item.category}</div>
                     </div>
                   </div>

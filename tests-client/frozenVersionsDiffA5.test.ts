@@ -26,6 +26,9 @@ import {
   resolveVersionKindLabel
 } from '../src/services/processVersionManager';
 import { StorageService } from '../src/services/storageService';
+import { ConcurrencyLockService } from '../src/services/concurrencyLockService';
+import { PermissionService } from '../src/services/permissionService';
+import { PresenceService } from '../src/services/presenceService';
 import { useAuthStore } from '../src/store/useAuthStore';
 import { useProjectStore } from '../src/store/useProjectStore';
 import { VersionDiffReportBody } from '../src/components/diff/VersionDiffModal';
@@ -451,6 +454,81 @@ describe('A5 — Versiones congeladas separadas del borrador y comparador comple
         acquireCanvasLock: prevAcquire,
         releaseCanvasLock: prevRelease
       });
+    }
+  });
+
+  it('PST-192: enviar exactamente 1 POST /api/locks al abrir proyecto y 1 DELETE /api/locks al cambiar a versión congelada', async () => {
+    const fakeUser = {
+      id: 'user-1',
+      email: 'ana@empresa.com',
+      fullName: 'Ana',
+      role: 'EDITOR' as const,
+      organizationUnit: 'Compras'
+    };
+
+    const draftFile = 'proc-compras-borrador.json';
+    const frozenFile = 'proc-compras-v1.1.json';
+
+    const permSpy = vi.spyOn(PermissionService, 'getEffectivePermission').mockResolvedValue('EDITOR');
+    const acquireLockSpy = vi.spyOn(ConcurrencyLockService, 'acquireLock').mockResolvedValue({
+      ok: true,
+      lock: {
+        projectFileName: draftFile,
+        userId: fakeUser.id,
+        userName: fakeUser.fullName,
+        acquiredAt: '2026-12-24T16:00:00.000Z',
+        expiresAt: '2026-12-24T16:15:00.000Z'
+      }
+    });
+    const releaseLockSpy = vi.spyOn(ConcurrencyLockService, 'releaseLock').mockResolvedValue(undefined);
+
+    PresenceService.syncLockState(null);
+    PresenceService.setLockEligibility(false);
+    PresenceService.recordActivity();
+    useAuthStore.setState({
+      currentUser: fakeUser as any,
+      currentCanvasPermission: null,
+      activeCanvasLock: null,
+      concurrencyConflictNotice: null
+    });
+
+    try {
+      // 1) Abrir proyecto editable adquiere candado y sincroniza PresenceService
+      const res = await useAuthStore.getState().acquireCanvasLock(draftFile, {
+        isFrozenVersion: false,
+        status: 'DRAFT'
+      });
+      expect(res.permission).toBe('EDITOR');
+      expect(PresenceService.getSyncedLockedProjectFileName()).toBe(draftFile);
+
+      // 2) Efecto de App.tsx dispara startPresenceHeartbeat -> NO debe repetir POST /api/locks
+      PresenceService.startPresenceHeartbeat(fakeUser as any, draftFile, 'Compras');
+      await Promise.resolve();
+      expect(acquireLockSpy).toHaveBeenCalledTimes(1);
+
+      // 3) Cambiar a versión congelada: releaseCanvasLock + cleanup del efecto + nuevo startPresenceHeartbeat
+      //    Debe enviar exactamente 1 DELETE /api/locks (no 3)
+      await useAuthStore.getState().releaseCanvasLock(draftFile);
+      const cleanupPromise = PresenceService.stopPresenceHeartbeat(fakeUser as any, draftFile);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, frozenFile, 'Compras');
+      await cleanupPromise;
+
+      expect(releaseLockSpy).toHaveBeenCalledTimes(1);
+      expect(releaseLockSpy).toHaveBeenCalledWith(draftFile, fakeUser);
+      expect(acquireLockSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      await PresenceService.stopPresenceHeartbeat();
+      PresenceService.syncLockState(null);
+      PresenceService.setLockEligibility(false);
+      useAuthStore.setState({
+        currentUser: null,
+        currentCanvasPermission: null,
+        activeCanvasLock: null,
+        concurrencyConflictNotice: null
+      });
+      permSpy.mockRestore();
+      acquireLockSpy.mockRestore();
+      releaseLockSpy.mockRestore();
     }
   });
 });

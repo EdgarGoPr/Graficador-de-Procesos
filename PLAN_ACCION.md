@@ -614,3 +614,36 @@
   4. Pasar `{ lockAlreadyResolved: true }` desde `ProjectDashboard.handleOpen` y `OrgChartPropertiesPanel.handleOpenLinkedProject` para no duplicar peticiones, y chequear `if (ok)` en `CommandPaletteModal.tsx:212`.
   5. Agregar tests unitarios en `tests-client/frozenVersionsDiffA5.test.ts` cubriendo Caso 1 (normal y con conflicto de otro editor), Caso 2 (nuevo proyecto tras versión congelada) y liberación de candado anterior.
 - **Versionado previsto:** PATCH **`3.15.43`** (`V 03.15.43`) · `PST-191`.
+
+---
+
+### 5.15. Diagnóstico Técnico — Mejoras menores sobre `V 03.15.43`: Desduplicación de `POST`/`DELETE /api/locks` y etiqueta Borrador/Congelada en Buscador `Ctrl+K` (`PST-192` · `V 3.15.44`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.44`)**.
+- **Archivos involucrados:**
+  - `src/services/presenceService.ts` (`L12–L135`: reemplazar booleano `isCurrentlyLockedByMe` por `lockedProjectFileName: string | null`, exponer `syncLockState(...)` y limpiar estado sincrónicamente antes del `await`)
+  - `src/store/useAuthStore.ts` (`L165–L268`: invocar `PresenceService.syncLockState(...)` al adquirir y liberar candados)
+  - `src/components/modals/CommandPaletteModal.tsx` (`L207–L216`, `L345–L356`: etiqueta visual `Borrador` / `Congelada` y búsqueda por estado en los resultados de procesos)
+  - `tests-client/frozenVersionsDiffA5.test.ts` (pruebas de 1 solo `POST /api/locks` por apertura y 1 solo `DELETE /api/locks` al cambiar de versión, más etiquetas `Borrador`/`Congelada` en buscador)
+- **Causas confirmadas en el código:**
+  1. **Dos `POST /api/locks` por apertura (200–550 ms de separación):**
+     - **POST #1:** `useAuthStore.acquireCanvasLock` (`useAuthStore.ts:234`) llama a `ConcurrencyLockService.acquireLock(fileName, user)` y activa `PresenceService.setLockEligibility(true)` (`L220`), pero **no informa a `PresenceService`** que el candado ya fue adquirido (`isCurrentlyLockedByMe` queda en `false`).
+     - **POST #2:** Al actualizarse `currentProject.fileName` / `activeView = 'CANVAS'`, el `useEffect` de `App.tsx:124–138` dispara `PresenceService.startPresenceHeartbeat(...)`, que ejecuta `sendPresencePing` inmediatamente (`presenceService.ts:63`) y, al ver `!this.isCurrentlyLockedByMe` (`L123`), vuelve a llamar a `ConcurrencyLockService.acquireLock(...)`.
+  2. **Tres `DELETE /api/locks` al cambiar de versión:**
+     - **DELETE #1:** `openProject` (`useProjectStore.ts:174`) o `acquireCanvasLock` (`useAuthStore.ts:198`) libera el candado del borrador, pero `PresenceService.isCurrentlyLockedByMe` sigue en `true`.
+     - **DELETE #2:** El cleanup del `useEffect` de `App.tsx:136` llama `stopPresenceHeartbeat(user, prevFileName)` (`presenceService.ts:82`), que dispara un segundo `DELETE` y recién baja `isCurrentlyLockedByMe = false` **después** del `await`.
+     - **DELETE #3:** En el mismo tick de React, el nuevo `useEffect` (`App.tsx:133`) llama a `startPresenceHeartbeat(...)`, cuya primera línea (`presenceService.ts:59`) vuelve a llamar a `this.stopPresenceHeartbeat()` mientras el `await` anterior todavía no terminó (`isCurrentlyLockedByMe` aún es `true`), enviando el tercer `DELETE`.
+  3. **Buscador rápido (`Ctrl+K`) sin distinguir Borrador vs Congelada:**
+     - `CommandPaletteModal.tsx:207–215` arma el título solo con `documentTitle`, `documentCode` y `version`, sin mostrar `Borrador` ni `Congelada`.
+- **Cambio mínimo propuesto (sin tocar modo edición tras congelada ni textos del aviso):**
+  1. **Sincronización exacta de estado del candado en `PresenceService` + `useAuthStore`:**
+     - En `PresenceService`, trackear `lockedProjectFileName: string | null` con `syncLockState(fileName: string | null)`.
+     - En `useAuthStore`: sincronizar `PresenceService.syncLockState(projectFileName)` tras adquirir el candado y `PresenceService.syncLockState(null)` **antes** de liberar en `releaseCanvasLock`, `acquireCanvasLock` (cambio de archivo / solo lectura / conflicto) y `logout`.
+     - En `PresenceService.sendPresencePing`: solo pedir `acquireLock` si `this.lockedProjectFileName !== activeProjectFileName`.
+     - En `PresenceService.stopPresenceHeartbeat`: capturar `const toRelease = this.lockedProjectFileName` y fijar **`this.lockedProjectFileName = null` sincrónicamente antes del `await`** (y en `startPresenceHeartbeat` no disparar `stopPresenceHeartbeat` redundante sobre un archivo ya liberado).
+     - Conserva intactos el heartbeat periódico (60 s), la liberación por inactividad (> 5 min) y la liberación al salir (`beforeunload`/`pagehide`).
+  2. **Etiqueta `Borrador` / `Congelada` en `CommandPaletteModal.tsx`:**
+     - Usar `resolveVersionKindLabel(p)` para mostrar la píldora **`Borrador`** o **`Congelada`** junto a cada proceso en `Ctrl+K` (y sumar el término a `keywords`).
+  3. **Tests unitarios (`tests-client/frozenVersionsDiffA5.test.ts`):**
+     - Verificar que abrir un proyecto + ejecutar `startPresenceHeartbeat` produce **exactamente 1 `POST /api/locks`**, que cambiar a una versión congelada (con `releaseCanvasLock` + cleanup + nuevo `startPresenceHeartbeat`) produce **exactamente 1 `DELETE /api/locks`**, y que `resolveVersionKindLabel` distingue Borrador/Congelada.
+- **Versionado previsto:** PATCH **`3.15.44`** (`V 03.15.44`) · `PST-192`.
