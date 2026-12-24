@@ -27,6 +27,27 @@ export interface PosterLaneOverlayMm {
   heightMm: number;
 }
 
+export const DEFAULT_LANE_GUTTER_MM = 8;
+
+/**
+ * Resuelve el color real del carril con la misma precedencia que el encabezado nativo
+ * de la hoja 1 en `SwimlaneNode.tsx` (customHeaderBgColor -> customBgColor -> customBorderColor).
+ */
+export function resolvePoolLaneColorHex(laneData: Record<string, unknown> | undefined): string {
+  if (!laneData) return '#38BDF8';
+  const candidates = [
+    laneData.customHeaderBgColor,
+    laneData.customBgColor,
+    laneData.customBorderColor
+  ];
+  for (const raw of candidates) {
+    if (typeof raw === 'string' && raw.trim().length > 0) {
+      return raw.trim();
+    }
+  }
+  return '#38BDF8';
+}
+
 export interface PosterLayoutOptions {
   logicalWidth: number;
   logicalHeight: number;
@@ -37,6 +58,8 @@ export interface PosterLayoutOptions {
   columns?: PosterColumnsOption;
   includeHeaderFooter?: boolean;
   marginMm?: number;
+  /** Margen izquierdo dedicado (mm) para etiquetas de carril en hojas de continuación (A9). */
+  laneGutterMm?: number;
   /** Cajas de figuras funcionales en píxeles relativos al lienzo exportado (excluye PoolLane). */
   nodeBoxesPx?: PosterRectPx[];
   /** Micro-segmentos reales de conectores + etiquetas en px relativos al lienzo (A9). */
@@ -61,6 +84,8 @@ export interface PosterTile {
   pageWidthMm: number;
   pageHeightMm: number;
   marginMm: number;
+  /** Ancho reservado a la izquierda del diagrama en esta hoja para etiquetas de carril (0 en col 1 o 1 hoja). */
+  laneGutterMm: number;
   headerHeightMm: number;
   footerHeightMm: number;
   diagramXMm: number;
@@ -286,7 +311,7 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
   const dim = DEFAULT_PAGE_DIMENSIONS[format][orientation];
   const headerHeightMm = includeHeaderFooter ? HEADER_HEIGHT_MM : 0;
   const footerHeightMm = includeHeaderFooter ? FOOTER_HEIGHT_MM : 0;
-  const slotWidthMm = Math.max(20, dim.mmWidth - marginMm * 2);
+  const rawSlotWidthMm = Math.max(20, dim.mmWidth - marginMm * 2);
   const slotHeightMm = Math.max(20, dim.mmHeight - marginMm * 2 - headerHeightMm - footerHeightMm);
 
   const logicalW = Math.max(1, options.logicalWidth);
@@ -294,6 +319,33 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
   const pixelW = Math.max(1, Math.round(options.pixelWidth));
   const pixelH = Math.max(1, Math.round(options.pixelHeight));
   const scaleY = pixelH / logicalH;
+
+  // Descontar el margen de etiquetas de carril del ancho útil solo cuando hay división horizontal (> 1 columna)
+  const requestedLaneGutterMm = Math.max(0, options.laneGutterMm ?? 0);
+  let willSplitHorizontally = false;
+  if (requestedLaneGutterMm > 0) {
+    if (typeof options.columns === 'number' && Number.isFinite(options.columns) && options.columns >= 1) {
+      willSplitHorizontally = Math.round(options.columns) > 1;
+    } else {
+      const singlePageFitsReadably =
+        logicalW <= TARGET_LOGICAL_WIDTH_PER_SHEET &&
+        logicalH <= TARGET_LOGICAL_HEIGHT_PER_SHEET;
+      if (!singlePageFitsReadably) {
+        const prelimRows =
+          logicalH <= TARGET_LOGICAL_HEIGHT_PER_SHEET
+            ? 1
+            : Math.max(1, Math.ceil(logicalH / TARGET_LOGICAL_HEIGHT_PER_SHEET));
+        const prelimMmPerPixel =
+          prelimRows === 1
+            ? slotHeightMm / pixelH
+            : slotHeightMm / ((logicalH / prelimRows) * scaleY);
+        const prelimCols = Math.max(1, Math.ceil((pixelW * prelimMmPerPixel - 0.01) / rawSlotWidthMm));
+        willSplitHorizontally = prelimCols > 1;
+      }
+    }
+  }
+  const effectiveLaneGutterMm = willSplitHorizontally ? requestedLaneGutterMm : 0;
+  const slotWidthMm = Math.max(20, rawSlotWidthMm - effectiveLaneGutterMm);
 
   let cols = 1;
   let rows = 1;
@@ -422,8 +474,9 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
       const destWidthMm = srcWidth * mmPerPixel;
       const destHeightMm = srcHeight * mmPerPixel;
 
+      const tileLaneGutterMm = isMultiTile && actualCols > 1 && c > 0 ? effectiveLaneGutterMm : 0;
       const diagramXMm = isMultiTile
-        ? marginMm
+        ? marginMm + tileLaneGutterMm
         : marginMm + (slotWidthMm - destWidthMm) / 2;
       const diagramYMm = isMultiTile
         ? marginMm + headerHeightMm + (actualRows === 1 ? (slotHeightMm - destHeightMm) / 2 : 0)
@@ -445,6 +498,7 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
           pageWidthMm: dim.mmWidth,
           pageHeightMm: dim.mmHeight,
           marginMm,
+          laneGutterMm: tileLaneGutterMm,
           headerHeightMm,
           footerHeightMm,
           diagramXMm,

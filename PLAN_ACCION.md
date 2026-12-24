@@ -415,3 +415,27 @@
   - `pngExportService.ts`: agrega campos opcionales (`edgeSegmentBoxesPx`, `laneBandsPx`) a `RenderedDiagramCanvas` sin cambiar el PNG descargado ni la captura del lienzo.
   - No toca Manual PDF, Word, SVG, BPMN XML, membrete, guías de recorte, formatos de papel ni opciones de división.
 - **Versionado previsto:** PATCH **`3.15.38`** (`V 03.15.38`) · `PST-183`.
+
+#### 5.9.1. Cierre Ajuste 8 — Margen propio para etiquetas de carril (sin tapar contenido) y color real por carril (`A9` · `PST-184` · `V 3.15.39`)
+
+- **Estado:** ✅ **Implementado (`V 03.15.39`)**.
+- **Causas confirmadas en el código:**
+  1. **Etiqueta del carril encima del diagrama (`src/services/pdfDiagramExportService.ts:369-370, 397` y `src/utils/pdfPosterTiling.ts:261, 385`):**
+     - `drawTileLaneOverlays` dibujaba la franja vertical **adentro** del rectángulo del diagrama en `stripX = tile.diagramXMm + 0.5` con ancho `stripW = 5.4 mm` (ocupando los primeros `5,9 mm ≈ 16,7 pt` del diagrama; y la rama compacta `h < 24 mm` en `L397` dibujaba una pastilla horizontal de hasta `58 mm` también adentro del diagrama).
+     - `computePosterTiles` calculaba `slotWidthMm = dim.mmWidth - marginMm * 2` sin descontar un margen lateral propio y dejaba `diagramXMm = marginMm`, mientras `snapCutOutsideIntervals` (`NODE_CUT_PADDING_PX = 8`) corta a solo ~`2 pt` del borde de tarjetas cercanas (`GTW-01`, `TSK-11`, `TSK-05`, `TSK-06`, `TSK-10`).
+  2. **Todas las etiquetas en `#38BDF8` (`src/services/pngExportService.ts:212`):**
+     - `measureExportContentBoxes` leía `laneData.customBorderColor || '#38BDF8'`.
+     - Sin embargo, los carriles generados por el motor (`src/utils/layoutGeometry.ts:455`, `src/services/textToBpmn/build.ts:16,34`, `src/components/catalogs/MasterCatalogsModal.tsx:356`) guardan su color propio (`lane.colorHex`) en **`customBgColor`** (el mismo que pinta el encabezado nativo en la hoja 1 en `src/components/canvas/custom-nodes/SwimlaneNode.tsx:44,55`), dejando `customBorderColor` indefinido.
+- **Cambio mínimo propuesto (sin tocar PNG ni lo aprobado en `V 03.15.38`):**
+  1. **Margen propio descontado del ancho útil (`src/utils/pdfPosterTiling.ts`):**
+     - Agregar opción `laneGutterMm?: number` en `PosterLayoutOptions` (el exportador PDF pasa `8 mm` cuando existen carriles horizontales) y campo `laneGutterMm: number` en `PosterTile`.
+     - Cuando el mosaico requiere más de 1 columna (`cols > 1`), descontar `laneGutterMm` de `slotWidthMm` (`dim.mmWidth - marginMm * 2 - laneGutterMm`) **antes** de calcular `naturalMmPerPixel`, `maxStepPxX`, `xCuts` y `mmPerPixel`, garantizando **exactamente la misma escala física `mmPerPixel` en todas las hojas**.
+     - En hojas de continuación (`col > 1`), desplazar `diagramXMm = marginMm + laneGutterMm` (`16 mm`) y mantener `diagramXMm = marginMm` (`8 mm`) en la columna 1 (donde se ve el encabezado nativo y no se duplica etiqueta). Si el diagrama entra en 1 hoja o 1 sola columna (`cols === 1`), `laneGutterMm` efectivo es `0` (no se resta ancho innecesariamente).
+  2. **Etiqueta confinada 100 % al margen izquierdo (`src/services/pdfDiagramExportService.ts`):**
+     - En `drawTileLaneOverlays`, dibujar todas las etiquetas de carril **exclusivamente dentro del margen propio** `[tile.marginMm, tile.marginMm + tile.laneGutterMm - 1.5]` (`6,5 mm` de franja + `1,5 mm` de aire antes del borde del diagrama y de la línea punteada de unión en `tile.diagramXMm`), eliminando la pastilla horizontal invasiva para alturas `< 24 mm` (usando tipografía rotada más compacta `5,2 pt` dentro del mismo margen).
+     - Pintar cada franja con la barra de acento y un fondo suave derivados del color propio de cada carril (`ov.colorHex`).
+  3. **Resolución del color real del carril (`src/services/pngExportService.ts:212`):**
+     - Leer `customHeaderBgColor || customBgColor || customBorderColor || '#38BDF8'` (misma precedencia que el encabezado nativo de `SwimlaneNode.tsx:44,55`).
+  4. **Tests unitarios (`tests-client/pdfPosterTiling.test.ts`):**
+     - Verificar que el margen `[marginMm, diagramXMm)` nunca se superpone con el diagrama, que `mmPerPixel` es idéntico en todas las hojas (col 1 y continuación), comportamiento en A4 horizontal, A4 vertical, A3 y 2/3/4 columnas, y propagación de colores distintos por carril.
+- **Versionado previsto:** PATCH **`3.15.39`** (`V 03.15.39`) · `PST-184`.

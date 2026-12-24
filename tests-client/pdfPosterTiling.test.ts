@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   computePosterTiles,
   computeTileLaneOverlays,
+  DEFAULT_LANE_GUTTER_MM,
+  resolvePoolLaneColorHex,
   snapCutOutsideIntervals,
   type PosterLaneBandPx
 } from '../src/utils/pdfPosterTiling';
@@ -267,5 +269,96 @@ describe('computePosterTiles (PST-145)', () => {
     expect(row2Overlays).toContain('Gerencia General');
     expect(row2Overlays).toContain('Administración y Finanzas');
     expect(row2Overlays).toContain('Calidad');
+  });
+
+  it('A9 (Cierre Ajuste 8 · PST-184): reserva margen propio de carril a la izquierda sin tapar el diagrama, mantiene escala uniforme y respeta A4 vertical, A3 y 2/3/4 columnas', () => {
+    const configs: Array<{
+      label: string;
+      format: 'A4' | 'A3';
+      orientation: 'landscape' | 'portrait';
+      columns: 'auto' | number;
+    }> = [
+      { label: 'A4 horizontal auto', format: 'A4', orientation: 'landscape', columns: 'auto' },
+      { label: 'A4 vertical auto', format: 'A4', orientation: 'portrait', columns: 'auto' },
+      { label: 'A3 horizontal auto', format: 'A3', orientation: 'landscape', columns: 'auto' },
+      { label: 'A3 vertical auto', format: 'A3', orientation: 'portrait', columns: 'auto' },
+      { label: 'A4 horizontal 2 cols', format: 'A4', orientation: 'landscape', columns: 2 },
+      { label: 'A4 horizontal 3 cols', format: 'A4', orientation: 'landscape', columns: 3 },
+      { label: 'A4 horizontal 4 cols', format: 'A4', orientation: 'landscape', columns: 4 }
+    ];
+
+    for (const cfg of configs) {
+      const res = computePosterTiles({
+        logicalWidth: 3000,
+        logicalHeight: 1400,
+        pixelWidth: 6000,
+        pixelHeight: 2800,
+        format: cfg.format,
+        orientation: cfg.orientation,
+        columns: cfg.columns,
+        includeHeaderFooter: true,
+        laneGutterMm: DEFAULT_LANE_GUTTER_MM
+      });
+
+      expect(res.cols, cfg.label).toBeGreaterThanOrEqual(2);
+      const firstRatio = res.tiles[0].destWidthMm / res.tiles[0].srcWidth;
+
+      for (const tile of res.tiles) {
+        // Misma escala física mm/px en todas las hojas (col 1 y continuaciones)
+        expect(tile.destWidthMm / tile.srcWidth, cfg.label).toBeCloseTo(firstRatio, 5);
+        expect(tile.destHeightMm / tile.srcHeight, cfg.label).toBeCloseTo(firstRatio, 5);
+
+        // El diagrama nunca se pasa del margen derecho
+        expect(tile.diagramXMm + tile.destWidthMm, cfg.label).toBeLessThanOrEqual(
+          tile.pageWidthMm - tile.marginMm + 0.001
+        );
+
+        if (tile.col === 1) {
+          // Columna 1 muestra encabezado nativo -> no reserva margen extra ni duplica etiqueta
+          expect(tile.laneGutterMm, cfg.label).toBe(0);
+          expect(tile.diagramXMm, cfg.label).toBe(tile.marginMm);
+        } else {
+          // Hojas de continuación reservan margen propio de 8 mm a la izquierda del diagrama
+          expect(tile.laneGutterMm, cfg.label).toBe(DEFAULT_LANE_GUTTER_MM);
+          expect(tile.diagramXMm, cfg.label).toBe(tile.marginMm + DEFAULT_LANE_GUTTER_MM);
+        }
+      }
+    }
+
+    // En diagramas de 1 sola hoja o 1 sola columna no se descuenta el margen de carril
+    const singlePage = computePosterTiles({
+      logicalWidth: 700,
+      logicalHeight: 400,
+      pixelWidth: 1400,
+      pixelHeight: 800,
+      format: 'A4',
+      orientation: 'landscape',
+      columns: 'auto',
+      laneGutterMm: DEFAULT_LANE_GUTTER_MM
+    });
+    expect(singlePage.cols).toBe(1);
+    expect(singlePage.tiles[0].laneGutterMm).toBe(0);
+    expect(singlePage.tiles[0].slotWidthMm).toBe(297 - 16);
+
+    const oneCol = computePosterTiles({
+      logicalWidth: 1200,
+      logicalHeight: 1600,
+      pixelWidth: 2400,
+      pixelHeight: 3200,
+      format: 'A4',
+      orientation: 'portrait',
+      columns: 1,
+      laneGutterMm: DEFAULT_LANE_GUTTER_MM
+    });
+    expect(oneCol.cols).toBe(1);
+    expect(oneCol.tiles.every((t) => t.laneGutterMm === 0)).toBe(true);
+  });
+
+  it('A9 (Cierre Ajuste 8 · PST-184): resolvePoolLaneColorHex conserva el color real de cada carril (customBgColor)', () => {
+    expect(resolvePoolLaneColorHex({ customBgColor: '#10B981' })).toBe('#10B981');
+    expect(resolvePoolLaneColorHex({ customBgColor: '#8B5CF6', customBorderColor: '#38BDF8' })).toBe('#8B5CF6');
+    expect(resolvePoolLaneColorHex({ customHeaderBgColor: '#F59E0B', customBgColor: '#10B981' })).toBe('#F59E0B');
+    expect(resolvePoolLaneColorHex({ customBorderColor: '#EC4899' })).toBe('#EC4899');
+    expect(resolvePoolLaneColorHex({})).toBe('#38BDF8');
   });
 });

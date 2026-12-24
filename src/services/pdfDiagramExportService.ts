@@ -6,6 +6,7 @@ import { resolveProjectDefaultRoutingMode, routingModeToEdgeStyle } from '../uti
 import {
   computePosterTiles,
   computeTileLaneOverlays,
+  DEFAULT_LANE_GUTTER_MM,
   relinkPosterTiles,
   type PosterColumnsOption,
   type PosterLaneBandPx,
@@ -356,7 +357,8 @@ function fitPdfLabelToMm(pdf: jsPDF, rawText: string, maxMm: number): string {
 }
 
 /**
- * Repite el nombre de cada carril en el borde izquierdo de las hojas de continuación
+ * Repite el nombre y color propio de cada carril en el margen izquierdo dedicado
+ * (a la izquierda del diagrama, nunca encima) en las hojas de continuación
  * donde el encabezado nativo del carril quedó fuera del recorte (A9).
  */
 function drawTileLaneOverlays(
@@ -368,56 +370,47 @@ function drawTileLaneOverlays(
   const overlays = computeTileLaneOverlays(tile, laneBandsPx, mmPerPixel);
   if (overlays.length === 0) return;
 
+  const gutterGapMm = 1.5;
+  const availableLeftMm = tile.diagramXMm - tile.marginMm;
+  const stripX = tile.marginMm;
+  const stripW = Math.max(4.5, Math.min(tile.laneGutterMm || availableLeftMm, availableLeftMm) - gutterGapMm);
+  if (stripW <= 0 || stripX + stripW > tile.diagramXMm - 0.5) return;
+
+  const accentW = 1.6;
+
   for (const ov of overlays) {
     const [r, g, b] = parseHexRgb(ov.colorHex || '#38BDF8');
+    const tintR = Math.round(255 * 0.86 + r * 0.14);
+    const tintG = Math.round(255 * 0.86 + g * 0.14);
+    const tintB = Math.round(255 * 0.86 + b * 0.14);
+    const borderR = Math.round(255 * 0.45 + r * 0.55);
+    const borderG = Math.round(255 * 0.45 + g * 0.55);
+    const borderB = Math.round(255 * 0.45 + b * 0.55);
+
     const padY = 0.8;
     const y = ov.topMm + padY;
     const h = Math.max(10, ov.heightMm - padY * 2);
 
-    if (h >= 24) {
-      // Franja vertical rotada 90° sobre el borde izquierdo del carril
-      const stripX = tile.diagramXMm + 0.5;
-      const stripW = 5.4;
-      pdf.setFillColor(248, 250, 252);
-      pdf.setDrawColor(203, 213, 225);
-      pdf.setLineWidth(0.2);
-      pdf.roundedRect(stripX, y, stripW, h, 0.8, 0.8, 'FD');
+    pdf.setFillColor(tintR, tintG, tintB);
+    pdf.setDrawColor(borderR, borderG, borderB);
+    pdf.setLineWidth(0.22);
+    pdf.roundedRect(stripX, y, stripW, h, 0.8, 0.8, 'FD');
 
-      pdf.setFillColor(r, g, b);
-      pdf.rect(stripX, y, 1.3, h, 'F');
+    pdf.setFillColor(r, g, b);
+    pdf.rect(stripX, y, accentW, h, 'F');
 
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(6.2);
-      pdf.setTextColor(15, 23, 42);
-      const label = fitPdfLabelToMm(pdf, ov.title.toUpperCase(), h - 4);
-      if (label) {
-        const textW = pdf.getTextWidth(label);
-        const textX = stripX + 4.2;
-        const textY = y + h / 2 + textW / 2;
-        pdf.text(label, textX, textY, { angle: 90 });
-      }
-    } else {
-      // Franja visible baja (< 24 mm): pastilla horizontal compacta arriba a la izquierda del carril
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(6);
-      const maxPillW = Math.min(58, Math.max(18, tile.destWidthMm - 4));
-      const label = fitPdfLabelToMm(pdf, ov.title.toUpperCase(), maxPillW - 4.5);
-      if (!label) continue;
-      const pillW = Math.min(maxPillW, pdf.getTextWidth(label) + 4.5);
-      const pillH = 4.5;
-      const pillX = tile.diagramXMm + 0.8;
-      const pillY = y + 0.4;
-
-      pdf.setFillColor(248, 250, 252);
-      pdf.setDrawColor(203, 213, 225);
-      pdf.setLineWidth(0.2);
-      pdf.roundedRect(pillX, pillY, pillW, pillH, 0.8, 0.8, 'FD');
-
-      pdf.setFillColor(r, g, b);
-      pdf.rect(pillX, pillY, 1.3, pillH, 'F');
-
-      pdf.setTextColor(15, 23, 42);
-      pdf.text(label, pillX + 2.4, pillY + 3.2);
+    const fontSize = h >= 24 ? 6.2 : 5.2;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(fontSize);
+    pdf.setTextColor(15, 23, 42);
+    const label = fitPdfLabelToMm(pdf, ov.title.toUpperCase(), Math.max(4, h - 3));
+    if (label) {
+      const textW = pdf.getTextWidth(label);
+      const capHeightMm = fontSize * 0.3528 * 0.72;
+      const textAreaCenterX = stripX + accentW + (stripW - accentW) / 2;
+      const textX = textAreaCenterX + capHeightMm / 2;
+      const textY = y + h / 2 + textW / 2;
+      pdf.text(label, textX, textY, { angle: 90 });
     }
   }
 }
@@ -519,6 +512,7 @@ export async function exportMultiPageDiagramPdf(
     orientation,
     columns: options.columns ?? 'auto',
     includeHeaderFooter,
+    laneGutterMm: (rendered.laneBandsPx?.length ?? 0) > 0 ? DEFAULT_LANE_GUTTER_MM : 0,
     nodeBoxesPx: rendered.nodeBoxesPx,
     edgeSegmentBoxesPx: rendered.edgeSegmentBoxesPx,
     contentBoxesPx: rendered.contentBoxesPx

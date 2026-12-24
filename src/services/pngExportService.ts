@@ -15,7 +15,10 @@ import { ExportStage } from '../components/export/ExportStage';
 import { prepareGraphForExport } from '../utils/exportGraph';
 import { computeSafeScale, expandToIntegerRect, unionRects, type Rect } from '../utils/exportBounds';
 import { setPngDpi } from '../utils/pngMetadata';
-import type { PosterLaneBandPx } from '../utils/pdfPosterTiling';
+import {
+  resolvePoolLaneColorHex,
+  type PosterLaneBandPx
+} from '../utils/pdfPosterTiling';
 import type { ProjectEdgeStyle } from '../types/project';
 
 export type PngBackground = 'canvas' | 'grid' | 'transparent';
@@ -214,7 +217,7 @@ function measureExportContentBoxes(
         laneBandsPx.push({
           id: laneId || `lane_${laneBandsPx.length + 1}`,
           title: String(laneData.title || laneData.name || 'Carril').trim(),
-          colorHex: String(laneData.customBorderColor || '#38BDF8').trim(),
+          colorHex: resolvePoolLaneColorHex(laneData),
           y: box.y,
           height: box.height,
           headerRightPx: box.x + 256 * scale

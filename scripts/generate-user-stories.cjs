@@ -1644,6 +1644,15 @@ function generateExcel() {
       criteriosAceptacion: '1. pngExportService muestrea segmentos reales de cada conector SVG (edgeSegmentBoxesPx) y captura bandas verticales de carriles (laneBandsPx) sin modificar el PNG.\n2. computePosterTiles descarta hojas sin figuras ni trazos reales y poda hojas sin figuras en extremos/esquinas (< 2 vecinos), preservando hojas puente con conectores entre figuras.\n3. drawTileLaneOverlays repite el nombre y color del carril en el borde izquierdo de toda hoja donde el encabezado nativo quedó fuera, sin duplicarlo en columna 1 ni alterar membrete, guías, papel ni división.\n4. Validado en tests-client/pdfPosterTiling.test.ts (V 03.15.38).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-184',
+      modulo: 'Exportación PDF Multi-Hoja (A9)',
+      titulo: 'Margen dedicado a la izquierda para etiquetas de carril (sin tapar contenido) y color propio de cada carril',
+      historiaUsuario: 'Como analista de procesos que imprime diagramas en PDF multi-hoja, quiero que las etiquetas de carril en hojas de continuación vayan en un margen propio a la izquierda del diagrama con el color real de cada carril, para leer todos los textos completos y conservar la misma escala en todas las hojas.',
+      criteriosAceptacion: '1. computePosterTiles reserva un margen izquierdo dedicado (8 mm) descontado del ancho útil antes de calcular cortes y escala cuando hay > 1 columna, manteniendo exactamente el mismo mmPerPixel en todas las hojas (A4 horizontal/vertical, A3 y 2/3/4 columnas) y sin descontar en 1 hoja o 1 columna.\n2. drawTileLaneOverlays confina todas las etiquetas al corredor izquierdo [marginMm .. diagramXMm - 1.5], sin superponerse nunca con tarjetas, rombos o textos del diagrama ni en alturas < 24 mm.\n3. resolvePoolLaneColorHex toma customHeaderBgColor || customBgColor || customBorderColor || "#38BDF8", reflejando en cada franja el color propio del encabezado de la hoja 1.\n4. Se preserva todo lo aprobado (sin hojas vacías, sin duplicar en col 1, foliado correlativo, guías de unión, fondo blanco, membrete, pie y PNG intacto). Validado en tests-client/pdfPosterTiling.test.ts (V 03.15.39).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

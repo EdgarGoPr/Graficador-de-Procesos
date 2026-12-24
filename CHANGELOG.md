@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.39 – Cierre Ajuste 8: Margen Propio para Etiquetas de Carril y Color Real por Carril en PDF Multi-Hoja (`A9` · 2026-12-24) · `PST-184`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 8 tras validación en producción de `V 03.15.38`).
+
+**Qué cambió**
+- **Margen izquierdo dedicado descontado antes de cortar y escalar (`src/utils/pdfPosterTiling.ts`):** `computePosterTiles` agrega `laneGutterMm` (`DEFAULT_LANE_GUTTER_MM = 8 mm`) y lo descuenta de `slotWidthMm` cuando el mosaico tiene más de 1 columna (`cols > 1`), antes de calcular `naturalMmPerPixel`, `xCuts` y `mmPerPixel`. Todas las hojas (columna 1 y continuaciones) conservan exactamente la misma escala física para unirse borde con borde, y el diagrama de las hojas de continuación arranca desplazado en `marginMm + 8 mm`. En 1 hoja o 1 columna no descuenta margen.
+- **Etiqueta confinada al margen propio sin tapar tarjetas ni texto (`src/services/pdfDiagramExportService.ts`):** `drawTileLaneOverlays` dibuja cada etiqueta vertical estrictamente en el corredor `[8 mm .. 14,5 mm]` (con `1,5 mm` de aire antes del borde del diagrama y la línea punteada de unión en `16 mm`), eliminando la superposición anterior sobre `GTW-01`, `TSK-11`, `TSK-05`, `TSK-06` y `TSK-10`, e incluso la pastilla horizontal invasiva para carriles bajos (`< 24 mm`).
+- **Color propio de cada carril (`src/utils/pdfPosterTiling.ts`, `src/services/pngExportService.ts`, `src/services/pdfDiagramExportService.ts`):** `resolvePoolLaneColorHex` toma el color real del carril (`customHeaderBgColor || customBgColor || customBorderColor || '#38BDF8'`), coincidiendo con el encabezado de la hoja 1 en lugar de caer siempre en `#38BDF8`, y tiñe barra de acento, borde y fondo suave de cada franja manteniendo alto contraste.
+- **Tests (`tests-client/pdfPosterTiling.test.ts`):** cobertura para margen dedicado sin superposición, escala uniforme en A4 horizontal, A4 vertical, A3 horizontal/vertical y 2/3/4 columnas, y resolución de color real por carril.
+
 ## 3.15.38 – PDF Multi-Hoja sin Hojas Vacías y con Identificación de Carriles en Todas las Hojas (`A9` · 2026-12-24) · `PST-183`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 8 del diagnóstico QA del 24/12/2026 — inicio Etapa 3).
