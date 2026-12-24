@@ -91,6 +91,84 @@ export function isDarkCanvasHex(bgHex: string): boolean {
   return lum < 0.5;
 }
 
+const ORG_HEADER_FONT_SAMPLE = 'ÁÉÍÓÚáéíóúñÑ0123456789·-:/()';
+
+export interface OrgChartHeaderFontSpecs {
+  titleFont: string;
+  subtitleFont: string;
+  pillFont: string;
+  dateFont: string;
+  loadSpecs: string[];
+}
+
+/**
+ * Construye exactamente las mismas especificaciones de fuente (peso y tamaño escalado)
+ * que utiliza `composeOrgChartCanvasWithHeader` para dibujar el membrete en `<canvas>`.
+ */
+export function buildOrgChartHeaderFontSpecs(scale: number = 1): OrgChartHeaderFontSpecs {
+  const safeScale = Math.max(1, scale || 1);
+  const titleFontPx = Math.round(20 * safeScale);
+  const subFontPx = Math.round(13 * safeScale);
+  const pillFontPx = Math.round(12 * safeScale);
+  const dateFontPx = Math.round(11 * safeScale);
+
+  return {
+    titleFont: `700 ${titleFontPx}px Inter, system-ui, -apple-system, sans-serif`,
+    subtitleFont: `500 ${subFontPx}px Inter, system-ui, -apple-system, sans-serif`,
+    pillFont: `700 ${pillFontPx}px "JetBrains Mono", ui-monospace, monospace`,
+    dateFont: `500 ${dateFontPx}px Inter, system-ui, -apple-system, sans-serif`,
+    loadSpecs: [
+      `700 ${titleFontPx}px Inter`,
+      `500 ${subFontPx}px Inter`,
+      `600 ${pillFontPx}px "JetBrains Mono"`,
+      `700 ${pillFontPx}px "JetBrains Mono"`,
+      `500 ${dateFontPx}px Inter`
+    ]
+  };
+}
+
+/**
+ * Solicita explícitamente por `document.fonts.load()` cada peso y tamaño del membrete
+ * antes de dibujarlo en `<canvas>` 2D, con un tiempo máximo de espera para nunca bloquear
+ * la exportación si una tipografía falla o demora (U9).
+ */
+export async function ensureOrgChartHeaderFontsLoaded(
+  scale: number = 1,
+  timeoutMs: number = 2000,
+  fontFaceSet?: Pick<FontFaceSet, 'load'> | null
+): Promise<void> {
+  const fonts =
+    fontFaceSet !== undefined
+      ? fontFaceSet
+      : typeof document !== 'undefined'
+        ? document.fonts
+        : undefined;
+
+  if (!fonts || typeof fonts.load !== 'function') return;
+
+  const { loadSpecs } = buildOrgChartHeaderFontSpecs(scale);
+  const safeTimeout = Math.max(50, timeoutMs);
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const loadAll = Promise.allSettled(
+      loadSpecs.map((spec) =>
+        Promise.resolve().then(() => fonts.load(spec, ORG_HEADER_FONT_SAMPLE))
+      )
+    ).then(() => undefined);
+
+    const timeout = new Promise<void>((resolve) => {
+      timerId = setTimeout(resolve, safeTimeout);
+    });
+
+    await Promise.race([loadAll, timeout]);
+  } catch {
+    // Continuar siempre la exportación aunque falle la carga de fuentes
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
+  }
+}
+
 /**
  * Compone el canvas PNG del diagrama con un membrete limpio superior (título, código, versión, estado y fecha).
  */
@@ -137,24 +215,21 @@ export function composeOrgChartCanvasWithHeader(
   ctx.stroke();
 
   const rightReserve = Math.round(340 * scale);
-  const titleFontPx = Math.round(20 * scale);
-  const subFontPx = Math.round(13 * scale);
-  const pillFontPx = Math.round(12 * scale);
-  const dateFontPx = Math.round(11 * scale);
+  const fonts = buildOrgChartHeaderFontSpecs(scale);
 
   // Título y organización (izquierda)
   ctx.fillStyle = titleCol;
-  ctx.font = `700 ${titleFontPx}px Inter, system-ui, -apple-system, sans-serif`;
+  ctx.font = fonts.titleFont;
   ctx.textBaseline = 'middle';
   ctx.fillText(header.title, padX, Math.round(30 * scale), outW - padX * 2 - rightReserve);
 
   ctx.fillStyle = mutedCol;
-  ctx.font = `500 ${subFontPx}px Inter, system-ui, -apple-system, sans-serif`;
+  ctx.font = fonts.subtitleFont;
   ctx.fillText(header.subtitle, padX, Math.round(60 * scale), outW - padX * 2 - rightReserve);
 
   // Metadatos documentales (derecha)
   const metaRight = `${header.code} · ${header.versionLabel} · ${header.statusLabel}`;
-  ctx.font = `700 ${pillFontPx}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.font = fonts.pillFont;
   const metaW = ctx.measureText(metaRight).width + Math.round(20 * scale);
   const pillH = Math.round(26 * scale);
   const pillX = outW - padX - metaW;
@@ -175,7 +250,7 @@ export function composeOrgChartCanvasWithHeader(
 
   ctx.textAlign = 'right';
   ctx.fillStyle = mutedCol;
-  ctx.font = `500 ${dateFontPx}px Inter, system-ui, -apple-system, sans-serif`;
+  ctx.font = fonts.dateFont;
   ctx.fillText(`Emitido: ${header.dateLabel}`, outW - padX, Math.round(62 * scale));
 
   // Diagrama centrado horizontalmente

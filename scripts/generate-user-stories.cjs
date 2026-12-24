@@ -1662,6 +1662,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Al exportar PNG, OrgChartEditor aplica .ps-export-stage (transition: none !important; outline: none !important) y quita foco activo antes de capturar.\n2. resolveOrgUnitCardVisualState en OrgUnitNode suprime borde acentuado, anillo ring-2, shadow-xl, hover y transition-all durante la exportación, generando el mismo PNG con o sin unidad seleccionada.\n3. ORG_UNIT_CODE_BADGE_CLASS fuerza inline-flex items-center whitespace-nowrap leading-none en los códigos y toCanvas embebe fuentes woff2 (getFontEmbedCSS + skipAutoScale), evitando cortes "UO-" / "02" y desbordes.\n4. Validado en tests-client/orgChartExportU9.test.ts (V 03.15.40).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-186',
+      modulo: 'Organigramas — Exportación PNG (U9)',
+      titulo: 'Precarga de fuentes del membrete PNG del organigrama antes de dibujar en canvas',
+      historiaUsuario: 'Como analista organizacional, quiero que el primer PNG que exporto tras recargar la página salga con la misma tipografía correcta en el membrete que los siguientes, sin bloquear la descarga si alguna fuente demora o falla.',
+      criteriosAceptacion: '1. buildOrgChartHeaderFontSpecs unifica pesos y tamaños exactos del membrete (Inter 700/500 y JetBrains Mono 600/700).\n2. ensureOrgChartHeaderFontsLoaded solicita cada fuente con document.fonts.load() antes de composeOrgChartCanvasWithHeader con timeout máximo de 2000 ms y tolerancia a fallos.\n3. El primer y segundo PNG tras recargar la página tienen tipografía idéntica en el membrete (salvo hora de emisión), conservando sin cambios la limpieza de selección y las etiquetas de códigos.\n4. Validado en tests-client/orgChartExportU9.test.ts (V 03.15.41).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

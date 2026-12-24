@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.41 – Cierre Ajuste 9: Precarga de Fuentes del Membrete PNG del Organigrama en la Primera Exportación (`U9` · 2026-12-24) · `PST-186`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 9 tras validación en producción de `V 03.15.40`).
+
+**Qué cambió**
+- **Precarga explícita de fuentes para el `<canvas>` del membrete (`src/utils/orgChartExport.ts`, `src/components/orgchart/OrgChartEditor.tsx`):** `buildOrgChartHeaderFontSpecs` unifica las especificaciones exactas de peso y tamaño del membrete (`Inter` 700 y 500, `"JetBrains Mono"` 600 y 700) y `ensureOrgChartHeaderFontsLoaded` las precarga en paralelo mediante `document.fonts.load()` con tope de espera de `2000 ms` antes de invocar `composeOrgChartCanvasWithHeader`. Así el primer PNG tras recargar la página sale con la misma tipografía `Inter` / `JetBrains Mono` que los siguientes (salvo la hora de emisión), y nunca bloquea la descarga si una fuente falla o demora.
+- **Sin cambios en lo ya aprobado:** se mantienen intactas la supresión del recuadro de selección, las etiquetas de códigos en una sola línea, el PNG de procesos y el PDF multi-hoja.
+- **Tests (`tests-client/orgChartExportU9.test.ts`):** cobertura para `buildOrgChartHeaderFontSpecs` y `ensureOrgChartHeaderFontsLoaded` (invocación por cada peso/tamaño, tolerancia a rechazos y corte por timeout).
+
 ## 3.15.40 – PNG de Organigrama sin Recuadro de Selección y con Códigos en Una Sola Línea (`U9` · 2026-12-24) · `PST-185`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 9 del diagnóstico QA del 24/12/2026 — Etapa 3).

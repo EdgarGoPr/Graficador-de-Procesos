@@ -46,7 +46,8 @@ import {
 } from '../../services/orgChartLayout';
 import {
   buildOrgChartPngHeaderInfo,
-  composeOrgChartCanvasWithHeader
+  composeOrgChartCanvasWithHeader,
+  ensureOrgChartHeaderFontsLoaded
 } from '../../utils/orgChartExport';
 import { auditOrgChartQuality, type OrgChartQualityReport } from '../../services/orgChartQuality';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -577,6 +578,8 @@ const OrgChartEditorInner: React.FC = () => {
           return true;
         }
       });
+
+      await ensureOrgChartHeaderFontsLoaded(safe.scale);
 
       const finalCanvas = composeOrgChartCanvasWithHeader(
         diagramCanvas,

@@ -93,7 +93,7 @@
 | **2** | 6 | `C6` (`PST-179`, `PST-180`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.35`)** |
 | **2** | 7 | `A7` (`PST-181`, `PST-182`) | Incorporar matriz de riesgos en Manual PDF y alinear secciones/orden PDF y Word | ✅ **Implementado (`V 3.15.37`)** |
 | **3** | 8 | `A9` (`PST-183`, `PST-184`) | PDF multi-hoja: descartar hojas sin figuras/conectores, margen propio de carril y color real | ✅ **Implementado (`V 3.15.39`)** |
-| **3** | 9 | `U9` (`PST-185`) | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | ✅ **Implementado (`V 3.15.40`)** |
+| **3** | 9 | `U9` (`PST-185`, `PST-186`) | PNG de organigrama: exportar sin recuadro de selección, códigos en una línea y fuentes del membrete precargadas | ✅ **Implementado (`V 3.15.41`)** |
 | **3** | 10 | `U6` | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | Pendiente |
 | **4** | 11 | Nuevo | Modal «Nuevo Proyecto» desplazable en pantallas bajas (`862×535` y `390×844`) | Pendiente |
 | **4** | 12 | Nuevo | Z-index del menú Herramientas por encima del panel inferior en `862 px` | Pendiente |
@@ -470,3 +470,24 @@
   - `OrgUnitNode.tsx` y `OrgChartEditor.tsx`: únicamente el editor y la exportación PNG de Organigramas.
   - No modifica el lienzo BPMN, PDF, Word, SVG, JSON ni datos guardados de organigramas o proyectos.
 - **Versionado previsto:** PATCH **`3.15.40`** (`V 03.15.40`) · `PST-185`.
+
+#### 5.10.1. Cierre Ajuste 9 — Precarga de fuentes del membrete PNG del organigrama en el primer intento (`U9` · `PST-186` · `V 3.15.41`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.41`)**.
+- **Archivos involucrados:**
+  - `src/utils/orgChartExport.ts` (`L140–L185`: especificaciones de fuente del membrete + nuevo helper `ensureOrgChartHeaderFontsLoaded`)
+  - `src/components/orgchart/OrgChartEditor.tsx` (`L570`: invocar `await ensureOrgChartHeaderFontsLoaded(safe.scale)` antes de `composeOrgChartCanvasWithHeader`)
+  - `tests-client/orgChartExportU9.test.ts` (pruebas de carga de fuentes del membrete, manejo de rechazo y timeout máximo)
+- **Causa confirmada en el código:**
+  - `composeOrgChartCanvasWithHeader` (`src/utils/orgChartExport.ts:147, 152, 157, 178`) dibuja el membrete en un `<canvas>` 2D usando `Inter` peso `700` (título), `Inter` peso `500` (organización y fecha de emisión) y `"JetBrains Mono"` (píldora de código/versión/estado).
+  - En `OrgChartEditor.tsx:523–577` (`handleExportPng`), nunca se invoca `document.fonts.load(...)` antes de dibujar ese `<canvas>`. Aunque `getFontEmbedCSS` incrusta las fuentes en el SVG de las tarjetas (por eso las tarjetas salen bien desde la primera vez), no carga los `FontFace` en `document.fonts` para el contexto 2D.
+  - Al recargar la página y exportar por primera vez, el navegador dispara la descarga bajo demanda de `Inter 500` (y cualquier otro peso aún no pintado en pantalla) recién al ejecutar `ctx.fillText`, pero pinta esa primera exportación con la fuente de reemplazo (`system-ui` / `sans-serif`). Desde el segundo intento, el `.woff2` ya quedó cargado y sale con `Inter` real.
+- **Verificación de otros exportadores:**
+  - **PNG de procesos (`pngExportService.ts` + `ExportStage.tsx`):** no dibuja texto en `<canvas>` 2D (solo captura DOM con `getFontEmbedCSS` tras `waitForFontsSafe()`). No presenta este problema.
+  - **PDF multi-hoja (`pdfDiagramExportService.ts`):** usa `renderDiagramToCanvas` para el diagrama y `helvetica` nativa de jsPDF para membrete/pie/etiquetas. No presenta este problema.
+  - `src/utils/orgChartExport.ts` es el único archivo de todo `src/` que utiliza `ctx.font` en `<canvas>` 2D.
+- **Cambio mínimo propuesto (sin tocar limpieza de selección ni etiquetas de códigos):**
+  1. Agregar en `src/utils/orgChartExport.ts` el helper `buildOrgChartHeaderFontSpecs(scale)` y `ensureOrgChartHeaderFontsLoaded(scale, timeoutMs = 2000, fontFaceSet?)`: solicita en paralelo con `document.fonts.load(spec, sampleText)` cada peso y tamaño usado en el membrete (`Inter` 700 y 500, `"JetBrains Mono"` 600 y 700), envuelto en `Promise.allSettled` + `Promise.race` con timeout de `2000 ms` para continuar siempre la exportación si alguna fuente falla o demora.
+  2. Llamar `await ensureOrgChartHeaderFontsLoaded(safe.scale)` en `OrgChartEditor.tsx` justo antes de `composeOrgChartCanvasWithHeader(...)`.
+  3. Sumar tests en `tests-client/orgChartExportU9.test.ts` validando las llamadas a `fonts.load`, tolerancia a rechazos y corte por timeout.
+- **Versionado previsto:** PATCH **`3.15.41`** (`V 03.15.41`) · `PST-186`.

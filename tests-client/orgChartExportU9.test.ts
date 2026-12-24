@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  buildOrgChartHeaderFontSpecs,
   buildOrgChartPngHeaderInfo,
+  ensureOrgChartHeaderFontsLoaded,
   isDarkCanvasHex,
   ORG_UNIT_CODE_BADGE_CLASS,
   resolveOrgUnitCardVisualState
@@ -72,5 +74,33 @@ describe('Membrete y estilos PNG de Organigramas (U9)', () => {
     expect(ORG_UNIT_CODE_BADGE_CLASS).toContain('inline-flex');
     expect(ORG_UNIT_CODE_BADGE_CLASS).toContain('leading-none');
     expect(ORG_UNIT_CODE_BADGE_CLASS).toContain('shrink-0');
+  });
+
+  it('U9 (Cierre Ajuste 9 · PST-186): precarga todas las fuentes del membrete con document.fonts.load() y tolera fallos o timeout', async () => {
+    const specs = buildOrgChartHeaderFontSpecs(3);
+    expect(specs.loadSpecs).toEqual([
+      '700 60px Inter',
+      '500 39px Inter',
+      '600 36px "JetBrains Mono"',
+      '700 36px "JetBrains Mono"',
+      '500 33px Inter'
+    ]);
+
+    const loadMock = vi.fn().mockResolvedValue([]);
+    await ensureOrgChartHeaderFontsLoaded(3, 500, { load: loadMock });
+    expect(loadMock).toHaveBeenCalledTimes(specs.loadSpecs.length);
+    for (const spec of specs.loadSpecs) {
+      expect(loadMock).toHaveBeenCalledWith(spec, expect.any(String));
+    }
+
+    // Si falla la carga de una fuente, continúa sin arrojar error
+    const failingMock = vi.fn().mockRejectedValue(new Error('network error'));
+    await expect(ensureOrgChartHeaderFontsLoaded(2, 500, { load: failingMock })).resolves.toBeUndefined();
+
+    // Si una fuente nunca resuelve, corta en el tiempo máximo de espera
+    const hangingMock = vi.fn(() => new Promise<FontFace[]>(() => {}));
+    const startedAt = Date.now();
+    await expect(ensureOrgChartHeaderFontsLoaded(2, 80, { load: hangingMock })).resolves.toBeUndefined();
+    expect(Date.now() - startedAt).toBeLessThan(500);
   });
 });
