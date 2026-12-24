@@ -1,5 +1,18 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.46 – Cierre Definitivo de Candados desde el Listado y en Transiciones `C → A` (2026-12-24) · `PST-194`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre definitivo de concurrencia de candados sobre `V 03.15.45`).
+
+**Qué cambió**
+- **Sin `DELETE` ni segundo `POST` al abrir otro proyecto o crear uno nuevo desde el listado (`src/App.tsx`, `src/services/presenceService.ts`):**
+  - El `useEffect` de presencia en `App.tsx` ahora depende de `activePresenceProjectFileName` y `activePresenceProjectTitle` (derivados según `activeView === 'CANVAS'`), evitando re-dispararse con `null` cuando `currentProject` se actualiza en memoria antes de cambiar a `'CANVAS'`.
+  - `PresenceService.startPresenceHeartbeat` deja de liberar candados en transiciones hacia `null`; la liberación ocurre únicamente para el proyecto que se deja (`releaseCanvasLock`, `acquireCanvasLock`, `stopPresenceHeartbeat` al desmontar/cerrar pestaña e inactividad > 5 min).
+- **Sin re-adquisición tardía del proyecto anterior al cambiar con `Ctrl+K` (`src/store/useAuthStore.ts`, `src/services/presenceService.ts`):**
+  - `acquireCanvasLock` desactiva `PresenceService.setLockEligibility(false)` y `syncLockState(null)` **antes** de liberar el candado anterior y consultar permisos del nuevo proyecto, cerrando la ventana donde un latido de presencia podía volver a tomar el candado del proyecto saliente.
+  - `sendPresencePing` verifica que el proyecto activo siga vigente tras `await acquireLock(...)` y libera inmediatamente cualquier candado tardío si el usuario ya cambió de proyecto.
+- **Tests (`tests-client/frozenVersionsDiffA5.test.ts`):** prueba automática completa para la secuencia `abrir A → listado → abrir B → listado → crear C → Ctrl+K a A` (incluyendo render intermedio en listado y ping de presencia durante la transición `C → A`). Sin cambios en el buscador `Ctrl+K`, el modo Editor ni los textos del aviso.
+
 ## 3.15.45 – Candado Único al Abrir desde el Listado y Búsqueda Multi-Término en `Ctrl+K` (2026-12-24) · `PST-193`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre definitivo de concurrencia de candados sobre `V 03.15.44`).

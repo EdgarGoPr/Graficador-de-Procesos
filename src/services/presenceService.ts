@@ -72,12 +72,6 @@ export class PresenceService {
     }
 
     const nextFileName = activeProjectFileName || null;
-    const prevLocked = this.lockedProjectFileName;
-    if (prevLocked && prevLocked !== nextFileName) {
-      this.lockedProjectFileName = null;
-      void ConcurrencyLockService.releaseLock(prevLocked, user);
-    }
-
     this.currentUserRef = user;
     this.activeProjectFileNameRef = nextFileName;
 
@@ -149,7 +143,14 @@ export class PresenceService {
       if (isUserActive) {
         if (this.lockedProjectFileName !== activeProjectFileName) {
           const res = await ConcurrencyLockService.acquireLock(activeProjectFileName, user);
-          if (res.ok) this.lockedProjectFileName = activeProjectFileName;
+          if (res.ok) {
+            // Si durante el await el usuario cambió de proyecto o dejó de ser elegible, liberar el candado tardío
+            if (this.activeProjectFileNameRef === activeProjectFileName && this.lockEligible) {
+              this.lockedProjectFileName = activeProjectFileName;
+            } else {
+              void ConcurrencyLockService.releaseLock(activeProjectFileName, user);
+            }
+          }
         }
       } else if (this.lockedProjectFileName === activeProjectFileName) {
         this.lockedProjectFileName = null;

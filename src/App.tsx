@@ -120,22 +120,23 @@ export const App: React.FC = () => {
     }
   }, [currentUser, activeView, currentProject, setActiveView, showNotification]);
 
-  // Latido de Presencia de Usuarios y Control Dinámico de Candados (PST-100)
+  const activePresenceProjectFileName = activeView === 'CANVAS' ? (currentProject?.fileName || null) : null;
+  const activePresenceProjectTitle =
+    activeView === 'CANVAS' ? (currentProject?.documentControl.documentTitle || null) : null;
+
+  // Latido de Presencia de Usuarios y Control Dinámico de Candados (PST-100 / PST-194)
   useEffect(() => {
     if (!currentUser) {
       PresenceService.stopPresenceHeartbeat();
       return;
     }
 
-    const activeProjectFileName = activeView === 'CANVAS' ? (currentProject?.fileName || null) : null;
-    const activeProjectTitle = activeView === 'CANVAS' ? (currentProject?.documentControl.documentTitle || null) : null;
-
-    PresenceService.startPresenceHeartbeat(currentUser, activeProjectFileName, activeProjectTitle);
+    PresenceService.startPresenceHeartbeat(currentUser, activePresenceProjectFileName, activePresenceProjectTitle);
 
     return () => {
-      PresenceService.stopPresenceHeartbeat(currentUser, activeProjectFileName);
+      PresenceService.stopPresenceHeartbeat(currentUser, activePresenceProjectFileName);
     };
-  }, [currentUser, activeView, currentProject?.fileName, currentProject?.documentControl.documentTitle]);
+  }, [currentUser, activePresenceProjectFileName, activePresenceProjectTitle]);
 
   if (isLoading || isAuthLoading) {
     return (

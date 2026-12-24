@@ -196,6 +196,8 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   ) => {
     const { currentUser: user, activeCanvasLock } = get();
     if (user && activeCanvasLock && activeCanvasLock.projectFileName !== projectFileName) {
+      // Deshabilitar elegibilidad antes del await para que ningún latido de presencia re-adquiera el proyecto saliente
+      PresenceService.setLockEligibility(false);
       PresenceService.syncLockState(null);
       try {
         await ConcurrencyLockService.releaseLock(activeCanvasLock.projectFileName, user);

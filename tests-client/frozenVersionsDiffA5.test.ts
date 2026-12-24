@@ -615,4 +615,140 @@ describe('A5 — Versiones congeladas separadas del borrador y comparador comple
       releaseLockSpy.mockRestore();
     }
   });
+
+  it('PST-194: secuencia completa abrir A -> listado -> abrir B -> listado -> crear C -> Ctrl+K a A con 1 POST/0 DELETE al abrir y sin re-adquirir C', async () => {
+    const fakeUser = {
+      id: 'user-1',
+      email: 'ana@empresa.com',
+      fullName: 'Ana',
+      role: 'EDITOR' as const,
+      organizationUnit: 'Compras'
+    };
+
+    const fileA = 'proc-a-borrador.json';
+    const fileB = 'proc-b-borrador.json';
+    const fileC = 'proc-c-borrador.json';
+
+    let pendingPermResolve: ((p: 'EDITOR') => void) | null = null;
+    const permSpy = vi.spyOn(PermissionService, 'getEffectivePermission').mockImplementation(async (u, fn) => {
+      // Simular latencia de red en la transición Ctrl+K C -> A para probar que un latido en medio no re-adquiere C
+      if (fn === fileA && pendingPermResolve === null && useAuthStore.getState().activeCanvasLock?.projectFileName === fileC) {
+        return await new Promise<'EDITOR'>((resolve) => {
+          pendingPermResolve = resolve;
+        });
+      }
+      return u ? 'EDITOR' : null;
+    });
+
+    const acquired: string[] = [];
+    const released: string[] = [];
+    const acquireLockSpy = vi.spyOn(ConcurrencyLockService, 'acquireLock').mockImplementation(async (fn) => {
+      acquired.push(fn);
+      return {
+        ok: true,
+        lock: {
+          projectFileName: fn,
+          userId: fakeUser.id,
+          userName: fakeUser.fullName,
+          acquiredAt: '2026-12-24T18:00:00.000Z',
+          expiresAt: '2026-12-24T18:15:00.000Z'
+        }
+      };
+    });
+    const releaseLockSpy = vi.spyOn(ConcurrencyLockService, 'releaseLock').mockImplementation(async (fn) => {
+      released.push(fn);
+    });
+
+    PresenceService.syncLockState(null);
+    PresenceService.setLockEligibility(false);
+    PresenceService.recordActivity();
+    useAuthStore.setState({
+      currentUser: fakeUser as any,
+      currentCanvasPermission: null,
+      activeCanvasLock: null,
+      concurrencyConflictNotice: null
+    });
+
+    try {
+      // Inicio en listado
+      PresenceService.startPresenceHeartbeat(fakeUser as any, null, null);
+
+      // 1) Abrir A desde listado -> 1 POST(A), 0 DELETE
+      await useAuthStore.getState().acquireCanvasLock(fileA, { isFrozenVersion: false, status: 'DRAFT' });
+      // Simular incluso un render intermedio con null mientras activeView pasa a CANVAS
+      PresenceService.startPresenceHeartbeat(fakeUser as any, null, null);
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, null);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, fileA, 'Proceso A');
+      await Promise.resolve();
+      expect(acquired).toEqual([fileA]);
+      expect(released).toEqual([]);
+
+      // 2) Volver al listado -> 1 DELETE(A)
+      await useAuthStore.getState().releaseCanvasLock(fileA);
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, fileA);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, null, null);
+      await Promise.resolve();
+      expect(acquired).toEqual([fileA]);
+      expect(released).toEqual([fileA]);
+
+      // 3) Abrir B (proyecto distinto de A) desde listado -> 1 POST(B), 0 DELETE
+      await useAuthStore.getState().acquireCanvasLock(fileB, { isFrozenVersion: false, status: 'DRAFT' });
+      PresenceService.startPresenceHeartbeat(fakeUser as any, null, null);
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, null);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, fileB, 'Proceso B');
+      await Promise.resolve();
+      expect(acquired).toEqual([fileA, fileB]);
+      expect(released).toEqual([fileA]);
+
+      // 4) Volver al listado -> 1 DELETE(B)
+      await useAuthStore.getState().releaseCanvasLock(fileB);
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, fileB);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, null, null);
+      await Promise.resolve();
+      expect(acquired).toEqual([fileA, fileB]);
+      expect(released).toEqual([fileA, fileB]);
+
+      // 5) Crear C desde listado -> 1 POST(C), 0 DELETE (aun con render intermedio antes de CANVAS)
+      await useAuthStore.getState().acquireCanvasLock(fileC, { isFrozenVersion: false, status: 'DRAFT' });
+      PresenceService.startPresenceHeartbeat(fakeUser as any, null, null);
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, null);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, fileC, 'Proceso C');
+      await Promise.resolve();
+      expect(acquired).toEqual([fileA, fileB, fileC]);
+      expect(released).toEqual([fileA, fileB]);
+
+      // 6) Ctrl+K desde C hacia A, disparando un ping de presencia sobre C en medio de la transición:
+      //    debe enviar exactamente 1 DELETE(C), 0 POST(C) extra y 1 POST(A)
+      const switchPromise = useAuthStore.getState().acquireCanvasLock(fileA, { isFrozenVersion: false, status: 'DRAFT' });
+      await Promise.resolve();
+      await Promise.resolve();
+      // Dispara un latido de presencia sobre C mientras se resuelve el permiso de A
+      PresenceService.startPresenceHeartbeat(fakeUser as any, fileC, 'Proceso C');
+      await Promise.resolve();
+      expect(acquired).toEqual([fileA, fileB, fileC]); // nunca re-adquirió C!
+
+      (pendingPermResolve as ((p: 'EDITOR') => void) | null)?.('EDITOR');
+      await switchPromise;
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, fileC);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, fileA, 'Proceso A');
+      await Promise.resolve();
+
+      expect(released).toEqual([fileA, fileB, fileC]);
+      expect(acquired).toEqual([fileA, fileB, fileC, fileA]);
+      expect(PresenceService.getSyncedLockedProjectFileName()).toBe(fileA);
+    } finally {
+      await PresenceService.stopPresenceHeartbeat();
+      PresenceService.syncLockState(null);
+      PresenceService.setLockEligibility(false);
+      useAuthStore.setState({
+        currentUser: null,
+        currentCanvasPermission: null,
+        activeCanvasLock: null,
+        concurrencyConflictNotice: null
+      });
+      permSpy.mockRestore();
+      acquireLockSpy.mockRestore();
+      releaseLockSpy.mockRestore();
+    }
+  });
 });

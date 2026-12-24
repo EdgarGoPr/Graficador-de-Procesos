@@ -680,3 +680,26 @@
   2. En `src/components/modals/CommandPaletteModal.tsx:289–299` (opcional pedido): dividir `q` por espacios (`q.split(/\s+/).filter(Boolean)`) y verificar que todos los términos aparezcan en `title + category + keywords`, permitiendo búsquedas combinadas como `"Compras congelada"`.
   3. Ampliar `tests-client/frozenVersionsDiffA5.test.ts` verificando la secuencia exacta Dashboard → Abrir proyecto (1 `POST`, 0 `DELETE`), salir al listado (1 `DELETE`) y cierre de pestaña (1 `DELETE`).
 - **Versionado previsto:** PATCH **`3.15.45`** (`V 03.15.45`) · `PST-193`.
+
+#### 5.15.2. Cierre definitivo de candados desde listado y transición `C → A` (`PST-194` · `V 3.15.46`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.46`)**.
+- **Archivos involucrados:**
+  - `src/App.tsx` (`L124–L138`: depender de `activeProjectFileName` y `activeProjectTitle` calculados antes del `useEffect`, no de `currentProject?.fileName` cuando `activeView !== 'CANVAS'`)
+  - `src/services/presenceService.ts` (`L65–L85` y `L130–L150`: `startPresenceHeartbeat` no suelta candados de transiciones con `nextFileName = null`; `sendPresencePing` verifica vigencia tras `await acquireLock`)
+  - `src/store/useAuthStore.ts` (`L196–L204`: bajar `PresenceService.setLockEligibility(false)` antes de liberar el candado anterior durante `acquireCanvasLock`)
+  - `tests-client/frozenVersionsDiffA5.test.ts` (prueba automática completa de la secuencia pedida: abrir A → listado → abrir B → listado → crear C → Ctrl+K a A, incluyendo render intermedio en listado y ping durante transición `C → A`)
+- **Causas confirmadas en el código:**
+  1. **Por qué abrir `B` o crear `C` desde el listado enviaba `POST(0 ms) → DELETE(~430 ms) → POST(~440 ms)`:**
+     - En `App.tsx:138`, el `useEffect` de presencia dependía de `[currentUser, activeView, currentProject?.fileName, currentProject?.documentControl.documentTitle]`, incluso cuando `activeView === 'DASHBOARD'` (`activeProjectFileName === null`).
+     - Al abrir `B` (`ProjectDashboard.tsx:66-75`) o crear `C` (`NewProjectModal.tsx:47-58`), primero `acquireCanvasLock` tomaba el candado (**POST #1**, `lockedProjectFileName = B/C`) y luego `openProject` / `createNewProject` actualizaba `currentProject` en memoria **antes** de `setActiveView('CANVAS')` (en `createNewProject`, incluso ~230 ms antes por `await refreshProjectList()`).
+     - Ese render intermedio (`currentProject.fileName` cambiaba de `A` a `B/C` mientras `activeView` seguía en `'DASHBOARD'`) re-disparaba `App.tsx:133` llamando `startPresenceHeartbeat(user, null, null)`.
+     - En `presenceService.ts:74–78`, `if (prevLocked && prevLocked !== nextFileName)` veía `B !== null` y ejecutaba `releaseLock(B)` (**DELETE**), y al pasar luego a `activeView = 'CANVAS'` `startPresenceHeartbeat(user, B)` volvía a pedirlo (**POST #2**). Al reabrir el mismo proyecto `A`, `currentProject.fileName` no cambiaba y el render intermedio no disparaba el efecto.
+  2. **Por qué al pasar con `Ctrl+K` de `C` a `A` pudo salir `DELETE(C) → POST(C) → POST(A)`:**
+     - En `useAuthStore.ts:196–200`, `acquireCanvasLock(A)` liberaba `C` y ponía `PresenceService.syncLockState(null)`, pero dejaba **`PresenceService.lockEligible = true`** durante los ~150–400 ms del `await getEffectivePermission(A)`. Si el intervalo de 25 s de `sendPresencePing(user, C)` disparaba justo en esa ventana, veía `lockEligible === true && lockedProjectFileName !== C` y volvía a ejecutar `POST /api/locks/C` antes de que `A` terminara de abrirse, dejando `C` bloqueado en el servidor.
+- **Cambio mínimo propuesto (sin tocar el buscador `Ctrl+K`, el modo Editor ni los textos del aviso):**
+  1. En `App.tsx:124–138`: derivar `activeProjectFileName` y `activeProjectTitle` antes del `useEffect` y usar `[currentUser, activeProjectFileName, activeProjectTitle]` como dependencias (así cambiar `currentProject` en memoria mientras estás en el listado no dispara el efecto con `null`).
+  2. En `presenceService.ts:73–79`: quitar el `releaseLock` dentro de `startPresenceHeartbeat` (la liberación al salir o cambiar de proyecto corresponde únicamente a `releaseCanvasLock`, `acquireCanvasLock`, `stopPresenceHeartbeat(user, prevFile)` para el proyecto que se deja y la inactividad > 5 min).
+  3. En `useAuthStore.ts:196–200`: llamar `PresenceService.setLockEligibility(false)` + `PresenceService.syncLockState(null)` **antes** de liberar el candado anterior en `acquireCanvasLock`, cerrando la ventana de re-adquisición de `C` durante `C → A` (y en `sendPresencePing`, si el proyecto activo cambió durante el `await acquireLock`, liberar inmediatamente el candado obsoleto).
+  4. Agregar test automático en `tests-client/frozenVersionsDiffA5.test.ts` ejecutando la secuencia exacta: **abrir A → listado → abrir B → listado → crear C → Ctrl+K a A** (con ping de presencia durante la transición `C → A`).
+- **Versionado previsto:** PATCH **`3.15.46`** (`V 03.15.46`) · `PST-194`.

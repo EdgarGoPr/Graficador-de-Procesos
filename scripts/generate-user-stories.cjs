@@ -1734,6 +1734,15 @@ function generateExcel() {
       criteriosAceptacion: '1. PresenceService.stopPresenceHeartbeat solo libera el candado cuando targetProject es no nulo y coincide con lockedProjectFileName, evitando que el cleanup del listado (null) suelte el candado recién adquirido.\n2. Abrir desde listado ("Cargar", clic en tarjeta, "Nuevo Proyecto") envía exactamente 1 POST y 0 DELETE; salir al listado o cerrar pestaña envía 1 DELETE; pasar de proyecto A a B envía 1 DELETE (A) y 1 POST (B).\n3. CommandPaletteModal evalúa todos los términos separados por espacio, permitiendo búsquedas combinadas como "Compras congelada".\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.45).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-194',
+      modulo: 'Concurrencia de Candados — Ciclo de Vida Dashboard / Lienzo',
+      titulo: 'Eliminación definitiva de DELETE+POST en apertura de otro/nuevo proyecto desde listado y bloqueo contra re-adquisición en transiciones',
+      historiaUsuario: 'Como analista de procesos, quiero que al abrir cualquier proyecto (el mismo, otro distinto o uno nuevo) desde el listado siempre se envíe exactamente 1 POST y 0 DELETE, y que al cambiar de proyecto con Ctrl+K un latido de presencia nunca vuelva a tomar el candado del proyecto cerrado.',
+      criteriosAceptacion: '1. App.tsx depende de activePresenceProjectFileName/Title calculados según activeView === CANVAS y PresenceService.startPresenceHeartbeat nunca suelta un candado por transición con null.\n2. acquireCanvasLock deshabilita lockEligibility antes de liberar el candado anterior y sendPresencePing libera cualquier candado tardío si el proyecto activo cambió durante el await.\n3. Secuencia automática abrir A -> listado -> abrir B -> listado -> crear C -> Ctrl+K a A validada en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.46).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');
