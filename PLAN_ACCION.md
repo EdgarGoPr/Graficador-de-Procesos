@@ -647,3 +647,36 @@
   3. **Tests unitarios (`tests-client/frozenVersionsDiffA5.test.ts`):**
      - Verificar que abrir un proyecto + ejecutar `startPresenceHeartbeat` produce **exactamente 1 `POST /api/locks`**, que cambiar a una versión congelada (con `releaseCanvasLock` + cleanup + nuevo `startPresenceHeartbeat`) produce **exactamente 1 `DELETE /api/locks`**, y que `resolveVersionKindLabel` distingue Borrador/Congelada.
 - **Versionado previsto:** PATCH **`3.15.44`** (`V 03.15.44`) · `PST-192`.
+
+#### 5.15.1. Cierre candado desde el listado (eliminar `DELETE` + segundo `POST` al pasar de Dashboard a Lienzo) y búsqueda multi-término en `Ctrl+K` (`PST-193` · `V 3.15.45`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.45`)**.
+- **Archivos involucrados:**
+  - `src/services/presenceService.ts` (`L90–L95`: `stopPresenceHeartbeat`)
+  - `src/components/modals/CommandPaletteModal.tsx` (`L289–L299`: búsqueda por todos los términos separados por espacio)
+  - `tests-client/frozenVersionsDiffA5.test.ts` (cubrir apertura desde Dashboard -> `stopPresenceHeartbeat(user, null)` + `startPresenceHeartbeat(user, file)` => exactamente 1 `POST` y 0 `DELETE`; salir al listado => 1 `DELETE`; cambiar proyecto A->B => 1 `DELETE` + 1 `POST`; unload => 1 `DELETE`)
+- **Causa confirmada en el código (hipótesis 100 % validada):**
+  1. En el listado (`activeView === 'DASHBOARD'`), el efecto de `App.tsx:130–137` registra su cleanup con `activeProjectFileName = null`: `PresenceService.stopPresenceHeartbeat(currentUser, null)`.
+  2. Al abrir un proyecto desde el listado («Cargar», clic en tarjeta o «Nuevo Proyecto»), `acquireCanvasLock(fileX)` envía **POST #1** (`0 ms`) y sincroniza `lockedProjectFileName = fileX`.
+  3. Luego React cambia `activeView` a `'CANVAS'` y ejecuta primero el cleanup del efecto anterior del listado: `stopPresenceHeartbeat(currentUser, null)`.
+  4. En `src/services/presenceService.ts:91–95`:
+     ```ts
+     const targetProject = activeProjectFileName !== undefined ? activeProjectFileName : this.activeProjectFileNameRef;
+     const shouldReleaseLock = Boolean(
+       targetUser &&
+         this.lockedProjectFileName &&
+         (!targetProject || this.lockedProjectFileName === targetProject)
+     );
+     ```
+     Como `targetProject` es `null`, la condición `!targetProject` daba **`true`** y soltaba el candado recién adquirido (`DELETE /api/locks/fileX`, ~411 ms), haciendo que inmediatamente después `startPresenceHeartbeat(currentUser, fileX)` volviera a pedirlo (**POST #2**, ~419 ms).
+  5. En `CommandPaletteModal.tsx:289–299`, el filtro buscaba `query` como una sola subcadena contigua, por lo que `"Compras congelada"` no coincidía al quedar `PRC-XXXX v1.1` en el medio.
+- **Cambio mínimo propuesto (sin tocar etiquetas de `Ctrl+K`, modo Editor ni textos del aviso):**
+  1. En `src/services/presenceService.ts:91–95`: exigir `targetProject` no nulo para liberar (`Boolean(targetUser && targetProject && this.lockedProjectFileName && this.lockedProjectFileName === targetProject)`). Así:
+     - Cleanup del listado (`activeProjectFileName = null`): nunca libera ningún candado → **1 solo `POST` y 0 `DELETE`** al abrir desde el listado o crear proyecto nuevo.
+     - Salir al listado (`Header` o `Ctrl+K`): **1 solo `DELETE`**.
+     - Pasar de proyecto A a B: **1 `DELETE` (A) y 1 `POST` (B)**.
+     - Cerrar pestaña (`beforeunload`/`pagehide`, pasa `activeProjectFileNameRef = fileX`): **1 solo `DELETE` (`keepalive: true`)**.
+     - Heartbeat (60 s) e inactividad (> 5 min): sin cambios.
+  2. En `src/components/modals/CommandPaletteModal.tsx:289–299` (opcional pedido): dividir `q` por espacios (`q.split(/\s+/).filter(Boolean)`) y verificar que todos los términos aparezcan en `title + category + keywords`, permitiendo búsquedas combinadas como `"Compras congelada"`.
+  3. Ampliar `tests-client/frozenVersionsDiffA5.test.ts` verificando la secuencia exacta Dashboard → Abrir proyecto (1 `POST`, 0 `DELETE`), salir al listado (1 `DELETE`) y cierre de pestaña (1 `DELETE`).
+- **Versionado previsto:** PATCH **`3.15.45`** (`V 03.15.45`) · `PST-193`.

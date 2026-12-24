@@ -531,4 +531,88 @@ describe('A5 — Versiones congeladas separadas del borrador y comparador comple
       releaseLockSpy.mockRestore();
     }
   });
+
+  it('PST-193: abrir desde el listado (cleanup previo con null) envía 1 solo POST y 0 DELETE; salir al listado o cerrar pestaña envía 1 DELETE', async () => {
+    const fakeUser = {
+      id: 'user-1',
+      email: 'ana@empresa.com',
+      fullName: 'Ana',
+      role: 'EDITOR' as const,
+      organizationUnit: 'Compras'
+    };
+
+    const fileA = 'proc-compras-borrador.json';
+    const fileB = 'proc-ventas-borrador.json';
+
+    const permSpy = vi.spyOn(PermissionService, 'getEffectivePermission').mockResolvedValue('EDITOR');
+    const acquireLockSpy = vi.spyOn(ConcurrencyLockService, 'acquireLock').mockImplementation(async (fn) => ({
+      ok: true,
+      lock: {
+        projectFileName: fn,
+        userId: fakeUser.id,
+        userName: fakeUser.fullName,
+        acquiredAt: '2026-12-24T17:00:00.000Z',
+        expiresAt: '2026-12-24T17:15:00.000Z'
+      }
+    }));
+    const releaseLockSpy = vi.spyOn(ConcurrencyLockService, 'releaseLock').mockResolvedValue(undefined);
+
+    PresenceService.syncLockState(null);
+    PresenceService.setLockEligibility(false);
+    PresenceService.recordActivity();
+    useAuthStore.setState({
+      currentUser: fakeUser as any,
+      currentCanvasPermission: null,
+      activeCanvasLock: null,
+      concurrencyConflictNotice: null
+    });
+
+    try {
+      // 0) Usuario parado en el listado (activeProjectFileName = null)
+      PresenceService.startPresenceHeartbeat(fakeUser as any, null, null);
+
+      // 1) Abrir proyecto A desde el listado ("Cargar", clic en tarjeta o "Nuevo Proyecto"):
+      //    acquireCanvasLock -> POST #1, luego cleanup del listado (null) + nuevo efecto (fileA)
+      await useAuthStore.getState().acquireCanvasLock(fileA, { isFrozenVersion: false, status: 'DRAFT' });
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, null);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, fileA, 'Compras');
+      await Promise.resolve();
+
+      expect(acquireLockSpy).toHaveBeenCalledTimes(1);
+      expect(acquireLockSpy).toHaveBeenCalledWith(fileA, fakeUser);
+      expect(releaseLockSpy).toHaveBeenCalledTimes(0);
+      expect(PresenceService.getSyncedLockedProjectFileName()).toBe(fileA);
+
+      // 2) Pasar directamente de proyecto A a proyecto B -> exactamente 1 DELETE (A) y 1 POST (B)
+      await useAuthStore.getState().acquireCanvasLock(fileB, { isFrozenVersion: false, status: 'DRAFT' });
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, fileA);
+      PresenceService.startPresenceHeartbeat(fakeUser as any, fileB, 'Ventas');
+      await Promise.resolve();
+
+      expect(releaseLockSpy).toHaveBeenCalledTimes(1);
+      expect(releaseLockSpy).toHaveBeenCalledWith(fileA, fakeUser);
+      expect(acquireLockSpy).toHaveBeenCalledTimes(2);
+      expect(acquireLockSpy).toHaveBeenLastCalledWith(fileB, fakeUser);
+
+      // 3) Salir al listado / cerrar pestaña (beforeunload + pagehide sobre fileB) -> exactamente 1 DELETE (B)
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, fileB);
+      await PresenceService.stopPresenceHeartbeat(fakeUser as any, fileB);
+
+      expect(releaseLockSpy).toHaveBeenCalledTimes(2);
+      expect(releaseLockSpy).toHaveBeenLastCalledWith(fileB, fakeUser);
+    } finally {
+      await PresenceService.stopPresenceHeartbeat();
+      PresenceService.syncLockState(null);
+      PresenceService.setLockEligibility(false);
+      useAuthStore.setState({
+        currentUser: null,
+        currentCanvasPermission: null,
+        activeCanvasLock: null,
+        concurrencyConflictNotice: null
+      });
+      permSpy.mockRestore();
+      acquireLockSpy.mockRestore();
+      releaseLockSpy.mockRestore();
+    }
+  });
 });

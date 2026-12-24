@@ -97,8 +97,9 @@ export class PresenceService {
     const targetProject = activeProjectFileName !== undefined ? activeProjectFileName : this.activeProjectFileNameRef;
     const shouldReleaseLock = Boolean(
       targetUser &&
+        targetProject &&
         this.lockedProjectFileName &&
-        (!targetProject || this.lockedProjectFileName === targetProject)
+        this.lockedProjectFileName === targetProject
     );
 
     if (shouldReleaseLock && targetUser && this.lockedProjectFileName) {

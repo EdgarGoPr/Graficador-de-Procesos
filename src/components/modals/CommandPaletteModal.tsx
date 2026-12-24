@@ -287,15 +287,13 @@ export const CommandPaletteModal: React.FC = () => {
   }
 
   const q = query.trim().toLowerCase();
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
   const filtered = actions
     .filter((a) => {
-      if (!q) return !a.id.startsWith('orgunit_');
-      const extra = 'keywords' in a && typeof a.keywords === 'string' ? a.keywords.toLowerCase() : '';
-      return (
-        a.title.toLowerCase().includes(q) ||
-        a.category.toLowerCase().includes(q) ||
-        extra.includes(q)
-      );
+      if (tokens.length === 0) return !a.id.startsWith('orgunit_');
+      const extra = 'keywords' in a && typeof a.keywords === 'string' ? a.keywords : '';
+      const haystack = `${a.title} ${a.category} ${extra}`.toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
     })
     .slice(0, 40);
 

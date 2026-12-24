@@ -1725,6 +1725,15 @@ function generateExcel() {
       criteriosAceptacion: '1. PresenceService sincroniza lockedProjectFileName con useAuthStore (syncLockState), evitando el segundo POST /api/locks al abrir proyectos editables desde Cargar, Abrir Borrador, Nuevo Proyecto, Importar JSON y Ctrl+K.\n2. stopPresenceHeartbeat limpia lockedProjectFileName sincrónicamente antes del await, reduciendo de 3 a 1 el DELETE /api/locks al cambiar de versión y manteniendo intactos el heartbeat (60 s), la liberación por inactividad y al salir.\n3. CommandPaletteModal (Ctrl+K) muestra la píldora Borrador o Congelada junto a cada proceso y permite buscar por esos términos.\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.44).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-193',
+      modulo: 'Concurrencia de Candados y Buscador Rápido (Ctrl+K)',
+      titulo: 'Candado único al abrir desde el listado sin DELETE intermedio y búsqueda multi-término en Ctrl+K',
+      historiaUsuario: 'Como analista de procesos, quiero que al abrir un proyecto o crear uno nuevo desde el listado se envíe un único POST /api/locks sin un DELETE intermedio que pueda desbloquear el proyecto por carrera, y poder combinar nombre y estado en el buscador Ctrl+K.',
+      criteriosAceptacion: '1. PresenceService.stopPresenceHeartbeat solo libera el candado cuando targetProject es no nulo y coincide con lockedProjectFileName, evitando que el cleanup del listado (null) suelte el candado recién adquirido.\n2. Abrir desde listado ("Cargar", clic en tarjeta, "Nuevo Proyecto") envía exactamente 1 POST y 0 DELETE; salir al listado o cerrar pestaña envía 1 DELETE; pasar de proyecto A a B envía 1 DELETE (A) y 1 POST (B).\n3. CommandPaletteModal evalúa todos los términos separados por espacio, permitiendo búsquedas combinadas como "Compras congelada".\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.45).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

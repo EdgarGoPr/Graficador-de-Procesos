@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.45 – Candado Único al Abrir desde el Listado y Búsqueda Multi-Término en `Ctrl+K` (2026-12-24) · `PST-193`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre definitivo de concurrencia de candados sobre `V 03.15.44`).
+
+**Qué cambió**
+- **1 solo `POST /api/locks` y 0 `DELETE` al abrir desde el listado (`src/services/presenceService.ts`):** `stopPresenceHeartbeat` ahora exige `targetProject` no nulo coincidente con `lockedProjectFileName` para liberar el candado. Así, el cleanup del efecto del listado (`activeProjectFileName = null`) nunca suelta el candado recién adquirido al abrir con «Cargar», clic en tarjeta o «Nuevo Proyecto», eliminando el `DELETE` + segundo `POST` y evitando la carrera en el servidor. Se mantienen intactos: 1 `DELETE` al salir al listado o cerrar pestaña, 1 `DELETE` + 1 `POST` al pasar de un proyecto a otro, y el heartbeat periódico.
+- **Búsqueda combinada por múltiples términos en `Ctrl+K` (`src/components/modals/CommandPaletteModal.tsx`):** el filtro divide la consulta por espacios y exige que todos los términos coincidan en título, categoría o metadatos (p. ej. `"Compras congelada"` o `"Compras borrador"`), sin modificar las etiquetas visuales, el modo Editor ni los textos del aviso.
+- **Tests (`tests-client/frozenVersionsDiffA5.test.ts`):** cobertura explícita para la secuencia Dashboard → Abrir proyecto (1 `POST`, 0 `DELETE`), cambio directo A → B (1 `DELETE` A, 1 `POST` B) y salida/cierre de pestaña (1 `DELETE`).
+
 ## 3.15.44 – Desduplicación de `POST`/`DELETE /api/locks` y Etiqueta «Borrador» / «Congelada» en Buscador Rápido `Ctrl+K` (2026-12-24) · `PST-192`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (mejoras menores sobre `V 03.15.43`).
