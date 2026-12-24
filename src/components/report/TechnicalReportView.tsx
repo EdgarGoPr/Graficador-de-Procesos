@@ -21,7 +21,7 @@ import {
   resolveProcessNodeDisplayTitle
 } from '../../services/topologicalSort';
 import { formatRiskSeverityEs } from '../../utils/operationalRiskHelpers';
-import { formatSlaDurationEs, isFunctionalProcessNode } from '../../services/leadTimeCalculator';
+import { computeUnifiedProcessStats, formatSlaDurationEs, isFunctionalProcessNode } from '../../services/leadTimeCalculator';
 import { ProcessDiagramPrintView } from './ProcessDiagramPrintView';
 import {
   analyzeManualMissingData,
@@ -1134,7 +1134,7 @@ export const TechnicalReportView: React.FC = () => {
                   2. Estructura Jerárquica del Proceso y Fichas Operativas
                 </h3>
                 <span className="text-xs font-mono text-theme-text-muted print:text-slate-600">
-                  {hierarchicalLanes.reduce((acc, l) => acc + l.nodes.length, 0)} Elementos en {hierarchicalLanes.length} Carriles
+                  {report.totalElementsCount ?? computeUnifiedProcessStats(currentProject.nodes).elementCount} Elementos en {hierarchicalLanes.length} Carriles
                 </span>
               </div>
 

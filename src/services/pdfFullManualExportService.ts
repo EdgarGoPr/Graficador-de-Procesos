@@ -7,7 +7,7 @@ import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { renderProjectToPngDataUrl } from './imageExportService';
 import type { Size } from '../utils/layoutGeometry';
-import { isFunctionalProcessNode, formatSlaDurationEs } from './leadTimeCalculator';
+import { computeUnifiedProcessStats, isFunctionalProcessNode, formatSlaDurationEs } from './leadTimeCalculator';
 import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
 import {
   MANUAL_PDF_MARGIN_X_MM,
@@ -842,8 +842,8 @@ export async function exportFullStandardizedManualPdf(
       val: report.totalDirectCycleTimeDays > 0 ? `${report.totalDirectCycleTimeDays} Días Háb.` : `${report.totalDirectCycleTimeHours} Horas`
     },
     {
-      label: 'ACTIVIDADES DEL FLUJO',
-      val: `${report.chronologicalSteps.length} Etapas BPMN`
+      label: 'ELEMENTOS DEL FLUJO',
+      val: `${report.totalElementsCount ?? computeUnifiedProcessStats(project.nodes).elementCount} Elementos BPMN`
     },
     {
       label: 'CARRILES / ROLES',

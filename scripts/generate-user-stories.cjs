@@ -1608,6 +1608,15 @@ function generateExcel() {
       criteriosAceptacion: '1. GET /projects calcula nodeCount funcional al vuelo desde graph_data -> nodes sin alterar proyectos guardados en BD (21 en Compras, 11 en No Conformidades).\n2. Las compuertas de unión (GTW-03, PAR-02) se excluyen de las fichas del manual en pantalla y muestran «Unión» en el flujograma interactivo y paginado.\n3. formatRiskSeverityEs traduce Probabilidad/Impacto a español («Media / Alto», «Sin definir») en vista previa del manual y en Word.\n4. Las secciones condicionales de la vista previa y del Word se numeran de corrido sin saltar de 3 a 5 (V 03.15.34).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-180',
+      modulo: 'Conteo Unificado y Condiciones Previas del Manual PDF (C6)',
+      titulo: 'Conteo único en vista previa, portada PDF y navegador + resolución de condiciones previas a través de compuertas de unión',
+      historiaUsuario: 'Como analista de procesos, quiero que el listado, la vista previa, el Manual PDF, el Word y el navegador muestren exactamente la misma cantidad de elementos (incluyendo uniones y excluyendo carriles) y que las condiciones previas del PDF citen las actividades reales en lugar de compuertas de unión ausentes de las fichas.',
+      criteriosAceptacion: '1. TechnicalReportView, portada del Manual PDF (pdfFullManualExportService.ts) y ProcessHierarchyNavigator usan computeUnifiedProcessStats / report.totalElementsCount (21 en Compras, 11 en No Conformidades) sin volver a mostrar GTW-03 ni PAR-02 en las fichas.\n2. collectEffectivePredecessors en topologicalSort.ts atraviesa compuertas de unión (incluyendo cadenas y ciclos con protección anti-bucle) citando solo actividades reales en precedingConditions.\n3. Las condiciones previas que no provienen de uniones permanecen idénticas.\n4. Validado en tests-client/processMetricsC6.test.ts y tests-client/pdfTableLayoutC5.test.ts (V 03.15.35).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

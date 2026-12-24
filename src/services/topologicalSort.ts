@@ -147,16 +147,59 @@ export function generateTechnicalReport(
   });
 
   // 4. Chronological Step generation (sin carriles ni compuertas de unión)
+  const functionalNodeById = new Map(functionalNodes.map((n) => [n.id, n]));
+  const joinGatewayIds = new Set<string>();
+  for (const n of functionalNodes) {
+    if (isJoinGatewayNode(n, initialInCount.get(n.id) || 0, initialOutCount.get(n.id) || 0)) {
+      joinGatewayIds.add(n.id);
+    }
+  }
+
+  /**
+   * Resuelve los predecesores efectivos de un paso saltando compuertas de unión excluidas
+   * (incluyendo cadenas de uniones y protegiendo contra ciclos por retornos, C6).
+   */
+  const collectEffectivePredecessors = (
+    targetNodeId: string
+  ): Array<{ node: Node<BpmnNodeData>; conditionText: string }> => {
+    const results: Array<{ node: Node<BpmnNodeData>; conditionText: string }> = [];
+    const seenKeys = new Set<string>();
+    const visitedJoins = new Set<string>();
+
+    const walk = (nodeId: string, inheritedCondition: string) => {
+      const incoming = incomingEdgesMap.get(nodeId) || [];
+      for (const edge of incoming) {
+        const srcNode = functionalNodeById.get(edge.source);
+        if (!srcNode || srcNode.id === targetNodeId) continue;
+        const edgeCond = (edge.data?.conditionText || '').trim();
+        const effectiveCond = edgeCond || inheritedCondition;
+
+        if (joinGatewayIds.has(srcNode.id)) {
+          if (visitedJoins.has(srcNode.id)) continue;
+          visitedJoins.add(srcNode.id);
+          walk(srcNode.id, effectiveCond);
+        } else {
+          const key = `${srcNode.id}::${effectiveCond}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            results.push({ node: srcNode, conditionText: effectiveCond });
+          }
+        }
+      }
+    };
+
+    walk(targetNodeId, '');
+    return results;
+  };
+
   const chronologicalSteps: ChronologicalStep[] = [];
   let stepIndex = 1;
 
   sortedNodeIds.forEach(id => {
-    const node = functionalNodes.find(n => n.id === id);
+    const node = functionalNodeById.get(id);
     if (!node || !node.data) return;
 
-    const inCount = initialInCount.get(node.id) || 0;
-    const outCount = initialOutCount.get(node.id) || 0;
-    if (isJoinGatewayNode(node, inCount, outCount)) return;
+    if (joinGatewayIds.has(node.id)) return;
 
     const data = node.data;
     const laneInfo = laneMap.get(data.laneId) || {
@@ -165,15 +208,14 @@ export function generateTechnicalReport(
       system: data.itSystem || ''
     };
 
-    // Preceding conditions
-    const incoming = incomingEdgesMap.get(node.id) || [];
+    // Preceding conditions (atraviesa uniones excluidas para citar solo actividades reales visibles)
+    const effectivePredecessors = collectEffectivePredecessors(node.id);
     let precedingConditions = '';
-    if (incoming.length > 0) {
-      precedingConditions = incoming.map(e => {
-        const srcNode = functionalNodes.find(sn => sn.id === e.source);
-        const cond = e.data?.conditionText ? ` (${e.data.conditionText})` : '';
-        const srcTitle = srcNode?.data?.title?.trim();
-        const srcId = srcNode?.data?.standardId || 'Nodo';
+    if (effectivePredecessors.length > 0) {
+      precedingConditions = effectivePredecessors.map(({ node: srcNode, conditionText }) => {
+        const cond = conditionText ? ` (${conditionText})` : '';
+        const srcTitle = srcNode.data?.title?.trim();
+        const srcId = srcNode.data?.standardId || 'Nodo';
         return srcTitle ? `${srcId} - ${srcTitle}${cond}` : `${srcId}${cond}`;
       }).join('; ');
     } else {

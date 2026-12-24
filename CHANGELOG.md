@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.35 – Cierre Ajuste 6: Conteo Unificado (21) en Vista Previa, Portada PDF y Navegador + Condiciones Previas sin Compuertas de Unión (`C6` · 2026-12-24) · `PST-180`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 6 tras validación en producción de `V 03.15.34`).
+
+**Qué cambió**
+- **Conteo único de elementos en toda la app (`TechnicalReportView.tsx`, `pdfFullManualExportService.ts`, `ProcessHierarchyNavigator.tsx`):** la vista previa del manual, la portada del Manual PDF (`Elementos BPMN`) y el Navegador de Jerarquía ahora usan la misma función única `computeUnifiedProcessStats` (`report.totalElementsCount`, todos los elementos menos carriles y notas, **incluyendo uniones**), logrando exactamente `21` en Compras y `11` en No Conformidades en listado, vista previa, PDF y Word, mientras las uniones (`GTW-03`, `PAR-02`) siguen excluidas de las fichas del manual.
+- **Condiciones previas sin compuertas de unión (`src/services/topologicalSort.ts`):** `collectEffectivePredecessors` atraviesa recursivamente cualquier compuerta de unión excluida (incluyendo cadenas de uniones y protegiendo contra ciclos por retornos) para citar únicamente las actividades reales previas (p. ej. `TSK-06` y `TSK-08` en vez de `GTW-03`; `TSK-10` y `TSK-12` en vez de `PAR-02`) en el paso a paso del Manual PDF.
+- **Tests (`tests-client/processMetricsC6.test.ts`, `tests-client/pdfTableLayoutC5.test.ts`):** cobertura para el conteo en portada del PDF, resolución de condiciones previas sobre `GTW-03`/`PAR-02`, uniones encadenadas y protección contra ciclos.
+
 ## 3.15.34 – Conteo Unificado en Listado, Sin «Sin Título», Riesgos en Español y Numeración Corrida (`C6` · 2026-12-24) · `PST-179`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 6 del diagnóstico QA del 24/12/2026).

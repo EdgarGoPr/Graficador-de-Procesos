@@ -374,4 +374,63 @@ describe('C5 · Helpers de Diagramación Tabular para Manual PDF', () => {
       'Selección y Capacitación (Responsable de Unidad)'
     ]);
   });
+
+  it('la portada del Manual PDF muestra el conteo unificado incluyendo compuertas de unión y no cita uniones en Condición previa (C6 · PST-180)', async () => {
+    const projectWithJoin = buildMultiAreaProject(2);
+    projectWithJoin.nodes.push(
+      {
+        id: 'g_join',
+        type: 'ExclusiveGateway',
+        position: { x: 640, y: 100 },
+        data: {
+          standardId: 'GTW-03',
+          title: '',
+          description: '',
+          nodeType: 'ExclusiveGateway',
+          laneId: 'lane_1',
+          laneName: 'Área Funcional Número 1',
+          roleName: 'Gerencia Área 1',
+          itSystem: 'ERP',
+          legalFramework: '',
+          inputs: [],
+          outputs: [],
+          operationalRisks: []
+        }
+      },
+      {
+        id: 't3',
+        type: 'UserTask',
+        position: { x: 820, y: 100 },
+        data: {
+          standardId: 'TSK-03',
+          title: 'Cerrar compra consolidada',
+          description: '',
+          nodeType: 'UserTask',
+          laneId: 'lane_1',
+          laneName: 'Área Funcional Número 1',
+          roleName: 'Gerencia Área 1',
+          itSystem: 'ERP',
+          legalFramework: '',
+          inputs: [],
+          outputs: [],
+          operationalRisks: []
+        }
+      }
+    );
+    projectWithJoin.edges.push(
+      { id: 'e3', source: 't1', target: 'g_join', type: 'sequenceFlow', data: { id: 'e3', source: 't1', target: 'g_join' } },
+      { id: 'e4', source: 't2', target: 'g_join', type: 'sequenceFlow', data: { id: 'e4', source: 't2', target: 'g_join' } },
+      { id: 'e5', source: 'g_join', target: 't3', type: 'sequenceFlow', data: { id: 'e5', source: 'g_join', target: 't3' } }
+    );
+
+    pdfSpyLog.texts = [];
+    await exportFullStandardizedManualPdf(projectWithJoin);
+    const pdfBlob = pdfSpyLog.texts.join('\n');
+
+    // 5 nodos funcionales totales (ini, t1, t2, g_join, t3) aunque el paso a paso excluye g_join (4 pasos)
+    expect(pdfBlob).toContain('5 Elementos BPMN');
+    expect(pdfBlob).not.toContain('Condición previa: GTW-03');
+    expect(pdfBlob).toContain('TSK-01 - Inspeccionar material recibido');
+    expect(pdfBlob).toContain('TSK-02 - Programar pago a proveedor habilitado');
+  });
 });

@@ -296,4 +296,62 @@ describe('Pasos e indicadores unificados — Caso Compras A.3 (C6)', () => {
     expect(docxHtml).not.toContain('5. Matriz SIPOC');
     expect(docxHtml).not.toContain('Sin Título');
   });
+
+  it('atraviesa compuertas de unión en precedingConditions (incluyendo cadenas y ciclos sin bucle infinito, Cierre Ajuste 6 · PST-180)', () => {
+    // 1. Caso Compras: TSK-09 (tras GTW-03) y QCP-02 (tras PAR-02) nunca citan GTW-03 ni PAR-02
+    const report = generateTechnicalReport(docControl, nodes, edges, pools);
+    const stepT9 = report.chronologicalSteps.find((s) => s.standardId === 'TSK-09');
+    const stepQ2 = report.chronologicalSteps.find((s) => s.standardId === 'QCP-02');
+    const stepT4 = report.chronologicalSteps.find((s) => s.standardId === 'TSK-04');
+
+    expect(stepT9?.precedingConditions).toContain('TSK-06 - Autorizar compra (Gerencia)');
+    expect(stepT9?.precedingConditions).toContain('TSK-08 - Autorizar compra (Admin)');
+    expect(stepT9?.precedingConditions).not.toContain('GTW-03');
+
+    expect(stepQ2?.precedingConditions).toContain('TSK-10 - Preparar depósito');
+    expect(stepQ2?.precedingConditions).toContain('TSK-12 - Programar pago');
+    expect(stepQ2?.precedingConditions).not.toContain('PAR-02');
+
+    // Condiciones previas que NO son uniones se mantienen intactas
+    expect(stepT4?.precedingConditions).toBe('GTW-01 - ¿Solicitud completa? (Sí)');
+
+    // Ningún paso del reporte menciona GTW-03 ni PAR-02 como condición previa
+    for (const st of report.chronologicalSteps) {
+      expect(st.precedingConditions).not.toContain('GTW-03');
+      expect(st.precedingConditions).not.toContain('PAR-02');
+    }
+
+    // 2. Cadena de uniones (j1 -> j2 -> t_after) + ciclo entre uniones (j2 -> j1) sin bucle infinito
+    const chainNodes: Node<BpmnNodeData>[] = [
+      workNode('a1', 'UserTask', 'TSK-A1', 'Actividad A1', 'l1', 100),
+      workNode('a2', 'UserTask', 'TSK-A2', 'Actividad A2', 'l1', 100),
+      workNode('a3', 'UserTask', 'TSK-A3', 'Actividad A3', 'l1', 200),
+      workNode('j1', 'ExclusiveGateway', 'GTW-J1', '', 'l1', 300),
+      workNode('j2', 'ParallelGateway', 'PAR-J2', '', 'l1', 400),
+      workNode('after', 'UserTask', 'TSK-FIN', 'Cierre final', 'l1', 500)
+    ];
+    const chainEdges: Edge<SequenceFlowData>[] = [
+      seqEdge('ce1', 'a1', 'j1'),
+      seqEdge('ce2', 'a2', 'j1'),
+      seqEdge('ce3', 'j1', 'j2'),
+      seqEdge('ce4', 'a3', 'j2'),
+      seqEdge('ce5', 'j2', 'after')
+    ];
+    const chainReport = generateTechnicalReport(docControl, chainNodes, chainEdges, pools);
+    const afterStep = chainReport.chronologicalSteps.find((s) => s.standardId === 'TSK-FIN');
+    expect(afterStep?.precedingConditions).toContain('TSK-A1 - Actividad A1');
+    expect(afterStep?.precedingConditions).toContain('TSK-A2 - Actividad A2');
+    expect(afterStep?.precedingConditions).toContain('TSK-A3 - Actividad A3');
+    expect(afterStep?.precedingConditions).not.toContain('GTW-J1');
+    expect(afterStep?.precedingConditions).not.toContain('PAR-J2');
+
+    // Ciclo de retorno hacia una unión (after -> j1) termina sin bucle infinito ni auto-referencia
+    const cyclicEdges: Edge<SequenceFlowData>[] = [...chainEdges, seqEdge('ce_loop', 'after', 'j1')];
+    const cyclicReport = generateTechnicalReport(docControl, chainNodes, cyclicEdges, pools);
+    const cyclicAfter = cyclicReport.chronologicalSteps.find((s) => s.standardId === 'TSK-FIN');
+    expect(cyclicAfter?.precedingConditions).toContain('TSK-A1 - Actividad A1');
+    expect(cyclicAfter?.precedingConditions).not.toContain('TSK-FIN');
+    expect(cyclicAfter?.precedingConditions).not.toContain('GTW-J1');
+    expect(cyclicAfter?.precedingConditions).not.toContain('PAR-J2');
+  });
 });

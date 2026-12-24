@@ -21,6 +21,7 @@ import { BPMN_NODE_TYPES } from '../../types/process';
 import { getLayoutMode } from '../../hooks/useBreakpoint';
 import { getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
 import { matchesProcessHierarchyQuery } from '../../utils/processHierarchySearch';
+import { computeUnifiedProcessStats } from '../../services/leadTimeCalculator';
 
 export const ProcessHierarchyNavigator: React.FC = () => {
   const { currentProject } = useProjectStore();
@@ -142,7 +143,7 @@ export const ProcessHierarchyNavigator: React.FC = () => {
           </h4>
 
           <div className="flex items-center space-x-3 mt-2 text-[10px] text-theme-text-muted font-mono pt-2 border-t border-theme-border/60">
-            <span>{currentProject.nodes.length} Nodos</span>
+            <span>{computeUnifiedProcessStats(currentProject.nodes).elementCount} Nodos</span>
             <span>&bull;</span>
             <span className="text-[#3B82F6] font-semibold">{subProcessNodes.length} Subprocesos</span>
             <span>&bull;</span>

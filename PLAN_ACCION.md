@@ -90,7 +90,7 @@
 | **1** | 3 | `A6` / `A7` (`PST-175`) | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | ✅ **Implementado (`V 3.15.30`)** |
 | **2** | 4 | `C4` / `E1` (`PST-176`, `PST-177`) | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | ✅ **Implementado (`V 3.15.32`)** |
 | **2** | 5 | `C5` (`PST-178`) | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | ✅ **Implementado (`V 3.15.33`)** |
-| **2** | 6 | `C6` (`PST-179`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.34`)** |
+| **2** | 6 | `C6` (`PST-179`, `PST-180`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.35`)** |
 | **2** | 7 | `A7` | Incorporar matriz de riesgos en Manual PDF alineada al Word | Pendiente |
 | **3** | 8 | `A9` | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | Pendiente |
 | **3** | 9 | `U9` | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | Pendiente |
@@ -315,3 +315,27 @@
   - `FlowchartNode.tsx` / `FlowchartPrintDocument.tsx` / `flowchartLayout.ts`: solo vista Flujograma y su impresión paginada.
   - `docxExportService.ts`: solo exportación Manual Word `.docx` (la matriz de riesgos del Manual PDF se agrega en el Ajuste 7).
 - **Versionado previsto:** PATCH **`3.15.34`** (`V 03.15.34`) · `PST-179`.
+
+#### 5.7.1. Cierre Ajuste 6 — Conteo unificado (21) en vista previa y portada PDF + condiciones previas sin compuertas de unión (`C6` · `PST-180` · `V 3.15.35`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.35`)**.
+- **Problema 1 — Causas confirmadas:**
+  1. `src/components/report/TechnicalReportView.tsx:1137`: sumaba `hierarchicalLanes.reduce((acc, l) => acc + l.nodes.length, 0)`, lista ya filtrada sin `GTW-03` y `PAR-02` (`19` en Compras) en lugar de usar `report.totalElementsCount` (`21`, calculado por `computeUnifiedProcessStats` en `src/services/leadTimeCalculator.ts:91-106`).
+  2. `src/services/pdfFullManualExportService.ts:846`: la tarjeta de portada del Manual PDF mostraba `${report.chronologicalSteps.length} Etapas BPMN` (`19`, porque `chronologicalSteps` excluye uniones) en lugar de `report.totalElementsCount` (`21`).
+  3. Otros contadores auditados:
+     - `server/routes/projects.ts:80-101, 151-166` (Listado) y `src/utils/projectSummarySync.ts:23`: `computeMetrics` / `computeUnifiedProcessStats` (todos menos `PoolLane` y `StickyNote`, uniones incluidas) → `21`.
+     - `src/services/docxExportService.ts:274` (Word): `report.totalElementsCount` → `21`.
+     - `src/components/layout/ProcessHierarchyNavigator.tsx:145`: `currentProject.nodes.length` (**incluye carriles y notas → `26`**).
+     - `src/components/flowchart/FlowchartView.tsx:104` / `src/services/flowchartLayout.ts:78`: excluye `PoolLane`, pero no `StickyNote`.
+     - `src/services/qualityLinter.ts:93-97`: excluye `PoolLane` y `StickyNote`.
+     - Excel RACI/SIPOC, Simulador y Comparador de versiones: no muestran un contador global de elementos del diagrama.
+- **Problema 2 — Causa confirmada:**
+  - `src/services/topologicalSort.ts:170-181`: `precedingConditions` tomaba directamente cada `e.source` entrante sin atravesar las compuertas de unión excluidas (`GTW-03`, `PAR-02`), lo que hacía aparecer `Condición previa: GTW-03` y `Condición previa: PAR-02` en el Manual PDF (`src/services/pdfFullManualExportService.ts:966` y subprocesos `L1055-1056`).
+  - Confirmado: ni la vista previa (`TechnicalReportView.tsx`) ni el Word (`docxExportService.ts`) imprimen `precedingConditions`.
+- **Cambio mínimo propuesto (esperando aprobación de Edgar):**
+  1. `TechnicalReportView.tsx:1137`: reemplazar el `reduce` sobre `hierarchicalLanes` por `report.totalElementsCount` (proveniente de `computeUnifiedProcessStats`), manteniendo `GTW-03` y `PAR-02` excluidas de las fichas.
+  2. `pdfFullManualExportService.ts:845-847`: mostrar `${report.totalElementsCount ?? computeUnifiedProcessStats(project.nodes).elementCount} Elementos BPMN` en la portada del PDF.
+  3. *(Opcional recomendado)* `ProcessHierarchyNavigator.tsx:145`: usar `computeUnifiedProcessStats(currentProject.nodes).elementCount` en lugar de `currentProject.nodes.length` (y excluir `StickyNote` en `flowchartLayout.ts:78`).
+  4. `topologicalSort.ts:170-181`: extraer helper puro `resolveEffectivePrecedingNodes` que, cuando un predecesor pertenece a `joinGatewayIds`, sigue recursivamente sus aristas entrantes con un `Set` de uniones visitadas (evitando bucles infinitos ante retornos y cadenas de uniones) hasta listar únicamente las actividades reales previas; si el predecesor no es una unión, el comportamiento queda idéntico.
+  5. Ampliar tests en `tests-client/processMetricsC6.test.ts` y `tests-client/pdfTableLayoutC5.test.ts` cubriendo conteo `21` en portada PDF, resolución de `precedingConditions` sobre `GTW-03`/`PAR-02`, uniones encadenadas y protección contra bucles.
+- **Versionado previsto:** PATCH **`3.15.35`** (`V 03.15.35`) · `PST-180`.
