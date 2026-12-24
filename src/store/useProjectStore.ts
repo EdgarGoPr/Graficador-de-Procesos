@@ -68,7 +68,7 @@ interface ProjectStoreState {
   // Actions
   initialize: () => Promise<void>;
   refreshProjectList: () => Promise<void>;
-  openProject: (fileName: string) => Promise<boolean>;
+  openProject: (fileName: string, options?: { lockAlreadyResolved?: boolean }) => Promise<boolean>;
   createNewProject: (
     title: string,
     authorName: string,
@@ -156,7 +156,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     set({ projectList: summaries });
   },
 
-  openProject: async (fileName: string) => {
+  openProject: async (fileName: string, options?: { lockAlreadyResolved?: boolean }) => {
     // Asegura que cualquier cambio pendiente (timer 800 ms o POST en vuelo) termine antes de releer del servidor
     const hasPendingTimer = Boolean(autoSaveTimeout);
     if (hasPendingTimer || inFlightAutoSave || get().hasUnsavedChanges) {
@@ -167,16 +167,41 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const rawProject = await StorageService.loadProject(fileName);
     if (rawProject) {
       const project = migrateProjectEdgeControlPoints(rawProject);
+      const authState = useAuthStore.getState();
       if (isProcessReadOnly(project)) {
-        const authState = useAuthStore.getState();
         if (authState.activeCanvasLock) {
-          void authState.releaseCanvasLock(authState.activeCanvasLock.projectFileName);
+          try {
+            await authState.releaseCanvasLock(authState.activeCanvasLock.projectFileName);
+          } catch {
+            // No bloquear la apertura en solo lectura si falla liberar el candado anterior
+          }
         }
         useAuthStore.setState({
           currentCanvasPermission: 'READ_ONLY',
           activeCanvasLock: null,
           concurrencyConflictNotice: null
         });
+      } else if (!options?.lockAlreadyResolved && authState.currentUser) {
+        // Restablecer permisos y adquirir candado de edición al abrir borradores desde cualquier vía
+        // (aviso "Abrir Borrador", importar JSON, buscador Ctrl+K, tour, etc.)
+        const lockResult = await authState.acquireCanvasLock(fileName, {
+          ...project.documentControl,
+          isFrozenVersion: project.isFrozenVersion,
+          status: project.documentControl.status
+        });
+        if (!lockResult.allowed) {
+          useUiStore
+            .getState()
+            .showNotification(
+              lockResult.message || 'No tienes permisos asignados para acceder a este lienzo.',
+              'warning'
+            );
+          set({ isLoading: false });
+          return false;
+        }
+        if (lockResult.message) {
+          useUiStore.getState().showNotification(lockResult.message, 'warning');
+        }
       }
       useCanvasStore.getState().clearSelection();
       set({
@@ -253,10 +278,19 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     newProject.projectId = saved.projectId;
     if (saved.documentCode) newProject.documentControl.documentCode = saved.documentCode;
 
+    if (currentUser) {
+      await useAuthStore.getState().acquireCanvasLock(fileName, {
+        ...newProject.documentControl,
+        isFrozenVersion: false,
+        status: 'DRAFT'
+      });
+    }
+
     useCanvasStore.getState().clearSelection();
     set({
       currentProject: newProject,
       hasUnsavedChanges: false,
+      selfSavedSnapshotFileNames: [],
       past: [],
       future: [],
       canUndo: false,

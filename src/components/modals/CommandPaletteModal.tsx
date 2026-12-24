@@ -209,8 +209,8 @@ export const CommandPaletteModal: React.FC = () => {
       category: 'Proyectos Disponibles',
       icon: GitGraph,
       run: async () => {
-        await openProject(p.fileName);
-        setActiveView('CANVAS');
+        const ok = await openProject(p.fileName);
+        if (ok) setActiveView('CANVAS');
       }
     }));
 

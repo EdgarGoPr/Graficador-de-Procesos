@@ -69,7 +69,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
       return;
     }
 
-    const ok = await openProject(fileName);
+    const ok = await openProject(fileName, { lockAlreadyResolved: true });
     if (ok) {
       if (hasUserModuleAccess(currentUser, 'CANVAS')) {
         setActiveView('CANVAS');

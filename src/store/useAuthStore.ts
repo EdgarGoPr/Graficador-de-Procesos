@@ -192,7 +192,15 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     projectFileName: string,
     projectInfo?: { authorName?: string; createdByEmail?: string; createdByUserId?: string; isFrozenVersion?: boolean; status?: string } | null
   ) => {
-    const user = get().currentUser;
+    const { currentUser: user, activeCanvasLock } = get();
+    if (user && activeCanvasLock && activeCanvasLock.projectFileName !== projectFileName) {
+      try {
+        await ConcurrencyLockService.releaseLock(activeCanvasLock.projectFileName, user);
+      } catch {
+        // No bloquear la apertura del nuevo proyecto si falla la liberación del candado anterior
+      }
+    }
+
     // Obtener permiso asignado al usuario
     const permission = await PermissionService.getEffectivePermission(user, projectFileName, projectInfo);
     if (!permission) {
@@ -252,7 +260,9 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     const { currentUser, activeCanvasLock } = get();
     if (currentUser && activeCanvasLock && activeCanvasLock.projectFileName === projectFileName) {
       await ConcurrencyLockService.releaseLock(projectFileName, currentUser);
-      set({ activeCanvasLock: null, concurrencyConflictNotice: null });
+      if (get().activeCanvasLock?.projectFileName === projectFileName) {
+        set({ activeCanvasLock: null, concurrencyConflictNotice: null });
+      }
     }
   },
 

@@ -1707,6 +1707,15 @@ function generateExcel() {
       criteriosAceptacion: '1. saveProjectAsNewRevision sincroniza el updatedAt del borrador con el del servidor y registra la instantánea recién creada en selfSavedSnapshotFileNames, manteniendo al usuario editando en el borrador sin aviso.\n2. detectNewerVersionAvailable no sugiere desde el borrador instantáneas congeladas de igual o menor versión ni instantáneas recién guardadas por el mismo usuario.\n3. NewerVersionBanner resetea isDismissed al cambiar de proyecto y muestra etiqueta explícita Borrador o Congelada con acción acorde (Abrir Borrador / Cargar Versión Congelada).\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.42).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-191',
+      modulo: 'Control de Versiones y Concurrencia — Apertura y Creación de Proyectos',
+      titulo: 'Restablecimiento de modo edición y candado POST /api/locks al abrir borradores o crear proyectos tras ver una versión congelada',
+      historiaUsuario: 'Como analista de procesos, quiero que al pulsar «Abrir Borrador», crear un proyecto nuevo, importar un JSON o abrir un proyecto desde el buscador tras haber visto una versión congelada, el lienzo vuelva a abrirse en modo edición con su candado (y en solo lectura con aviso si otra persona ya lo edita).',
+      criteriosAceptacion: '1. openProject invoca acquireCanvasLock cuando el proyecto no es solo lectura y el llamador no resolvió el candado previamente, cubriendo Abrir Borrador, importar JSON, buscador Ctrl+K y tour sin tocar los textos del aviso.\n2. createNewProject adquiere candado de edición y restablece EDITOR tras guardar el proyecto nuevo, incluso después de abrir una versión congelada.\n3. Si otro editor tiene el candado del borrador, mantiene READ_ONLY y muestra el aviso de conflicto; si se cambia de archivo, acquireCanvasLock libera el candado anterior.\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.43).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

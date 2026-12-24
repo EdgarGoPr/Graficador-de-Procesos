@@ -1,5 +1,18 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.43 – Cierre Ajuste 13: Restablecimiento de Edición y Candado (`POST /api/locks`) al Abrir Borradores o Crear Proyectos tras Ver Versiones Congeladas (2026-12-24) · `PST-191`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 13 tras validación en producción de `V 03.15.42`).
+
+**Qué cambió**
+- **Resolución centralizada de permisos y candado en `openProject` y `createNewProject` (`src/store/useProjectStore.ts`):**
+  - Al abrir un proyecto editable (`!isProcessReadOnly`) desde cualquier vía —aviso «Abrir Borrador», importar JSON, buscador rápido (`Ctrl+K`) o tour interactivo—, `openProject` invoca automáticamente `acquireCanvasLock` (`GET /access` + `POST /api/locks`), restableciendo `currentCanvasPermission: 'EDITOR'` (o manteniendo `'READ_ONLY'` con aviso si otro usuario está editando el borrador).
+  - Al crear un proyecto nuevo (`createNewProject`), adquiere automáticamente su candado de edición y restablece `'EDITOR'` aunque previamente se hubiera abierto una versión congelada.
+- **Liberación limpia de candado anterior y prevención de duplicados (`src/store/useAuthStore.ts`, `src/components/dashboard/ProjectDashboard.tsx`, `src/components/orgchart/OrgChartPropertiesPanel.tsx`, `src/components/modals/CommandPaletteModal.tsx`):**
+  - `acquireCanvasLock` libera cualquier candado previo de otro archivo antes de adquirir el nuevo; `ProjectDashboard.handleOpen` y `OrgChartPropertiesPanel.handleOpenLinkedProject` pasan `{ lockAlreadyResolved: true }` para no duplicar peticiones; y `CommandPaletteModal` solo cambia a `CANVAS` si `openProject` devolvió `true`.
+- **Sin cambios en el aviso ni sus textos:** `NewerVersionBanner.tsx` se mantiene intacto.
+- **Tests (`tests-client/frozenVersionsDiffA5.test.ts`):** cobertura para Caso 1 (abrir congelada → abrir borrador restaura `EDITOR` con candado; con conflicto mantiene `READ_ONLY` + aviso) y Caso 2 (abrir congelada → crear proyecto nuevo restaura `EDITOR` con candado).
+
 ## 3.15.42 – Cierre Plan QA: Propiedades del Carril (`U6`), Modal «Nuevo Proyecto» Desplazable, Menú Herramientas sobre Panel Inferior y Aviso de Versión Sin Falsos Positivos (2026-12-24) · `PST-187`..`PST-190`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajustes 10, 11, 12 y 13 — cierre completo de las Etapas 3 y 4 del diagnóstico QA del 24/12/2026).

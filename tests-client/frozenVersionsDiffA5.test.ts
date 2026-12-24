@@ -321,4 +321,136 @@ describe('A5 — Versiones congeladas separadas del borrador y comparador comple
     expect(compareVersionStrings('1.1', '1.1')).toBe(0);
     expect(compareVersionStrings('1.0', '1.1')).toBe(-1);
   });
+
+  it('Cierre Ajuste 13 (PST-191): tras abrir una versión congelada, openProject y createNewProject restablecen EDITOR con candado y respetan conflictos de otro editor', async () => {
+    const fakeUser = {
+      id: 'user-1',
+      email: 'ana@empresa.com',
+      fullName: 'Ana',
+      role: 'EDITOR' as const,
+      organizationUnit: 'Compras'
+    };
+
+    const frozenProject: ProcessProjectFile = {
+      ...makeBaseProject(),
+      fileName: 'proc-compras-v1.1.json',
+      isFrozenVersion: true,
+      isWorkingDraft: false,
+      documentControl: {
+        ...makeBaseProject().documentControl,
+        version: '1.1'
+      }
+    };
+    const draftProject: ProcessProjectFile = {
+      ...makeBaseProject(),
+      fileName: 'proc-compras-borrador.json',
+      isFrozenVersion: false,
+      isWorkingDraft: true,
+      documentControl: {
+        ...makeBaseProject().documentControl,
+        version: '1.1'
+      }
+    };
+
+    vi.spyOn(StorageService, 'loadProject').mockImplementation(async (fileName) => {
+      if (fileName === frozenProject.fileName) return JSON.parse(JSON.stringify(frozenProject));
+      if (fileName === draftProject.fileName) return JSON.parse(JSON.stringify(draftProject));
+      return null;
+    });
+    vi.spyOn(StorageService, 'saveProjectDetailed').mockResolvedValue({
+      ok: true,
+      fileName: 'proc-nuevo-v1.0.json',
+      projectId: 'proj-new',
+      documentCode: 'PRC-9999',
+      updatedAt: '2026-12-24T16:00:00.000Z',
+      created: true
+    });
+    vi.spyOn(StorageService, 'listProjectSummaries').mockResolvedValue([]);
+
+    const acquireMock = vi.fn().mockImplementation(async (targetFile: string) => {
+      useAuthStore.setState({
+        currentCanvasPermission: 'EDITOR',
+        activeCanvasLock: {
+          projectFileName: targetFile,
+          userId: fakeUser.id,
+          userName: fakeUser.fullName,
+          acquiredAt: '2026-12-24T16:00:00.000Z',
+          expiresAt: '2026-12-24T16:15:00.000Z'
+        },
+        concurrencyConflictNotice: null
+      });
+      return { allowed: true, permission: 'EDITOR' as const };
+    });
+
+    const prevAcquire = useAuthStore.getState().acquireCanvasLock;
+    const prevRelease = useAuthStore.getState().releaseCanvasLock;
+    const releaseMock = vi.fn().mockImplementation(async () => {
+      useAuthStore.setState({ activeCanvasLock: null });
+    });
+    useAuthStore.setState({
+      currentUser: fakeUser as any,
+      currentCanvasPermission: 'EDITOR',
+      activeCanvasLock: null,
+      concurrencyConflictNotice: null,
+      acquireCanvasLock: acquireMock,
+      releaseCanvasLock: releaseMock
+    });
+
+    try {
+      // 1) Abrir versión congelada degrada a READ_ONLY
+      const openedFrozen = await useProjectStore.getState().openProject(frozenProject.fileName);
+      expect(openedFrozen).toBe(true);
+      expect(useAuthStore.getState().currentCanvasPermission).toBe('READ_ONLY');
+
+      // 2) Caso 1: Abrir Borrador (como hace el aviso, importar JSON o buscador) adquiere candado y vuelve a EDITOR
+      const openedDraft = await useProjectStore.getState().openProject(draftProject.fileName);
+      expect(openedDraft).toBe(true);
+      expect(acquireMock).toHaveBeenCalledWith(
+        draftProject.fileName,
+        expect.objectContaining({ isFrozenVersion: false, status: 'DRAFT' })
+      );
+      expect(useAuthStore.getState().currentCanvasPermission).toBe('EDITOR');
+      expect(useAuthStore.getState().activeCanvasLock?.projectFileName).toBe(draftProject.fileName);
+
+      // 3) Caso 1 con conflicto de otro editor: mantiene READ_ONLY y conserva el aviso de conflicto
+      await useProjectStore.getState().openProject(frozenProject.fileName);
+      expect(useAuthStore.getState().currentCanvasPermission).toBe('READ_ONLY');
+
+      acquireMock.mockImplementationOnce(async () => {
+        const notice = '⚠️ Lienzo en edición activa por "Carlos".';
+        useAuthStore.setState({
+          currentCanvasPermission: 'READ_ONLY',
+          activeCanvasLock: null,
+          concurrencyConflictNotice: notice
+        });
+        return { allowed: true, permission: 'READ_ONLY' as const, message: notice };
+      });
+      const openedConflicted = await useProjectStore.getState().openProject(draftProject.fileName);
+      expect(openedConflicted).toBe(true);
+      expect(useAuthStore.getState().currentCanvasPermission).toBe('READ_ONLY');
+      expect(useAuthStore.getState().concurrencyConflictNotice).toContain('Carlos');
+
+      // 4) Caso 2: Tras abrir versión congelada, crear un proyecto nuevo adquiere candado y restaura EDITOR
+      await useProjectStore.getState().openProject(frozenProject.fileName);
+      expect(useAuthStore.getState().currentCanvasPermission).toBe('READ_ONLY');
+
+      const createdFile = await useProjectStore.getState().createNewProject('Nuevo Prueba', 'Ana', 'Compras');
+      expect(createdFile).toBe('proc-nuevo-v1.0.json');
+      expect(acquireMock).toHaveBeenCalledWith(
+        'proc-nuevo-v1.0.json',
+        expect.objectContaining({ isFrozenVersion: false, status: 'DRAFT' })
+      );
+      expect(useAuthStore.getState().currentCanvasPermission).toBe('EDITOR');
+      expect(useAuthStore.getState().activeCanvasLock?.projectFileName).toBe('proc-nuevo-v1.0.json');
+    } finally {
+      useAuthStore.setState({
+        currentUser: null,
+        currentCanvasPermission: 'EDITOR',
+        activeCanvasLock: null,
+        concurrencyConflictNotice: null,
+        acquireCanvasLock: prevAcquire,
+        releaseCanvasLock: prevRelease
+      });
+    }
+  });
 });

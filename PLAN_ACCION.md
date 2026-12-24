@@ -97,7 +97,7 @@
 | **3** | 10 | `U6` (`PST-187`) | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | ✅ **Implementado (`V 3.15.42`)** |
 | **4** | 11 | Nuevo (`PST-188`) | Modal «Nuevo Proyecto» desplazable en pantallas bajas (`862×535` y `390×844`) | ✅ **Implementado (`V 3.15.42`)** |
 | **4** | 12 | Nuevo (`PST-189`) | Z-index del menú Herramientas por encima del panel inferior en `862 px` | ✅ **Implementado (`V 3.15.42`)** |
-| **4** | 13 | Nuevo (`PST-190`) | Suprimir aviso confuso «Versión más reciente detectada» al guardar versión propia + distinguir Borrador/Congelada | ✅ **Implementado (`V 3.15.42`)** |
+| **4** | 13 | Nuevo (`PST-190`, `PST-191`) | Suprimir aviso confuso al guardar versión propia, distinguir Borrador/Congelada y restablecer edición/candado en todas las vías | ✅ **Implementado (`V 3.15.43`)** |
 
 ---
 
@@ -581,3 +581,36 @@
   3. En `NewerVersionBanner.tsx`: resetear `isDismissed` al cambiar `currentProject.fileName` y mostrar explícitamente una etiqueta visual **`Borrador`** o **`Congelada`** junto a `v{version}` (y texto de botón acorde: `Abrir Borrador` vs `Cargar Versión Congelada`).
   4. Sumar pruebas unitarias en `tests-client/frozenVersionsDiffA5.test.ts`.
 - **Versionado previsto del lote completo (Ajustes 10, 11, 12 y 13):** PATCH **`3.15.42`** (`V 03.15.42`) · `PST-187`, `PST-188`, `PST-189`, `PST-190`.
+
+#### 5.14.1. Cierre Ajuste 13 — Restablecer permisos y candado de edición (`POST /api/locks`) en todas las vías de apertura/creación de proyectos (`PST-191` · `V 3.15.43`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.43`)**.
+- **Archivos involucrados:**
+  - `src/store/useProjectStore.ts` (`openProject` `L158–L197`, `createNewProject` `L199–L273`)
+  - `src/store/useAuthStore.ts` (`acquireCanvasLock` `L191–L245`: liberar candado previo de otro archivo antes de adquirir el nuevo)
+  - `src/components/dashboard/ProjectDashboard.tsx` (`handleOpen` `L72`: indicar `lockAlreadyResolved: true` para evitar doble `POST /api/locks`)
+  - `src/components/orgchart/OrgChartPropertiesPanel.tsx` (`handleOpenLinkedProject` `L201`: indicar `lockAlreadyResolved: true`)
+  - `src/components/modals/CommandPaletteModal.tsx` (`L212`: pasar a `CANVAS` solo si `openProject` devolvió `true`)
+  - `tests-client/frozenVersionsDiffA5.test.ts` (pruebas de Caso 1: abrir congelada -> abrir borrador adquiere candado y restaura `EDITOR`, y si hay conflicto mantiene `READ_ONLY` con aviso; Caso 2: abrir congelada -> crear proyecto nuevo adquiere candado y restaura `EDITOR`)
+- **Causa confirmada en el código (hipótesis 100 % validada):**
+  1. `useProjectStore.ts:169–180` (`openProject`) **solo tiene rama de bajada a solo lectura**: cuando abre un proyecto `isProcessReadOnly` (congelado/aprobado/vigente) fija `useAuthStore.setState({ currentCanvasPermission: 'READ_ONLY', activeCanvasLock: null })`, pero cuando luego abre un **borrador editable**, nunca vuelve a invocar `acquireCanvasLock` ni restablece `currentCanvasPermission`.
+  2. `useProjectStore.ts:199–273` (`createNewProject`) guarda el nuevo proyecto y actualiza `currentProject`, pero **nunca invoca `acquireCanvasLock`** ni restablece `currentCanvasPermission`, heredando el `'READ_ONLY'` residual si antes se había abierto una versión congelada.
+  3. **Auditoría completa de todas las vías de apertura/creación:**
+     - **Listado e Historial («Cargar»)** (`ProjectDashboard.tsx:66-72`): llama `acquireCanvasLock` + `openProject` → OK.
+     - **Aviso («Abrir Borrador»)** (`NewerVersionBanner.tsx:36`): solo llama `openProject` → **FALLA (Caso 1)**.
+     - **Crear «Nuevo Proyecto»** (`NewProjectModal.tsx:47` → `createNewProject`): no llama `acquireCanvasLock` → **FALLA (Caso 2)**.
+     - **Importar JSON** (`ProjectDashboard.tsx:128`): solo llama `openProject` → **FALLA**.
+     - **Buscador (`Ctrl+K`)** (`CommandPaletteModal.tsx:212`): solo llama `openProject` → **FALLA**.
+     - **Tour interactivo** (`InteractiveTourOverlay.tsx:121`): solo llama `openProject` → **FALLA**.
+     - **Duplicar** (`ProjectDashboard.tsx:101`): solo crea la copia en el listado (al abrirla pasa por `handleOpen`) → OK.
+     - **Abrir proceso desde Organigrama** (`OrgChartPropertiesPanel.tsx:196-201`) y **Nueva revisión desde aprobado** (`useProjectStore.ts:550`): llaman `acquireCanvasLock` → OK.
+- **Cambio mínimo propuesto (sin tocar `NewerVersionBanner.tsx` ni sus textos):**
+  1. **Centralizar la resolución de permisos y candado en `openProject` (`useProjectStore.ts`):** si el proyecto abierto NO es de solo lectura (`!isProcessReadOnly(project)`), existe sesión activa (`currentUser`) y el llamador no pasó `lockAlreadyResolved: true`, invocar `await useAuthStore.getState().acquireCanvasLock(fileName, { ...project.documentControl, isFrozenVersion: project.isFrozenVersion, status: project.documentControl.status })`.
+     - Si `!lockResult.allowed`: avisar y cancelar la apertura (`return false`).
+     - Si otra persona está editando el borrador (`lockResult.permission === 'READ_ONLY'` y `lockResult.message`): mantener `READ_ONLY`, conservar `concurrencyConflictNotice` y mostrar la notificación de advertencia.
+     - Si está libre y el usuario tiene permiso `EDITOR`: adquiere `POST /api/locks` y restablece `currentCanvasPermission: 'EDITOR'`.
+  2. **Adquirir candado en `createNewProject` (`useProjectStore.ts`):** tras guardar el nuevo proyecto en el servidor, si hay `currentUser`, invocar `await useAuthStore.getState().acquireCanvasLock(fileName, { ...newProject.documentControl, isFrozenVersion: false, status: 'DRAFT' })` y limpiar `selfSavedSnapshotFileNames: []`.
+  3. **Liberar candado previo al cambiar de archivo en `acquireCanvasLock` (`useAuthStore.ts`):** si había un `activeCanvasLock` sobre otro `projectFileName`, liberarlo antes de pedir el nuevo candado.
+  4. Pasar `{ lockAlreadyResolved: true }` desde `ProjectDashboard.handleOpen` y `OrgChartPropertiesPanel.handleOpenLinkedProject` para no duplicar peticiones, y chequear `if (ok)` en `CommandPaletteModal.tsx:212`.
+  5. Agregar tests unitarios en `tests-client/frozenVersionsDiffA5.test.ts` cubriendo Caso 1 (normal y con conflicto de otro editor), Caso 2 (nuevo proyecto tras versión congelada) y liberación de candado anterior.
+- **Versionado previsto:** PATCH **`3.15.43`** (`V 03.15.43`) · `PST-191`.

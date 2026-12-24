@@ -198,7 +198,7 @@ export const OrgChartPropertiesPanel: React.FC<OrgChartPropertiesPanelProps> = (
       showNotification(lock.message || 'No tenés permiso para abrir este proyecto.', 'warning');
       return;
     }
-    const ok = await openProject(fileName);
+    const ok = await openProject(fileName, { lockAlreadyResolved: true });
     if (ok) {
       setActiveView('CANVAS');
       onCloseMobile?.();
