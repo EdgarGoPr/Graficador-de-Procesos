@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.32 – Cierre Ajuste 4: Sin `MEDIUM` Inventado en Riesgos (Word / BPMN / Subprocesos) y Flush Seguro al Reabrir (`C4`, `E1` · 2026-12-24) · `PST-177`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 4 tras validación en producción de `V 03.15.31`).
+
+**Qué cambió**
+- **Matriz de Riesgos en Word sin `MEDIUM` inventado (`src/services/docxExportService.ts`):** `formatDocxRiskSeverity(probability, impact)` evalúa probabilidad e impacto por separado (sin traducir aún `LOW`/`MEDIUM`/`HIGH`, reservado al Ajuste 6): ambos ausentes → `Sin definir`; uno ausente → conserva el real y pone `Sin definir` en el faltante; ambos presentes → muestra exactamente los cargados.
+- **Eliminación de defaults `MEDIUM`/`HIGH` en BPMN XML y subprocesos (`src/services/bpmnXmlExporter.ts`, `src/services/subprocessService.ts`):** los riesgos sin valorar ya no exportan `probability="MEDIUM"` / `impact="MEDIUM"` ni inyectan `MEDIUM`/`HIGH` al convertir o descomprimir `step.risk`.
+- **Cierre de condición de carrera en autoguardado al volver a Proyectos / reabrir (`src/components/layout/Header.tsx`, `src/components/modals/CommandPaletteModal.tsx`, `src/store/useProjectStore.ts`):** el botón **Proyectos** de escritorio y la paleta de comandos ahora vacían el autoguardado pendiente (`handleGoToDashboard` / `flushPendingAutoSave`), y `openProject()` espera cualquier timer de 800 ms o `POST` en vuelo antes de leer el proyecto del servidor, asegurando que confirmaciones recientes (como `objectiveConfirmed`) nunca se pierdan al reabrir rápido.
+- **Tests (`tests-client/missingDataC4.test.ts`):** cobertura explícita para los 4 escenarios de severidad en Word (sin valorar, solo probabilidad, solo impacto y ambos) más verificación en BPMN XML.
+
 ## 3.15.31 – Eliminación de Textos Automáticos Residuales y Control de Objetivo Heredado (`C4`, `E1` · 2026-12-24) · `PST-176`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 4 del diagnóstico QA del 24/12/2026).

@@ -88,7 +88,7 @@
 | **1** | **1** | `U18` (`PST-173`) | Botón «+» radial de las figuras: clic/toque abre y cierra en el mismo evento | ✅ **Implementado (`V 3.15.28`)** |
 | **1** | 2 | `C3` / `D4` (`PST-174`) | Figuras encimadas al generar desde texto (máximo 320 px + mismo cálculo que Auto-Ordenar) | ✅ **Implementado (`V 3.15.29`)** |
 | **1** | 3 | `A6` / `A7` (`PST-175`) | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | ✅ **Implementado (`V 3.15.30`)** |
-| **2** | 4 | `C4` / `E1` (`PST-176`) | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | ✅ **Implementado (`V 3.15.31`)** |
+| **2** | 4 | `C4` / `E1` (`PST-176`, `PST-177`) | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | ✅ **Implementado (`V 3.15.32`)** |
 | **2** | 5 | `C5` | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | Pendiente |
 | **2** | 6 | `C6` | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | Pendiente |
 | **2** | 7 | `A7` | Incorporar matriz de riesgos en Manual PDF alineada al Word | Pendiente |
@@ -224,3 +224,23 @@
   - `PropertiesPanel.tsx` impacta únicamente el formulario de alta de riesgos en tarjetas del lienzo; no altera riesgos ya guardados ni el modal de auditoría.
   - `analyzeManualMissingData` impacta el modal de advertencia pre-exportación de Manual PDF y Word (`ExportCenterModal`, `TechnicalReportView`, `CommandPaletteModal`).
 - **Versionado previsto:** PATCH **`3.15.31`** (`V 03.15.31`) · `PST-176`.
+
+#### 5.5.1. Cierre Ajuste 4 — Corrección de `Prob. / Imp.` inventados en Word y análisis de persistencia `objectiveConfirmed` (`C4` · `PST-177` · `V 3.15.32`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.32`)**.
+- **Problema 1 — Causa confirmada (`src/services/docxExportService.ts`):**
+  - `L402` (`buildDocxManualPackage`, tabla *7. Matriz de Riesgos Operativos*): `` `${r.probability || 'MEDIUM'} / ${r.impact || 'MEDIUM'}` `` reemplaza cualquier valor ausente por `'MEDIUM'`.
+  - `L138` (`generateDocxHtml`, auxiliar del mismo archivo): `${r.impact || 'MEDIUM'} / ${r.probability || 'MEDIUM'}`.
+- **Otros lugares auditados con fallback `'MEDIUM'`/`'HIGH'`:**
+  - `src/services/bpmnXmlExporter.ts:245-246` (`risk.probability || 'MEDIUM'`, `risk.impact || 'MEDIUM'`) y `L119-120` (pasos internos de subproceso `step.risk` con `MEDIUM`/`MEDIUM`).
+  - `src/services/subprocessService.ts:399-400` (descompresión de `step.risk` con `MEDIUM`/`HIGH`).
+  - Sin inventar datos en procesos: `TechnicalReportView.tsx`, `topologicalSort.ts`, `PropertiesPanel.tsx`, `pdfFullManualExportService.ts`, `sipocEngine.ts`, `raciCalculator.ts`, `qualityLinter.ts`, `processSimulator.ts`, `storageService.ts` (importación JSON), `ProcessPresentationModal.tsx` y `MasterCatalogsModal.tsx` (solo defaults del ABM de plantillas, no se copian a tarjetas).
+- **Problema 2 — Causa concreta encontrada (race condition al salir y reabrir rápido):**
+  1. En escritorio, el botón **Proyectos** (`src/components/layout/Header.tsx:555`) ejecuta `setActiveView('DASHBOARD')` directamente sin llamar a `handleGoToDashboard` ni `flushPendingAutoSave()` (que solo estaba conectado al menú móvil `L290`; lo mismo en `CommandPaletteModal.tsx:192`).
+  2. `openProject()` (`src/store/useProjectStore.ts:137-165`) no espera ni vacía el `autoSaveTimeout` de 800 ms ni un `POST` en vuelo de `flushPendingAutoSave()` antes de llamar a `StorageService.loadProject(fileName)`, pudiendo leer la copia anterior si se reabre dentro de esa ventana.
+  3. Confirmado: ningún otro `updateDocumentControl` ni `EditProjectModal` pisa `manualMetadata` borrando `objectiveConfirmed`.
+- **Cambio mínimo propuesto (esperando aprobación de Edgar):**
+  1. **(Problema 1 — obligatorio):** en `src/services/docxExportService.ts` (`L402` y `L138`), evaluar `probability` e `impact` por separado sin traducirlos todavía (Ajuste 6): ambos ausentes → `'Sin definir'`; uno ausente → `${r.probability || 'Sin definir'} / ${r.impact || 'Sin definir'}`; ambos presentes → `${r.probability} / ${r.impact}`. Ampliar tests en `tests-client/missingDataC4.test.ts` con los 4 casos exactos.
+  2. **(Opcional — confirmar con Edgar):** quitar también los defaults `'MEDIUM'`/`'HIGH'` en `bpmnXmlExporter.ts` (`L119-120`, `L245-246`) y `subprocessService.ts` (`L399-400`).
+  3. **(Opcional — confirmar con Edgar):** corregir la carrera del Problema 2 conectando `Header.tsx:555` a `handleGoToDashboard` y haciendo que `useProjectStore.openProject()` aguarde `flushPendingAutoSave()` / el guardado en vuelo antes de leer del servidor.
+- **Versionado previsto:** PATCH **`3.15.32`** (`V 03.15.32`) · `PST-177`.

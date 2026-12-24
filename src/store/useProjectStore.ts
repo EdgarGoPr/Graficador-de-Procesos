@@ -106,6 +106,26 @@ interface ProjectStoreState {
 }
 
 let autoSaveTimeout: ReturnType<typeof setTimeout> | null = null;
+let inFlightAutoSave: Promise<void> | null = null;
+
+async function persistProjectAutoSave(
+  project: ProcessProjectFile,
+  onSuccess: () => void
+): Promise<void> {
+  const task = (async () => {
+    if (await persistSilently(project)) {
+      onSuccess();
+    }
+  })();
+  inFlightAutoSave = task;
+  try {
+    await task;
+  } finally {
+    if (inFlightAutoSave === task) {
+      inFlightAutoSave = null;
+    }
+  }
+}
 
 export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   currentProject: null,
@@ -134,6 +154,12 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   },
 
   openProject: async (fileName: string) => {
+    // Asegura que cualquier cambio pendiente (timer 800 ms o POST en vuelo) termine antes de releer del servidor
+    const hasPendingTimer = Boolean(autoSaveTimeout);
+    if (hasPendingTimer || inFlightAutoSave || get().hasUnsavedChanges) {
+      await get().flushPendingAutoSave();
+    }
+
     set({ isLoading: true });
     const rawProject = await StorageService.loadProject(fileName);
     if (rawProject) {
@@ -237,6 +263,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   },
 
   saveCurrentProject: async () => {
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+      autoSaveTimeout = null;
+    }
+    if (inFlightAutoSave) {
+      await inFlightAutoSave;
+    }
     const { currentProject } = get();
     if (!currentProject) return false;
     if (isProcessReadOnly(currentProject)) {
@@ -272,15 +305,20 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       clearTimeout(autoSaveTimeout);
       autoSaveTimeout = null;
     }
+    if (inFlightAutoSave) {
+      await inFlightAutoSave;
+    }
     const { currentProject, hasUnsavedChanges } = get();
     if (currentProject?.fileName && (hasTimer || hasUnsavedChanges)) {
-      if (await persistSilently(currentProject)) {
+      const snapshot = currentProject;
+      await persistProjectAutoSave(snapshot, () => {
+        const latest = get().currentProject;
         set({
-          projectList: syncProjectSummaryInList(get().projectList, currentProject),
+          projectList: syncProjectSummaryInList(get().projectList, snapshot),
           lastSavedAt: new Date().toISOString(),
-          hasUnsavedChanges: false
+          hasUnsavedChanges: latest === snapshot ? false : get().hasUnsavedChanges
         });
-      }
+      });
     }
     await get().refreshProjectList();
   },
@@ -591,13 +629,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       autoSaveTimeout = null;
       const current = get().currentProject;
       if (current && current.fileName) {
-        if (await persistSilently(current)) {
+        await persistProjectAutoSave(current, () => {
+          const latest = get().currentProject;
           set({
             projectList: syncProjectSummaryInList(get().projectList, current),
             lastSavedAt: new Date().toISOString(),
-            hasUnsavedChanges: false
+            hasUnsavedChanges: latest === current ? false : get().hasUnsavedChanges
           });
-        }
+        });
       }
     }, 800);
   },

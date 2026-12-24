@@ -27,6 +27,17 @@ import {
   type DocxZipEntryInput
 } from '../utils/docxPackageBuilder';
 
+/**
+ * Formatea la celda "Prob. / Imp." de la matriz de riesgos en Word sin inventar
+ * valores por defecto (Ajuste 4 · C4). Mantiene valores crudos hasta Ajuste 6.
+ */
+export function formatDocxRiskSeverity(probability?: string, impact?: string): string {
+  const prob = (probability || '').trim();
+  const imp = (impact || '').trim();
+  if (!prob && !imp) return 'Sin definir';
+  return `${prob || 'Sin definir'} / ${imp || 'Sin definir'}`;
+}
+
 export function buildDocxManualHtml(project: ProcessProjectFile): string {
   const docControl = project.documentControl;
   const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
@@ -135,7 +146,7 @@ export function buildDocxManualHtml(project: ProcessProjectFile): string {
         <tr>
           <td><span class="badge">${r.riskId || 'RSK'}</span></td>
           <td>${r.description}</td>
-          <td>${r.impact || 'MEDIUM'} / ${r.probability || 'MEDIUM'}</td>
+          <td>${formatDocxRiskSeverity(r.probability, r.impact)}</td>
           <td>${r.mitigatingControl || 'Sin definir'}</td>
         </tr>
       `)).join('') || '<tr><td colspan="4" style="text-align: center; color: #94a3b8;">No se registraron riesgos críticos.</td></tr>'}
@@ -399,7 +410,7 @@ export async function buildDocxManualPackage(
       r.riskId || 'RSK',
       `${n.data?.standardId || ''} · ${n.data?.title || ''}`,
       r.description || 'Sin descripción',
-      `${r.probability || 'MEDIUM'} / ${r.impact || 'MEDIUM'}`,
+      formatDocxRiskSeverity(r.probability, r.impact),
       r.mitigatingControl || 'Sin definir'
     ])
   );

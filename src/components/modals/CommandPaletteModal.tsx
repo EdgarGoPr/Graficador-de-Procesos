@@ -189,7 +189,10 @@ export const CommandPaletteModal: React.FC = () => {
         title: 'Ir al Panel Principal de Proyectos (Dashboard)',
         category: 'Navegación',
         icon: LayoutDashboard,
-        run: () => setActiveView('DASHBOARD')
+        run: () => {
+          void useProjectStore.getState().flushPendingAutoSave();
+          setActiveView('DASHBOARD');
+        }
       },
       {
         id: 'act_export_center',

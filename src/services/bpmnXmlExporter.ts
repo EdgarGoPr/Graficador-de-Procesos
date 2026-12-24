@@ -116,8 +116,6 @@ function resolveSubProcessInternalGraph(node: Node<BpmnNodeData>): InternalSubGr
               {
                 riskId: `RSK-${idx + 1}`,
                 description: step.risk,
-                probability: 'MEDIUM',
-                impact: 'MEDIUM',
                 mitigatingControl: step.qualityCheck || '',
                 controlType: 'PREVENTIVE'
               }
@@ -242,8 +240,8 @@ function buildExtensionElementsXml(node: Node<BpmnNodeData>, indent: string): st
       lines.push(
         `${indent}    <processtudio:risk` +
           ` id="${escapeXml(risk.riskId || 'RSK')}"` +
-          ` probability="${escapeXml(risk.probability || 'MEDIUM')}"` +
-          ` impact="${escapeXml(risk.impact || 'MEDIUM')}"` +
+          (risk.probability ? ` probability="${escapeXml(risk.probability)}"` : '') +
+          (risk.impact ? ` impact="${escapeXml(risk.impact)}"` : '') +
           ` controlType="${escapeXml(risk.controlType || 'PREVENTIVE')}"` +
           ` control="${escapeXml(risk.mitigatingControl || '')}"` +
           `>${escapeXml(risk.description || '')}</processtudio:risk>`

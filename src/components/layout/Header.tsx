@@ -552,7 +552,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           {/* Projects Dashboard */}
           {canAccessDashboard && (
             <button
-              onClick={() => setActiveView('DASHBOARD')}
+              onClick={handleGoToDashboard}
               aria-label="Proyectos"
               className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${activeView === 'DASHBOARD'
                 ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'

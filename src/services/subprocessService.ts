@@ -396,8 +396,6 @@ export function decompressSubProcessInGraph(
             ? [{
                 riskId: `RSK-${idx + 1}`,
                 description: step.risk,
-                probability: 'MEDIUM',
-                impact: 'HIGH',
                 mitigatingControl: 'Control de supervisión',
                 controlType: 'PREVENTIVE'
               }]
