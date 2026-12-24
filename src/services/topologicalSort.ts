@@ -175,7 +175,7 @@ export function generateTechnicalReport(
           impact: r.impact,
           mitigatingControl: r.mitigatingControl,
           controlType: r.controlType,
-          itSystem: n.data.itSystem || 'Sistema de Gestión'
+          itSystem: n.data.itSystem?.trim() || 'Sin definir'
         });
       });
     }

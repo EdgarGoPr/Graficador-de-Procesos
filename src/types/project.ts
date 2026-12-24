@@ -57,6 +57,8 @@ export interface ProcessManualMetadata {
   approverUserIds?: string[];
   effectiveDate?: string; // Fecha de entrada en vigencia
   additionalObservations?: string; // Notas o consideraciones adicionales para el PDF
+  /** E1: marca explícita de que el usuario revisó/confirmó el objetivo del proceso (para distinguir textos automáticos heredados). */
+  objectiveConfirmed?: boolean;
 }
 
 export interface ProjectDocumentControl {

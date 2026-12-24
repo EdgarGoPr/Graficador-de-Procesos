@@ -434,9 +434,9 @@ export async function buildDocxManualPackage(
       ['ELABORÓ', 'REVISÓ', 'APROBÓ'],
       [
         [
-          `${docControl.authorName?.trim() || 'Sin definir'}\n${savedMeta.preparedByRole?.trim() || 'Analista de Procesos'}`,
-          `${savedMeta.reviewedByName?.trim() || 'Sin definir'}\n${savedMeta.reviewedByRole?.trim() || 'Revisor Técnico'}`,
-          `${savedMeta.approvedByName?.trim() || 'Sin definir'}\n${savedMeta.approvedByRole?.trim() || 'Autoridad Competente'}`
+          `${docControl.authorName?.trim() || 'Sin definir'}\n${savedMeta.preparedByRole?.trim() || 'Sin definir'}`,
+          `${savedMeta.reviewedByName?.trim() || 'Sin definir'}\n${savedMeta.reviewedByRole?.trim() || 'Sin definir'}`,
+          `${savedMeta.approvedByName?.trim() || 'Sin definir'}\n${savedMeta.approvedByRole?.trim() || 'Sin definir'}`
         ]
       ],
       [3120, 3120, 3120]

@@ -30,7 +30,7 @@ export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const [formData, setFormData] = useState({
     title: nodeData.title || 'Carril Operativo / Funcional',
     roleName: nodeData.roleName || 'Responsable de Área',
-    itSystem: nodeData.itSystem || 'Sistema Informático',
+    itSystem: nodeData.itSystem || '',
     colorHex: nodeData.customBorderColor || '#38bdf8',
     orientation: nodeData.orientation || 'horizontal'
   });
@@ -60,7 +60,7 @@ export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
     updateNodeData(id, {
       title: formData.title.trim() || 'Carril Funcional',
       roleName: formData.roleName.trim() || 'Responsable de Área',
-      itSystem: formData.itSystem.trim() || 'Sistema Informático',
+      itSystem: formData.itSystem.trim(),
       customBorderColor: formData.colorHex,
       orientation: formData.orientation as 'horizontal' | 'vertical'
     });
@@ -162,7 +162,7 @@ export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
                   setFormData({
                     title: nodeData.title || 'Carril Operativo',
                     roleName: nodeData.roleName || 'Responsable de Área',
-                    itSystem: nodeData.itSystem || 'Sistema Informático',
+                    itSystem: nodeData.itSystem || '',
                     colorHex: accentColor,
                     orientation: nodeData.orientation || 'horizontal'
                   });
@@ -197,17 +197,19 @@ export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
           </div>
         </div>
 
-        {/* Bottom: IT System tag */}
-        <div
-          style={{
-            color: nodeData.customMetaTextColor || nodeData.customTextColor || undefined,
-            borderColor: resolved.contrast.borderColor,
-          }}
-          className="flex items-center text-[9px] font-mono text-theme-accent bg-theme-surface-subtle px-2 py-0.5 rounded border truncate"
-        >
-          <Server className="w-2.5 h-2.5 mr-1 shrink-0" />
-          <span className="truncate">{nodeData.itSystem || 'Sistema Informático'}</span>
-        </div>
+        {/* Bottom: IT System tag (solo visible si el usuario cargó una herramienta real, C4) */}
+        {Boolean(nodeData.itSystem?.trim()) && (
+          <div
+            style={{
+              color: nodeData.customMetaTextColor || nodeData.customTextColor || undefined,
+              borderColor: resolved.contrast.borderColor,
+            }}
+            className="flex items-center text-[9px] font-mono text-theme-accent bg-theme-surface-subtle px-2 py-0.5 rounded border truncate"
+          >
+            <Server className="w-2.5 h-2.5 mr-1 shrink-0" />
+            <span className="truncate">{nodeData.itSystem.trim()}</span>
+          </div>
+        )}
       </div>
 
       {/* Body Area: Grid Background that auto-scales with node size */}
@@ -279,8 +281,7 @@ export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
                   type="text"
                   value={formData.itSystem}
                   onChange={(e) => setFormData({ ...formData, itSystem: e.target.value })}
-                  placeholder="Herramienta de software o soporte"
-                  required
+                  placeholder="Herramienta de software o soporte (opcional)"
                   className="w-full px-3 py-1.5 rounded-lg bg-theme-canvas border border-theme-border text-sm text-theme-text focus:outline-none focus:border-sky-400 transition-colors"
                 />
               </div>

@@ -185,8 +185,8 @@ export const PropertiesPanel: React.FC = () => {
   const [newOutputText, setNewOutputText] = useState('');
   const [newRiskDesc, setNewRiskDesc] = useState('');
   const [newMitigation, setNewMitigation] = useState('');
-  const [newRiskProbability, setNewRiskProbability] = useState<RiskLevel>('MEDIUM');
-  const [newRiskImpact, setNewRiskImpact] = useState<RiskLevel>('HIGH');
+  const [newRiskProbability, setNewRiskProbability] = useState<RiskLevel | ''>('');
+  const [newRiskImpact, setNewRiskImpact] = useState<RiskLevel | ''>('');
 
   // Process Catalogs Inline Add States (PST-100)
   const [isAddingTool, setIsAddingTool] = useState(false);
@@ -1016,12 +1016,14 @@ export const PropertiesPanel: React.FC = () => {
       existingCount: currentRisks.length,
       description: newRiskDesc,
       mitigatingControl: newMitigation,
-      probability: newRiskProbability,
-      impact: newRiskImpact
+      probability: newRiskProbability || undefined,
+      impact: newRiskImpact || undefined
     });
     handleUpdate({ operationalRisks: [...currentRisks, newRisk] });
     setNewRiskDesc('');
     setNewMitigation('');
+    setNewRiskProbability('');
+    setNewRiskImpact('');
   };
 
   const handleUpdateRiskLevel = (idx: number, field: 'probability' | 'impact', val: RiskLevel | '') => {
@@ -3057,9 +3059,10 @@ export const PropertiesPanel: React.FC = () => {
                 <select
                   aria-label="Probabilidad del nuevo riesgo"
                   value={newRiskProbability}
-                  onChange={(e) => setNewRiskProbability(e.target.value as RiskLevel)}
+                  onChange={(e) => setNewRiskProbability((e.target.value as RiskLevel) || '')}
                   className="bg-theme-surface border border-theme-border rounded px-2 py-1 text-xs text-theme-text outline-none"
                 >
+                  <option value="">Sin definir</option>
                   <option value="LOW">Baja</option>
                   <option value="MEDIUM">Media</option>
                   <option value="HIGH">Alta</option>
@@ -3070,9 +3073,10 @@ export const PropertiesPanel: React.FC = () => {
                 <select
                   aria-label="Impacto del nuevo riesgo"
                   value={newRiskImpact}
-                  onChange={(e) => setNewRiskImpact(e.target.value as RiskLevel)}
+                  onChange={(e) => setNewRiskImpact((e.target.value as RiskLevel) || '')}
                   className="bg-theme-surface border border-theme-border rounded px-2 py-1 text-xs text-theme-text outline-none"
                 >
+                  <option value="">Sin definir</option>
                   <option value="LOW">Bajo</option>
                   <option value="MEDIUM">Medio</option>
                   <option value="HIGH">Alto</option>
