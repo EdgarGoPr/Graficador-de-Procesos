@@ -1590,6 +1590,15 @@ function generateExcel() {
       criteriosAceptacion: '1. formatDocxRiskSeverity en docxExportService.ts muestra "Sin definir" si faltan ambos, conserva el valor real si falta solo uno y mantiene ambos si fueron cargados (sin traducir aún al español).\n2. bpmnXmlExporter.ts y subprocessService.ts no inyectan probability="MEDIUM" ni impact="MEDIUM"/"HIGH" en riesgos sin valorar.\n3. El botón Proyectos de escritorio (Header.tsx) y CommandPaletteModal disparan flushPendingAutoSave y openProject() aguarda el timer de 800 ms o el POST en vuelo antes de cargar desde el servidor.\n4. Los 4 escenarios de severidad en Word y BPMN XML quedan cubiertos en tests-client/missingDataC4.test.ts (V 03.15.32).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-178',
+      modulo: 'Matriz RACI & Exportaciones PDF / Word / Excel (C5)',
+      titulo: 'Encabezados de columnas RACI con área primero y cargo en PDF, Word, Excel y pantalla',
+      historiaUsuario: 'Como analista de procesos con proyectos vinculados a un organigrama, quiero que todas las columnas de la matriz RACI en pantalla, Manual PDF, Word y Excel muestren el nombre del área primero junto con el cargo, para distinguir claramente unidades distintas que comparten el mismo puesto.',
+      criteriosAceptacion: '1. formatRaciColumnLabel coloca siempre el área primero y el cargo debajo/entre paréntesis si difiere, sin repetir texto cuando coinciden.\n2. Manual PDF (planRaciTableBlocks y subtítulo de bloques), Word (.docx), Excel (buildRaciExcelHeaders / exportRaciMatrixToExcel) y pantalla (RaciMatrixView) muestran área primero.\n3. No se alteran asignaciones RACI, raciOverrides ni la división en bloques horizontales del PDF.\n4. Validado con áreas distintas que comparten "Responsable de Unidad" en tests-client/pdfTableLayoutC5.test.ts (V 03.15.33).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

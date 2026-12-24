@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.33 – Encabezados RACI con Área y Cargo en PDF, Word, Excel y Pantalla (`C5` · 2026-12-24) · `PST-178`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 5 del diagnóstico QA del 24/12/2026).
+
+**Qué cambió**
+- **Helper único `formatRaciColumnLabel` (`src/utils/pdfTableLayout.ts`):** titula cada columna RACI colocando siempre el **área primero** y el cargo debajo o entre paréntesis cuando difieren (`Área\n(Cargo)` en tablas PDF/Word y `Área (Cargo)` en Excel y subtítulos de bloques PDF), evitando columnas duplicadas cuando varias unidades vinculadas a un organigrama comparten el mismo cargo (p. ej. `Responsable de Unidad`) y sin duplicar el nombre cuando área y cargo coinciden.
+- **Manual PDF, Word, Excel y pantalla unificados (`pdfFullManualExportService.ts`, `docxExportService.ts`, `raciCalculator.ts`, `RaciMatrixView.tsx`):** todas las vistas y exportaciones nombran cada columna con área primero sin alterar asignaciones, `raciOverrides` ni la partición en bloques del PDF.
+- **Tests (`tests-client/pdfTableLayoutC5.test.ts`):** cobertura para PDF, Word `.docx` y encabezados Excel con dos áreas distintas que comparten el cargo `Responsable de Unidad`.
+
 ## 3.15.32 – Cierre Ajuste 4: Sin `MEDIUM` Inventado en Riesgos (Word / BPMN / Subprocesos) y Flush Seguro al Reabrir (`C4`, `E1` · 2026-12-24) · `PST-177`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 4 tras validación en producción de `V 03.15.31`).

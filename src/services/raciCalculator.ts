@@ -1,6 +1,7 @@
 import { Node, Edge } from '@xyflow/react';
 import { BpmnNodeData, SequenceFlowData, PoolDefinition } from '../types/process';
 import { RaciAccountableWarning, RaciMatrixData, RaciTaskRow, RaciRoleType } from '../types/raci';
+import { formatRaciColumnLabel } from '../utils/pdfTableLayout';
 import * as XLSX from 'xlsx';
 
 const EXCLUDED_RACI_TYPES = new Set(['PoolLane', 'StickyNote', 'StartEvent', 'EndEvent', 'ParallelGateway']);
@@ -124,15 +125,20 @@ export function computeRaciMatrix(
   };
 }
 
+export function buildRaciExcelHeaders(raciData: RaciMatrixData): string[] {
+  const headers = ['ID', 'Actividad / Tarea', 'Carril / Área', 'Puesto Responsable'];
+  raciData.roles.forEach((role) => {
+    headers.push(formatRaciColumnLabel(role, 'inline'));
+  });
+  return headers;
+}
+
 export function exportRaciMatrixToExcel(
   raciData: RaciMatrixData,
   projectTitle: string,
   projectCode: string
 ) {
-  const headers = ['ID', 'Actividad / Tarea', 'Carril / Área', 'Puesto Responsable'];
-  raciData.roles.forEach((role) => {
-    headers.push(`${role.name} (${role.laneName})`);
-  });
+  const headers = buildRaciExcelHeaders(raciData);
 
   const rows = raciData.rows.map((row) => {
     const rowValues = [

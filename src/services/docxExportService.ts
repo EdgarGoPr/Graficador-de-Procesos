@@ -8,6 +8,7 @@ import {
 import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
 import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
+import { formatRaciColumnLabel } from '../utils/pdfTableLayout';
 import { renderProjectToPngDataUrl } from './imageExportService';
 import type { Size } from '../utils/layoutGeometry';
 import {
@@ -390,7 +391,11 @@ export async function buildDocxManualPackage(
     )
   );
   if (raciData.rows.length > 0 && raciData.roles.length > 0) {
-    const raciHeaders = ['ID', 'Actividad', ...raciData.roles.map((r) => r.name || r.laneName || 'Rol')];
+    const raciHeaders = [
+      'ID',
+      'Actividad',
+      ...raciData.roles.map((r) => formatRaciColumnLabel(r, 'multiline'))
+    ];
     const raciRows = raciData.rows.map((r) => [
       r.standardId || '-',
       r.title || 'Sin definir',

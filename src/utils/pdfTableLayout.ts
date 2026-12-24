@@ -45,6 +45,24 @@ export const A4_LANDSCAPE_WIDTH_MM = 297;
 export const MANUAL_PDF_MARGIN_X_MM = 14;
 
 /**
+ * Formatea el título de una columna RACI priorizando siempre el área (carril)
+ * y agregando el cargo cuando difiere, para evitar encabezados duplicados
+ * cuando varias unidades del organigrama comparten cargo (ej. "Responsable de Unidad", C5).
+ */
+export function formatRaciColumnLabel(
+  role: Pick<RaciRoleColumnInput, 'id' | 'name' | 'laneName'>,
+  mode: 'multiline' | 'inline' = 'inline'
+): string {
+  const area = (role.laneName || '').trim();
+  const cargo = (role.name || '').trim();
+
+  if (area && cargo && area.toLowerCase() !== cargo.toLowerCase()) {
+    return mode === 'multiline' ? `${area}\n(${cargo})` : `${area} (${cargo})`;
+  }
+  return area || cargo || role.id || 'Sin definir';
+}
+
+/**
  * Reemplaza glifos Unicode fuera de WinAnsi (como '➔' U+2794 en jsPDF Helvetica)
  * por equivalentes ASCII/Latin-1 seguros sin alterar tildes ni eñes.
  */
@@ -147,7 +165,7 @@ export function planRaciTableBlocks<T extends RaciRoleColumnInput>(
       usedRoleWidth += w;
       columns.push({
         key: `role:${role.id}`,
-        label: sanitizePdfText(role.name || role.laneName || role.id),
+        label: sanitizePdfText(formatRaciColumnLabel(role, 'multiline')),
         width: w,
         align: 'center'
       });

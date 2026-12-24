@@ -89,7 +89,7 @@
 | **1** | 2 | `C3` / `D4` (`PST-174`) | Figuras encimadas al generar desde texto (máximo 320 px + mismo cálculo que Auto-Ordenar) | ✅ **Implementado (`V 3.15.29`)** |
 | **1** | 3 | `A6` / `A7` (`PST-175`) | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | ✅ **Implementado (`V 3.15.30`)** |
 | **2** | 4 | `C4` / `E1` (`PST-176`, `PST-177`) | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | ✅ **Implementado (`V 3.15.32`)** |
-| **2** | 5 | `C5` | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | Pendiente |
+| **2** | 5 | `C5` (`PST-178`) | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | ✅ **Implementado (`V 3.15.33`)** |
 | **2** | 6 | `C6` | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | Pendiente |
 | **2** | 7 | `A7` | Incorporar matriz de riesgos en Manual PDF alineada al Word | Pendiente |
 | **3** | 8 | `A9` | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | Pendiente |
@@ -244,3 +244,33 @@
   2. **(Opcional — confirmar con Edgar):** quitar también los defaults `'MEDIUM'`/`'HIGH'` en `bpmnXmlExporter.ts` (`L119-120`, `L245-246`) y `subprocessService.ts` (`L399-400`).
   3. **(Opcional — confirmar con Edgar):** corregir la carrera del Problema 2 conectando `Header.tsx:555` a `handleGoToDashboard` y haciendo que `useProjectStore.openProject()` aguarde `flushPendingAutoSave()` / el guardado en vuelo antes de leer del servidor.
 - **Versionado previsto:** PATCH **`3.15.32`** (`V 03.15.32`) · `PST-177`.
+
+---
+
+### 5.6. Diagnóstico Técnico — Ajuste 5: Columnas de la RACI con área y cargo (`C5` · `PST-178` · `V 3.15.33`)
+
+- **Archivos involucrados:**
+  - `src/utils/pdfTableLayout.ts` (nuevo helper puro `formatRaciColumnLabel` + `planRaciTableBlocks` `L155`)
+  - `src/services/pdfFullManualExportService.ts` (`L1135`, subtítulo de áreas incluidas en bloques RACI)
+  - `src/services/docxExportService.ts` (`L393`, encabezados RACI del Word `.docx`)
+  - `src/services/raciCalculator.ts` (`L133–L135`, encabezados RACI del Excel `.xlsx` en `exportRaciMatrixToExcel`)
+  - `src/components/raci/RaciMatrixView.tsx` (`L210–L216`, alinear encabezado en pantalla poniendo el área primero y el cargo debajo)
+  - Tests unitarios: ampliar `tests-client/pdfTableLayoutC5.test.ts` (cubriendo PDF, Word `.docx` y Excel con áreas distintas que comparten el cargo `Responsable de Unidad` como en `ORG-0003`)
+- **Causa confirmada en el código:**
+  1. **Manual PDF (`src/utils/pdfTableLayout.ts:155` y `pdfFullManualExportService.ts:1135`):** `planRaciTableBlocks` construye el título de cada columna usando `role.name || role.laneName || role.id` (priorizando solo `role.name`, el cargo). Cuando dos carriles están vinculados a unidades distintas del organigrama (`ORG-0003`) que comparten el cargo `Responsable de Unidad` (p. ej. *Compras y Abastecimiento* y *Selección y Capacitación*), ambas columnas salen idénticas como `Responsable de Unidad`. Lo mismo sucede en el texto `Áreas incluidas: ...` de cada bloque (`L1135`).
+  2. **Manual Word `.docx` (`src/services/docxExportService.ts:393`):** construye los encabezados con `raciData.roles.map((r) => r.name || r.laneName || 'Rol')`, produciendo el mismo duplicado sin el nombre del área.
+  3. **Excel RACI (`src/services/raciCalculator.ts:134`):** hoy arma `${role.name} (${role.laneName})`, colocando el **cargo primero** en lugar del área, y repitiendo el texto cuando área y cargo coinciden (`Compras (Compras)`).
+  4. **Pantalla RACI (`src/components/raci/RaciMatrixView.tsx:210-216`):** ya muestra ambos datos, pero con el cargo arriba y el área debajo.
+- **Cambio mínimo propuesto:**
+  1. Exportar el helper puro `formatRaciColumnLabel(role, mode: 'multiline' | 'inline')` desde `src/utils/pdfTableLayout.ts`:
+     - Si `laneName` (área) y `name` (cargo) existen y difieren (comparación sin distinguir mayúsculas): devuelve `${area}\n(${cargo})` en modo `multiline` (encabezados de tabla en PDF y Word, donde ambos motores envuelven `\n` con altura dinámica) y `${area} (${cargo})` en modo `inline` (Excel y subtítulo de bloque en PDF).
+     - Si coinciden o falta uno de los dos: devuelve el valor disponible sin duplicarlo (`area || cargo || id`).
+  2. Aplicarlo en `planRaciTableBlocks` (`pdfTableLayout.ts:155`), subtítulo de bloques RACI (`pdfFullManualExportService.ts:1135`), encabezados RACI del Word (`docxExportService.ts:393`) y encabezados del Excel (`raciCalculator.ts:134`).
+  3. En `RaciMatrixView.tsx` (`L210–L216`), mostrar el área (`role.laneName`) primero en negrita y el cargo (`role.name`) debajo cuando sea distinto, unificando el criterio visual en pantalla y exportaciones.
+  4. **Sin tocar:** asignaciones RACI (`A/R`, `R`, `A`, `C`, `I`), `raciOverrides`, ni la partición en bloques horizontales del PDF.
+- **Otras pantallas / exportaciones que usan este código:**
+  - `planRaciTableBlocks` y `pdfFullManualExportService.ts`: solo sección 6 del Manual PDF.
+  - `docxExportService.ts`: solo sección 6 del Manual Word `.docx`.
+  - `exportRaciMatrixToExcel` (`raciCalculator.ts`): solo descarga Excel desde la vista Matriz RACI.
+  - `RaciMatrixView.tsx`: solo encabezado de columnas en la pantalla Matriz RACI.
+- **Versionado previsto:** PATCH **`3.15.33`** (`V 03.15.33`) · `PST-178`.

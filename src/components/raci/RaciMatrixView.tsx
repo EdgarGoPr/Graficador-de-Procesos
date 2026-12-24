@@ -208,16 +208,23 @@ export const RaciMatrixView: React.FC = () => {
                   <th className="p-3 min-w-[130px] whitespace-nowrap font-bold">ID</th>
                   <th className="p-3 min-w-[220px] font-bold">Actividad / Tarea</th>
                   <th className="p-3 min-w-[150px] font-bold">Carril Operativo</th>
-                  {matrixData.roles.map((role) => (
-                    <th key={role.id} className="p-3 text-center min-w-[120px] font-bold border-l border-theme-border">
-                      <div className="truncate max-w-[130px]" title={role.name}>
-                        {role.name}
-                      </div>
-                      <div className="text-[9px] font-normal text-theme-text-muted/70 truncate">
-                        {role.laneName}
-                      </div>
-                    </th>
-                  ))}
+                  {matrixData.roles.map((role) => {
+                    const area = (role.laneName || '').trim();
+                    const cargo = (role.name || '').trim();
+                    const showCargo = Boolean(cargo && cargo.toLowerCase() !== area.toLowerCase());
+                    return (
+                      <th key={role.id} className="p-3 text-center min-w-[130px] font-bold border-l border-theme-border">
+                        <div className="truncate max-w-[150px] mx-auto" title={area || cargo}>
+                          {area || cargo}
+                        </div>
+                        {showCargo && (
+                          <div className="text-[9px] font-normal text-theme-text-muted/70 truncate max-w-[150px] mx-auto" title={cargo}>
+                            {cargo}
+                          </div>
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-theme-border">

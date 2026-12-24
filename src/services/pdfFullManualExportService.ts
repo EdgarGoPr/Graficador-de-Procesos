@@ -16,6 +16,7 @@ import {
   computeSipocTableColumns,
   computeSignatureCardsHeight,
   computeWrappedRowHeight,
+  formatRaciColumnLabel,
   planRaciTableBlocks,
   sanitizePdfText
 } from '../utils/pdfTableLayout';
@@ -1131,7 +1132,7 @@ export async function exportFullStandardizedManualPdf(
         }
         drawParagraph(
           `Bloque ${block.blockIndex + 1} de ${block.totalBlocks} — Áreas incluidas: ${block.roles
-            .map((r) => sanitizePdfText(r.name || r.laneName))
+            .map((r) => sanitizePdfText(formatRaciColumnLabel(r, 'inline')))
             .join(', ')}`,
           8,
           true

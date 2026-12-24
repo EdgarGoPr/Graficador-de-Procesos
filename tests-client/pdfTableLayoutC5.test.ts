@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
+import mammoth from 'mammoth';
 import type { Edge, Node } from '@xyflow/react';
 import {
   sanitizePdfText,
   computeSipocTableColumns,
+  formatRaciColumnLabel,
   planRaciTableBlocks,
   computeWrappedRowHeight,
   computeSignatureCardsHeight,
@@ -10,6 +12,8 @@ import {
   A4_LANDSCAPE_WIDTH_MM,
   MANUAL_PDF_MARGIN_X_MM
 } from '../src/utils/pdfTableLayout';
+import { computeRaciMatrix, buildRaciExcelHeaders } from '../src/services/raciCalculator';
+import { buildDocxManualPackage } from '../src/services/docxExportService';
 import type { BpmnNodeData, PoolDefinition, SequenceFlowData } from '../src/types/process';
 import type { ProcessProjectFile } from '../src/types/project';
 
@@ -299,5 +303,75 @@ describe('C5 · Helpers de Diagramación Tabular para Manual PDF', () => {
     expect(fullBlob).toContain('Gerencia Área 4');
     expect(fullBlob).not.toContain('Bloque 1 de');
     expect(fullBlob).not.toContain('➔');
+  });
+
+  it('titula las columnas RACI en PDF, Word y Excel con área primero y cargo cuando varias áreas comparten cargo (Ajuste 5 · C5 · PST-178)', async () => {
+    expect(
+      formatRaciColumnLabel({ id: 'l1', laneName: 'Compras y Abastecimiento', name: 'Responsable de Unidad' }, 'multiline')
+    ).toBe('Compras y Abastecimiento\n(Responsable de Unidad)');
+    expect(
+      formatRaciColumnLabel({ id: 'l1', laneName: 'Compras y Abastecimiento', name: 'Responsable de Unidad' }, 'inline')
+    ).toBe('Compras y Abastecimiento (Responsable de Unidad)');
+    expect(
+      formatRaciColumnLabel({ id: 'l2', laneName: 'Calidad', name: 'Calidad' }, 'inline')
+    ).toBe('Calidad');
+
+    const linkedOrgProject = buildMultiAreaProject(2);
+    linkedOrgProject.pools[0].lanes = [
+      {
+        id: 'lane_1',
+        name: 'Compras y Abastecimiento',
+        role: 'Responsable de Unidad',
+        system: 'ERP',
+        colorHex: '#0284C7',
+        order: 0
+      },
+      {
+        id: 'lane_2',
+        name: 'Selección y Capacitación',
+        role: 'Responsable de Unidad',
+        system: 'ERP',
+        colorHex: '#10B981',
+        order: 1
+      }
+    ];
+
+    // 1. Plan de bloques PDF: dos títulos distintos, ambos con el área primero
+    const raciData = computeRaciMatrix(
+      linkedOrgProject.nodes,
+      linkedOrgProject.edges,
+      linkedOrgProject.pools,
+      linkedOrgProject.raciOverrides
+    );
+    const plan = planRaciTableBlocks(raciData.roles);
+    const roleLabels = plan.blocks[0].columns.slice(2).map((c) => c.label);
+    expect(roleLabels).toEqual([
+      'Compras y Abastecimiento\n(Responsable de Unidad)',
+      'Selección y Capacitación\n(Responsable de Unidad)'
+    ]);
+    expect(new Set(roleLabels).size).toBe(2);
+
+    // 2. Manual PDF completo contiene ambas áreas y el cargo
+    pdfSpyLog.texts = [];
+    await exportFullStandardizedManualPdf(linkedOrgProject);
+    const pdfText = pdfSpyLog.texts.join('\n');
+    expect(pdfText).toContain('Compras y Abastecimiento');
+    expect(pdfText).toContain('Selección y Capacitación');
+    expect(pdfText).toContain('(Responsable de Unidad)');
+
+    // 3. Word (.docx) contiene ambos encabezados distintos con el área primero
+    const docxBytes = await buildDocxManualPackage(linkedOrgProject);
+    const docxHtml = (await mammoth.convertToHtml({ buffer: Buffer.from(docxBytes) })).value;
+    expect(docxHtml).toContain('Compras y Abastecimiento');
+    expect(docxHtml).toContain('Selección y Capacitación');
+    expect(docxHtml).toContain('(Responsable de Unidad)');
+    expect(docxHtml.indexOf('Compras y Abastecimiento')).toBeLessThan(docxHtml.indexOf('(Responsable de Unidad)'));
+
+    // 4. Excel RACI: área primero y sin columnas duplicadas
+    const excelHeaders = buildRaciExcelHeaders(raciData);
+    expect(excelHeaders.slice(4)).toEqual([
+      'Compras y Abastecimiento (Responsable de Unidad)',
+      'Selección y Capacitación (Responsable de Unidad)'
+    ]);
   });
 });
