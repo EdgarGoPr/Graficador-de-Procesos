@@ -9,6 +9,14 @@ import { AiSuggestionCard } from './AiSuggestionCard';
 import { AiRecommendationService } from '../../services/aiRecommendationService';
 import { AiNodeRecommendation } from '../../types/ai';
 import { BpmnNodeType, BPMN_NODE_TYPES } from '../../types/process';
+import {
+  beginRadialPointerDown,
+  cancelRadialPointer,
+  createInitialRadialPointerState,
+  finishRadialPointerUp,
+  resolveRadialButtonClick,
+  updateRadialPointerMove
+} from '../../utils/quickAddRadialInteraction';
 import { Plus } from 'lucide-react';
 
 const SECTOR_TYPES: RadialOptionType[] = [
@@ -36,8 +44,7 @@ export const QuickAddNodeToolbar: React.FC = () => {
   const [aiRecommendation, setAiRecommendation] = useState<AiNodeRecommendation | null>(null);
   const [isAiCardOpen, setIsAiCardOpen] = useState(false);
 
-  const pointerStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
-  const hasMovedRef = useRef<boolean>(false);
+  const pointerStateRef = useRef(createInitialRadialPointerState());
   const hoveredTypeRef = useRef<RadialOptionType | null>(null);
 
   // Keep ref in sync for pointerup event
@@ -47,6 +54,7 @@ export const QuickAddNodeToolbar: React.FC = () => {
 
   // Close menus if selection changes
   useEffect(() => {
+    cancelRadialPointer(pointerStateRef.current);
     setIsRadialOpen(false);
     setHoveredType(null);
     setIsAiCardOpen(false);
@@ -84,28 +92,21 @@ export const QuickAddNodeToolbar: React.FC = () => {
       // Fallback if browser pointer capture is restricted
     }
 
-    pointerStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
-    hasMovedRef.current = false;
+    beginRadialPointerDown(pointerStateRef.current, isRadialOpen, e.clientX, e.clientY, Date.now());
     setHoveredType(null);
+    setIsAiCardOpen(false);
     setIsRadialOpen(true);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!pointerStartRef.current) return;
+    const move = updateRadialPointerMove(pointerStateRef.current, e.clientX, e.clientY);
+    if (!move.active) return;
     e.preventDefault();
     e.stopPropagation();
 
-    const dx = e.clientX - pointerStartRef.current.x;
-    const dy = e.clientY - pointerStartRef.current.y;
-    const dist = Math.hypot(dx, dy);
-
-    if (dist > 7) {
-      hasMovedRef.current = true;
-    }
-
     // Polar angle calculation relative to button center
-    if (dist >= 38 && dist <= 145) {
-      const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (move.dist >= 38 && move.dist <= 145) {
+      const deg = (Math.atan2(move.dy, move.dx) * 180) / Math.PI;
       const normalizedDeg = (deg + 90 + 360) % 360; // 0deg = top, clockwise
       const sectorIndex = Math.floor(normalizedDeg / (360 / SECTOR_TYPES.length));
       if (sectorIndex >= 0 && sectorIndex < SECTOR_TYPES.length) {
@@ -128,20 +129,23 @@ export const QuickAddNodeToolbar: React.FC = () => {
       // Ignore
     }
 
-    const wasDragging = hasMovedRef.current;
-    const chosenType = hoveredTypeRef.current;
-    pointerStartRef.current = null;
-    hasMovedRef.current = false;
-
-    // If user dragged to a sector and released:
-    if (wasDragging) {
-      if (chosenType) {
-        handleSelectOption(chosenType);
-      } else {
-        setIsRadialOpen(false);
-      }
-      return;
+    const result = finishRadialPointerUp(pointerStateRef.current, hoveredTypeRef.current, Date.now());
+    if (result.action === 'select') {
+      handleSelectOption(result.option);
+    } else if (result.action === 'close') {
+      setIsRadialOpen(false);
+      setHoveredType(null);
     }
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    cancelRadialPointer(pointerStateRef.current);
   };
 
   const handleSelectOption = async (optionType: RadialOptionType) => {
@@ -248,10 +252,12 @@ export const QuickAddNodeToolbar: React.FC = () => {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
           onClick={(e) => {
             e.stopPropagation();
-            if (!hasMovedRef.current) {
-              setIsRadialOpen((prev) => !prev);
+            const clickRes = resolveRadialButtonClick(pointerStateRef.current, isRadialOpen, Date.now());
+            if (clickRes.handled) {
+              setIsRadialOpen(clickRes.nextOpen);
               setIsAiCardOpen(false);
             }
           }}

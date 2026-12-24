@@ -1,5 +1,13 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.28 – Corrección del Botón Radial «+» en Figuras del Lienzo (`U18` · 2026-12-24) · `PST-173`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 1 del diagnóstico QA del 24/12/2026).
+
+**Qué cambió**
+- **Coordinación puntero/clic en botón «+» (`U18` · `src/utils/quickAddRadialInteraction.ts`, `QuickAddNodeToolbar.tsx`, `tests-client/quickAddNodeToolbarU18.test.ts`):** evita que `onPointerDown` + `onClick` abran y cierren la rueda radial en el mismo clic o toque. El primer clic/toque deja el menú abierto, un segundo clic lo cierra, se agrega manejo de `onPointerCancel` y teclado, y se conserva intacto el gesto de mantener y arrastrar hacia un sector.
+- **Orden de hooks en `RadialNodeMenu.tsx`:** se movió `useMemo` antes del retorno condicional `if (!isOpen) return null` para cumplir las *Rules of Hooks* de React.
+
 ## 3.15.27 – Cierre Etapa 7: Conteo al Volver al Listado, Búsqueda sin Tildes, Auditoría y Riesgos Opcionales (`U14`–`U17` · 2026-12-22) · `PST-172`
 
 Rama: `main`. **Sin migraciones SQL (Regla 6).** Incremento **PATCH** cerrando todas las implementaciones de la **Etapa 7 — Usabilidad** (`fix`).

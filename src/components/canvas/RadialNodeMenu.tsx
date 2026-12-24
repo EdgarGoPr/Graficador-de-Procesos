@@ -146,6 +146,11 @@ export const RadialNodeMenu: React.FC<RadialNodeMenuProps> = ({
   hoveredType,
   onHoverTypeChange
 }) => {
+  const activeItem = useMemo(
+    () => SECTOR_ITEMS.find((s) => s.type === hoveredType) || null,
+    [hoveredType]
+  );
+
   if (!isOpen) return null;
 
   const SIZE = 260;
@@ -155,11 +160,6 @@ export const RadialNodeMenu: React.FC<RadialNodeMenuProps> = ({
   const GAP_DEG = 3;
   const count = SECTOR_ITEMS.length;
   const sliceDeg = 360 / count;
-
-  const activeItem = useMemo(
-    () => SECTOR_ITEMS.find((s) => s.type === hoveredType) || null,
-    [hoveredType]
-  );
 
   return (
     <div

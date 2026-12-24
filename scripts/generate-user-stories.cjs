@@ -1545,6 +1545,15 @@ function generateExcel() {
       criteriosAceptacion: '1. syncProjectSummaryInList, flushPendingAutoSave y refresh al montar ProjectDashboard mantienen actualizado nodeCount (U14).\n2. matchesProcessHierarchyQuery ignora tildes y mayúsculas en Navegador de jerarquías (U15).\n3. Sugerencias opcionales no restan puntos ni califican No Conforme con 0 críticos en runQualityAudit (U16).\n4. Selectores opcionales de probabilidad e impacto al crear/editar riesgos manteniendo compatibilidad con riesgos previos (U17) (V 03.15.27).',
       fechaImplementacion: '2026-12-22',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-173',
+      modulo: 'Usabilidad del Lienzo — Botón Radial «+» (U18)',
+      titulo: 'Apertura estable con clic y toque en el botón radial «+» sin alterar el gesto de arrastre',
+      historiaUsuario: 'Como modelador de procesos, quiero que un clic de mouse o un toque en el botón «+» de una figura abra el menú radial y lo deje abierto para elegir el próximo elemento, sin que se cierre en el mismo clic y manteniendo el gesto de arrastrar.',
+      criteriosAceptacion: '1. Helper quickAddRadialInteraction.ts evita el doble toggle entre onPointerDown y onClick en clics y toques táctiles.\n2. Primer clic/toque deja el menú abierto; segundo clic lo cierra; onPointerCancel limpia el estado.\n3. El gesto de mantener apretado y arrastrar a un sector sigue conectando el nodo y no reabre el menú en click.\n4. Se corrige el orden de useMemo en RadialNodeMenu.tsx y se validan todos los escenarios en tests-client/quickAddNodeToolbarU18.test.ts (V 03.15.28).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

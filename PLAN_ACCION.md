@@ -74,3 +74,57 @@
 - **Métricas objetivo Compras (`A.1` / `A.2` / `A.3`):** 5 carriles, 21 figuras (`1` inicio, `11` tareas, `2` controles, `3` decisiones, `1` unión de decisión, `2` paralelas, `1` fin), `24` conectores (`2` retornos), tiempo de ciclo `10 días hábiles`, `2` controles / `0` riesgos, `19` pasos en manual, `16` filas RACI, `13` filas SIPOC.
 - **No Conformidades (`A.4`):** 2 carriles, 9 elementos, 9 conectores y 1 retorno (*Documentar desvío → Analizar causa raíz*).
 - **Control sin retornos (`A.5`):** debe conservar exactamente la salida actual del flujograma sin alteraciones.
+
+---
+
+## 5. Ajustes Pendientes del Diagnóstico QA (`24/12/2026`, base `V 03.15.27`)
+
+> **Regla de ejecución:** un solo ajuste por vez, en orden estricto (Etapa 1 → 2 → 3 → 4), sin tocar los 29 puntos marcados como «Cumple» ni migrar proyectos existentes al abrirlos. Antes de editar código en cada ajuste, se documenta diagnóstico y cambio mínimo y se espera aprobación explícita de Edgar.
+
+### 5.1. Orden de trabajo (Ajustes 1 a 13)
+
+| Etapa | Ajuste | ID / Referencia | Resumen | Estado |
+| --- | :---: | --- | --- | --- |
+| **1** | **1** | `U18` (`PST-173`) | Botón «+» radial de las figuras: clic/toque abre y cierra en el mismo evento | ✅ **Implementado (`V 3.15.28`)** |
+| **1** | 2 | `C3` / `D4` | Figuras encimadas al generar desde texto (máximo 320 px + mismo cálculo que Auto-Ordenar) | Pendiente |
+| **1** | 3 | `A6` / `A7` | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | Pendiente (después del Ajuste 2) |
+| **2** | 4 | `C4` / `E1` | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | Pendiente |
+| **2** | 5 | `C5` | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | Pendiente |
+| **2** | 6 | `C6` | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | Pendiente |
+| **2** | 7 | `A7` | Incorporar matriz de riesgos en Manual PDF alineada al Word | Pendiente |
+| **3** | 8 | `A9` | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | Pendiente |
+| **3** | 9 | `U9` | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | Pendiente |
+| **3** | 10 | `U6` | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | Pendiente |
+| **4** | 11 | Nuevo | Modal «Nuevo Proyecto» desplazable en pantallas bajas (`862×535` y `390×844`) | Pendiente |
+| **4** | 12 | Nuevo | Z-index del menú Herramientas por encima del panel inferior en `862 px` | Pendiente |
+| **4** | 13 | Nuevo | Suprimir aviso confuso «Versión más reciente detectada» al guardar versión propia + distinguir Borrador/Congelada | Pendiente |
+
+---
+
+### 5.2. Diagnóstico Técnico — Ajuste 1: Botón «+» de las figuras (`U18` · `PST-173` · `V 3.15.28`)
+
+- **Archivos involucrados:**
+  - `src/components/canvas/QuickAddNodeToolbar.tsx` (`L38–L41`, `L77–L144`, `L244–L258`)
+  - *(Verificación adicional observada en `src/components/canvas/RadialNodeMenu.tsx` `L149–L161`, ver nota abajo)*
+  - Nuevo test unitario: `tests-client/quickAddNodeToolbarU18.test.ts` (pruebas puras de la máquina de estados clic/toque/arrastre/teclado)
+- **Causa confirmada en el código:**
+  1. Al hacer un clic o toque normal sobre el botón «+», el navegador dispara la secuencia `pointerdown` → `pointerup` → `click`.
+  2. `handlePointerDown` (`QuickAddNodeToolbar.tsx` `L77–L90`) ejecuta siempre `setIsRadialOpen(true)`.
+  3. `handlePointerUp` (`L120–L143`) reinicia `hasMovedRef.current = false` (`L132`) y, al no haber arrastre (`wasDragging === false`), deja `isRadialOpen` en `true`.
+  4. Inmediatamente después (~5 ms), se dispara `onClick` (`L249–L255`): evalúa `if (!hasMovedRef.current)` (siempre `true` porque `pointerup` lo limpió) y ejecuta `setIsRadialOpen((prev) => !prev)`, invirtiendo `true → false` en el mismo clic.
+  5. Consecuencia adicional: incluso tras un arrastre finalizado sobre el botón capturado, `hasMovedRef.current` ya era `false` cuando llega `onClick`, pudiendo reabrir la rueda inesperadamente.
+  6. **Hallazgo complementario confirmado en `RadialNodeMenu.tsx` (`L149–L161`):** `useMemo` se invoca después de `if (!isOpen) return null;`, lo cual incumple las *Rules of Hooks* de React al alternar `isOpen` de `false` a `true`. Mover `useMemo` arriba del `return null` (o calcular el lookup simple de 8 ítems sin hook condicional) evita errores de orden de hooks en consola/renderizado.
+- **Cambio mínimo propuesto:**
+  1. En `src/components/canvas/QuickAddNodeToolbar.tsx`:
+     - Extraer/usar un helper puro o refs explícitos (`wasOpenAtPointerDownRef`, `skipNextClickRef`) para coordinar `pointerdown` / `pointerup` / `pointercancel` / `click`:
+       - En `onPointerDown`: registrar si el menú ya estaba abierto (`wasOpenAtPointerDownRef.current = isRadialOpen`), marcar `skipNextClickRef.current = true`, capturar puntero y abrir `setIsRadialOpen(true)` + `setIsAiCardOpen(false)` para que el gesto de **mantener y arrastrar siga funcionando exactamente igual**.
+       - En `onPointerMove`: **sin cambios** en el cálculo polar ni el umbral `dist > 7` ni el rango `[38, 145]`.
+       - En `onPointerUp`: si `wasDragging` es `true`, mantener exactamente la lógica actual (seleccionar `chosenType` o cerrar si no hay sector). Si `wasDragging` es `false` (clic o toque simple), fijar `setIsRadialOpen(!wasOpenAtPointerDownRef.current)` (primer clic abre y deja abierto; segundo clic sobre «+» cierra).
+       - En `onPointerCancel`: limpiar `pointerStartRef`, `hasMovedRef` y `skipNextClickRef` para evitar estados colgados en dispositivos táctiles.
+       - En `onClick`: si `skipNextClickRef.current` es `true`, consumirlo (`skipNextClickRef.current = false`) y retornar sin volver a invertir el estado; si es `false` (activación por teclado `Enter`/`Space` o clic sintético sin `pointerdown`), alternar `setIsRadialOpen((prev) => !prev)` y `setIsAiCardOpen(false)`.
+  2. En `src/components/canvas/RadialNodeMenu.tsx`: mover `const activeItem = ...` antes del `if (!isOpen) return null;` para cumplir estrictamente las *Rules of Hooks* de React.
+  3. Agregar tests unitarios en `tests-client/quickAddNodeToolbarU18.test.ts` cubriendo: clic normal (abre y se mantiene abierto), segundo clic (cierra), toque táctil (`pointerdown`→`pointerup`→`click`), arrastre hacia un sector (selecciona y no reabre en `click`), arrastre fuera de sector (cierra) y activación por teclado (`click` sin `pointerdown`).
+- **Otras pantallas / componentes que usan este código:**
+  - `QuickAddNodeToolbar` se renderiza únicamente en `src/components/canvas/ProcessCanvas.tsx` (`L763`), utilizado en `src/components/layout/EditorLayout.tsx` (escritorio, tableta, móvil y edición de subprocesos vía `subProcessPath`).
+  - No afecta Organigramas, Dashboard, Flujograma, SIPOC, RACI ni ninguna exportación (PDF, PNG, SVG, Word, BPMN).
+- **Versionado previsto:** PATCH **`3.15.28`** (`V 03.15.28`) · `PST-173`.
