@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.38 – PDF Multi-Hoja sin Hojas Vacías y con Identificación de Carriles en Todas las Hojas (`A9` · 2026-12-24) · `PST-183`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 8 del diagnóstico QA del 24/12/2026 — inicio Etapa 3).
+
+**Qué cambió**
+- **Muestreo exacto de trazos reales de conectores y bandas de carril (`src/services/pngExportService.ts`):** `sampleSvgEdgePathSegmentsPx` muestrea puntos reales sobre cada `.react-flow__edge-path` (`getPointAtLength`) en lugar de usar el rectángulo envolvente completo del conector, evitando que conectores en «L» o retornos mantengan hojas vacías; además captura `laneBandsPx` para los carriles horizontales sin alterar la exportación PNG.
+- **Poda de hojas sin figuras ni conectores puente (`src/utils/pdfPosterTiling.ts`):** `computePosterTiles` conserva únicamente hojas con figuras funcionales o conectores reales y poda iterativamente cualquier hoja sin figuras en esquinas o extremos (menos de 2 vecinos ortogonales sobrevivientes), recalculando foliado y guías de unión.
+- **Nombres de carril siempre visibles (`src/utils/pdfPosterTiling.ts`, `src/services/pdfDiagramExportService.ts`):** `computeTileLaneOverlays` y `drawTileLaneOverlays` dibujan una etiqueta compacta con barra de color y nombre de carril sobre el borde izquierdo de cada hoja de continuación donde el encabezado nativo del carril quedó fuera (p. ej. Gerencia General, Administración y Finanzas, y Calidad en la fila 2 de Compras), sin duplicarlo en la columna 1 ni modificar escala, membrete, guías, papel ni opciones de división.
+- **Tests (`tests-client/pdfPosterTiling.test.ts`):** cobertura para poda de hojas vacías/extremos, preservación de hojas puente y generación de etiquetas de carril en hojas de continuación.
+
 ## 3.15.37 – Cierre Ajuste 7: Subprocesos Correlativos (`4.1`, `4.2`…), Título Unificado «Sin definir» y Encabezado No Huérfano en PDF (`A7`, `A8` · 2026-12-24) · `PST-182`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 7 tras validación en producción de `V 03.15.36`).

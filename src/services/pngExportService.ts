@@ -15,6 +15,7 @@ import { ExportStage } from '../components/export/ExportStage';
 import { prepareGraphForExport } from '../utils/exportGraph';
 import { computeSafeScale, expandToIntegerRect, unionRects, type Rect } from '../utils/exportBounds';
 import { setPngDpi } from '../utils/pngMetadata';
+import type { PosterLaneBandPx } from '../utils/pdfPosterTiling';
 import type { ProjectEdgeStyle } from '../types/project';
 
 export type PngBackground = 'canvas' | 'grid' | 'transparent';
@@ -56,6 +57,10 @@ export interface RenderedDiagramCanvas {
   pixelHeight: number;
   /** Cajas de nodos funcionales en px relativos al canvas renderizado (excluye PoolLane). */
   nodeBoxesPx?: Rect[];
+  /** Micro-segmentos reales de conectores + etiquetas en px relativos al canvas (evita falsos positivos de bounding boxes en L, A9). */
+  edgeSegmentBoxesPx?: Rect[];
+  /** Bandas verticales de carriles horizontales para rotular hojas de continuación en PDF multi-hoja (A9). */
+  laneBandsPx?: PosterLaneBandPx[];
   /** Cajas de contenido visible (nodos funcionales, trazos y etiquetas) en px relativos al canvas. */
   contentBoxesPx?: Rect[];
 }
@@ -101,12 +106,85 @@ function measureDiagramBounds(viewport: HTMLElement): Rect | null {
   return unionRects(rects);
 }
 
-/** Cajas de figuras funcionales y conectores en píxeles relativos al canvas exportado (excluye PoolLane). */
+/**
+ * Muestrea micro-segmentos reales a lo largo de un SVGGeometryElement (trazo de conector)
+ * en px relativos al canvas exportado para evitar que el bounding box rectangular completo
+ * de un conector en "L" o retorno marque cuadrantes vacíos como ocupados (A9).
+ */
+function sampleSvgEdgePathSegmentsPx(
+  pathEl: Element,
+  origin: DOMRect,
+  bounds: Rect,
+  scale: number
+): Rect[] {
+  const geom = pathEl as unknown as SVGGeometryElement;
+  if (
+    typeof geom.getTotalLength === 'function' &&
+    typeof geom.getPointAtLength === 'function' &&
+    typeof geom.getScreenCTM === 'function'
+  ) {
+    try {
+      const totalLen = geom.getTotalLength();
+      const ctm = geom.getScreenCTM();
+      if (ctm && Number.isFinite(totalLen) && totalLen > 0) {
+        const steps = Math.max(2, Math.min(200, Math.ceil(totalLen / 24)));
+        const pts: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i <= steps; i++) {
+          const p = geom.getPointAtLength((totalLen * i) / steps);
+          const screenX = ctm.a * p.x + ctm.c * p.y + ctm.e;
+          const screenY = ctm.b * p.x + ctm.d * p.y + ctm.f;
+          pts.push({
+            x: (screenX - origin.left - bounds.x) * scale,
+            y: (screenY - origin.top - bounds.y) * scale
+          });
+        }
+        const segments: Rect[] = [];
+        const pad = Math.max(2, Math.round(2 * scale));
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const minX = Math.min(a.x, b.x) - pad;
+          const minY = Math.min(a.y, b.y) - pad;
+          const maxX = Math.max(a.x, b.x) + pad;
+          const maxY = Math.max(a.y, b.y) + pad;
+          segments.push({
+            x: minX,
+            y: minY,
+            width: Math.max(1, maxX - minX),
+            height: Math.max(1, maxY - minY)
+          });
+        }
+        return segments;
+      }
+    } catch {
+      // Fallback al rectángulo completo si el navegador no soporta getScreenCTM en offscreen
+    }
+  }
+
+  const r = toFlowRect(pathEl, origin);
+  if (r.width <= 0 && r.height <= 0) return [];
+  return [
+    {
+      x: (r.x - bounds.x) * scale,
+      y: (r.y - bounds.y) * scale,
+      width: Math.max(1, r.width * scale),
+      height: Math.max(1, r.height * scale)
+    }
+  ];
+}
+
+/** Cajas de figuras funcionales, segmentos reales de conectores y bandas de carril en píxeles relativos al canvas exportado (A9). */
 function measureExportContentBoxes(
   viewport: HTMLElement,
   bounds: Rect,
-  scale: number
-): { nodeBoxesPx: Rect[]; contentBoxesPx: Rect[] } {
+  scale: number,
+  nodes: ReadonlyArray<Node>
+): {
+  nodeBoxesPx: Rect[];
+  edgeSegmentBoxesPx: Rect[];
+  laneBandsPx: PosterLaneBandPx[];
+  contentBoxesPx: Rect[];
+} {
   const origin = viewport.getBoundingClientRect();
   const toRelativePx = (r: Rect): Rect => ({
     x: (r.x - bounds.x) * scale,
@@ -115,27 +193,61 @@ function measureExportContentBoxes(
     height: r.height * scale
   });
 
+  const laneById = new Map<string, Node>();
+  nodes.forEach((n) => {
+    if (n.type === 'PoolLane') laneById.set(n.id, n);
+  });
+
   const nodeBoxesPx: Rect[] = [];
+  const edgeSegmentBoxesPx: Rect[] = [];
+  const laneBandsPx: PosterLaneBandPx[] = [];
   const contentBoxesPx: Rect[] = [];
 
   viewport.querySelectorAll('.react-flow__node').forEach((nodeEl) => {
-    if (nodeEl.classList.contains('react-flow__node-PoolLane')) return;
+    if (nodeEl.classList.contains('react-flow__node-PoolLane')) {
+      const laneId = nodeEl.getAttribute('data-id') || '';
+      const laneNode = laneById.get(laneId);
+      const laneData = (laneNode?.data || {}) as Record<string, unknown>;
+      if (laneData.orientation === 'vertical') return;
+      const box = toRelativePx(toFlowRect(nodeEl, origin));
+      if (box.width > 0 && box.height > 0) {
+        laneBandsPx.push({
+          id: laneId || `lane_${laneBandsPx.length + 1}`,
+          title: String(laneData.title || laneData.name || 'Carril').trim(),
+          colorHex: String(laneData.customBorderColor || '#38BDF8').trim(),
+          y: box.y,
+          height: box.height,
+          headerRightPx: box.x + 256 * scale
+        });
+      }
+      return;
+    }
     const box = toRelativePx(toFlowRect(nodeEl, origin));
     if (box.width > 0 && box.height > 0) {
       nodeBoxesPx.push(box);
       contentBoxesPx.push(box);
     }
   });
+
   viewport.querySelectorAll('.react-flow__edge-path').forEach((p) => {
-    const box = toRelativePx(toFlowRect(p, origin));
-    if (box.width > 0 || box.height > 0) contentBoxesPx.push(box);
-  });
-  viewport.querySelectorAll('.react-flow__edgelabel-renderer > *').forEach((l) => {
-    const box = toRelativePx(toFlowRect(l, origin));
-    if (box.width > 0 && box.height > 0) contentBoxesPx.push(box);
+    const segs = sampleSvgEdgePathSegmentsPx(p, origin, bounds, scale);
+    segs.forEach((seg) => {
+      edgeSegmentBoxesPx.push(seg);
+      contentBoxesPx.push(seg);
+    });
   });
 
-  return { nodeBoxesPx, contentBoxesPx };
+  viewport.querySelectorAll('.react-flow__edgelabel-renderer > *').forEach((l) => {
+    const box = toRelativePx(toFlowRect(l, origin));
+    if (box.width > 0 && box.height > 0) {
+      edgeSegmentBoxesPx.push(box);
+      contentBoxesPx.push(box);
+    }
+  });
+
+  laneBandsPx.sort((a, b) => a.y - b.y);
+
+  return { nodeBoxesPx, edgeSegmentBoxesPx, laneBandsPx, contentBoxesPx };
 }
 
 let cachedFontCss: string | null = null;
@@ -262,7 +374,12 @@ export async function renderDiagramToCanvas(
     if (!measured) throw new Error('No se pudo medir el diagrama.');
     const bounds = expandToIntegerRect(measured);
     const safe = computeSafeScale(bounds.width, bounds.height, options.scale);
-    const { nodeBoxesPx, contentBoxesPx } = measureExportContentBoxes(viewport, bounds, safe.scale);
+    const { nodeBoxesPx, edgeSegmentBoxesPx, laneBandsPx, contentBoxesPx } = measureExportContentBoxes(
+      viewport,
+      bounds,
+      safe.scale,
+      nodes
+    );
 
     if (cachedFontCss === null) {
       cachedFontCss = await getFontEmbedCSS(viewport, { preferredFontFormat: 'woff2' });
@@ -294,6 +411,8 @@ export async function renderDiagramToCanvas(
       pixelWidth: canvas.width,
       pixelHeight: canvas.height,
       nodeBoxesPx,
+      edgeSegmentBoxesPx,
+      laneBandsPx,
       contentBoxesPx
     };
   });

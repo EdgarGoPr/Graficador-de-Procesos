@@ -1635,6 +1635,15 @@ function generateExcel() {
       criteriosAceptacion: '1. extractSubProcessManualSections asigna 4.1, 4.2... con contador propio conservando (Paso N · SUB-XX) tanto en PDF como en Word.\n2. Paso a paso PDF, Word y Matriz RACI (pantalla/PDF/Word/Excel) muestran "Sin definir" en nodos sin título (como SUB-01 y TMR-01).\n3. En el Manual PDF, el encabezado del subproceso reserva espacio conjunto para título + descripción + diagrama/primera ficha para no quedar huérfano.\n4. Validado en tests-client/subProcessManualA8.test.ts y tests-client/pdfTableLayoutC5.test.ts (V 03.15.37).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-183',
+      modulo: 'Exportación PDF Multi-Hoja (A9)',
+      titulo: 'Descarte de hojas sin figuras ni conectores puente e identificación persistente de carriles en PDF multi-hoja',
+      historiaUsuario: 'Como analista de procesos que imprime diagramas en PDF multi-hoja, quiero que no se impriman hojas vacías sin figuras ni conectores necesarios y que todos los carriles mantengan su nombre legible incluso cuando las primeras columnas de una fila se descartan.',
+      criteriosAceptacion: '1. pngExportService muestrea segmentos reales de cada conector SVG (edgeSegmentBoxesPx) y captura bandas verticales de carriles (laneBandsPx) sin modificar el PNG.\n2. computePosterTiles descarta hojas sin figuras ni trazos reales y poda hojas sin figuras en extremos/esquinas (< 2 vecinos), preservando hojas puente con conectores entre figuras.\n3. drawTileLaneOverlays repite el nombre y color del carril en el borde izquierdo de toda hoja donde el encabezado nativo quedó fuera, sin duplicarlo en columna 1 ni alterar membrete, guías, papel ni división.\n4. Validado en tests-client/pdfPosterTiling.test.ts (V 03.15.38).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

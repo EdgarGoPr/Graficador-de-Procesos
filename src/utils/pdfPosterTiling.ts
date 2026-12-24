@@ -9,6 +9,24 @@ export interface PosterRectPx {
   height: number;
 }
 
+export interface PosterLaneBandPx {
+  id: string;
+  title: string;
+  colorHex: string;
+  y: number;
+  height: number;
+  /** Límite derecho (px canvas) del encabezado nativo del carril (w-64 = 256 px * scale). */
+  headerRightPx: number;
+}
+
+export interface PosterLaneOverlayMm {
+  id: string;
+  title: string;
+  colorHex: string;
+  topMm: number;
+  heightMm: number;
+}
+
 export interface PosterLayoutOptions {
   logicalWidth: number;
   logicalHeight: number;
@@ -21,6 +39,8 @@ export interface PosterLayoutOptions {
   marginMm?: number;
   /** Cajas de figuras funcionales en píxeles relativos al lienzo exportado (excluye PoolLane). */
   nodeBoxesPx?: PosterRectPx[];
+  /** Micro-segmentos reales de conectores + etiquetas en px relativos al lienzo (A9). */
+  edgeSegmentBoxesPx?: PosterRectPx[];
   /** Cajas de contenido visible (figuras, conectores y etiquetas) en píxeles relativos al lienzo exportado. */
   contentBoxesPx?: PosterRectPx[];
 }
@@ -331,14 +351,19 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
 
   const xIntervals = toAxisIntervals(options.nodeBoxesPx, 'x');
   const yIntervals = toAxisIntervals(options.nodeBoxesPx, 'y');
-  const contentBoxes = options.contentBoxesPx;
+  const nodeBoxes = options.nodeBoxesPx;
+  const edgeSegmentBoxes = options.edgeSegmentBoxesPx;
+  const effectiveBoxes =
+    nodeBoxes && edgeSegmentBoxes
+      ? [...nodeBoxes, ...edgeSegmentBoxes]
+      : options.contentBoxesPx;
   const maxContentX =
-    contentBoxes && contentBoxes.length > 0
-      ? Math.max(...contentBoxes.map((b) => b.x + Math.max(b.width, 1)))
+    effectiveBoxes && effectiveBoxes.length > 0
+      ? Math.max(...effectiveBoxes.map((b) => b.x + Math.max(b.width, 1)))
       : undefined;
   const maxContentY =
-    contentBoxes && contentBoxes.length > 0
-      ? Math.max(...contentBoxes.map((b) => b.y + Math.max(b.height, 1)))
+    effectiveBoxes && effectiveBoxes.length > 0
+      ? Math.max(...effectiveBoxes.map((b) => b.y + Math.max(b.height, 1)))
       : undefined;
 
   const maxStepPxX = Math.floor(slotWidthMm / naturalMmPerPixel);
@@ -365,7 +390,7 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
   );
 
   const isMultiTile = actualCols > 1 || actualRows > 1;
-  const rawTiles: PosterTile[] = [];
+  const candidates: Array<{ tile: PosterTile; hasFigure: boolean }> = [];
 
   for (let r = 0; r < actualRows; r++) {
     const srcY = yCuts[r];
@@ -375,11 +400,23 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
       const srcWidth = Math.max(0, xCuts[c + 1] - srcX);
       if (srcWidth <= 0 || srcHeight <= 0) continue;
 
-      if (contentBoxes && contentBoxes.length > 0 && isMultiTile) {
-        const hasContent = contentBoxes.some((b) =>
-          rectsOverlapPositive(srcX, srcY, srcWidth, srcHeight, b)
-        );
-        if (!hasContent) continue;
+      let hasFigure = true;
+      if (isMultiTile) {
+        if (nodeBoxes && edgeSegmentBoxes) {
+          hasFigure = nodeBoxes.some((b) => rectsOverlapPositive(srcX, srcY, srcWidth, srcHeight, b));
+          const hasConnector = edgeSegmentBoxes.some((b) =>
+            rectsOverlapPositive(srcX, srcY, srcWidth, srcHeight, b)
+          );
+          if (!hasFigure && !hasConnector) continue;
+        } else if (effectiveBoxes && effectiveBoxes.length > 0) {
+          const hasContent = effectiveBoxes.some((b) =>
+            rectsOverlapPositive(srcX, srcY, srcWidth, srcHeight, b)
+          );
+          if (!hasContent) continue;
+          if (nodeBoxes && nodeBoxes.length > 0) {
+            hasFigure = nodeBoxes.some((b) => rectsOverlapPositive(srcX, srcY, srcWidth, srcHeight, b));
+          }
+        }
       }
 
       const destWidthMm = srcWidth * mmPerPixel;
@@ -392,35 +429,69 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
         ? marginMm + headerHeightMm + (actualRows === 1 ? (slotHeightMm - destHeightMm) / 2 : 0)
         : marginMm + headerHeightMm + (slotHeightMm - destHeightMm) / 2;
 
-      rawTiles.push({
-        pageNumber: 0,
-        totalPages: 0,
-        row: r + 1,
-        col: c + 1,
-        rows: actualRows,
-        cols: actualCols,
-        srcX,
-        srcY,
-        srcWidth,
-        srcHeight,
-        pageWidthMm: dim.mmWidth,
-        pageHeightMm: dim.mmHeight,
-        marginMm,
-        headerHeightMm,
-        footerHeightMm,
-        diagramXMm,
-        diagramYMm,
-        destWidthMm,
-        destHeightMm,
-        slotWidthMm,
-        slotHeightMm,
-        joinLeft: false,
-        joinRight: false,
-        joinTop: false,
-        joinBottom: false
+      candidates.push({
+        hasFigure,
+        tile: {
+          pageNumber: 0,
+          totalPages: 0,
+          row: r + 1,
+          col: c + 1,
+          rows: actualRows,
+          cols: actualCols,
+          srcX,
+          srcY,
+          srcWidth,
+          srcHeight,
+          pageWidthMm: dim.mmWidth,
+          pageHeightMm: dim.mmHeight,
+          marginMm,
+          headerHeightMm,
+          footerHeightMm,
+          diagramXMm,
+          diagramYMm,
+          destWidthMm,
+          destHeightMm,
+          slotWidthMm,
+          slotHeightMm,
+          joinLeft: false,
+          joinRight: false,
+          joinTop: false,
+          joinBottom: false
+        }
       });
     }
   }
+
+  // Poda iterativa de hojas sin figuras que no puentean al menos 2 hojas vecinas (evita hojas vacías/esquinas como H8 y H12, A9)
+  let survivingCandidates = candidates;
+  if (isMultiTile && nodeBoxes && nodeBoxes.length > 0 && candidates.some((c) => c.hasFigure)) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const cellSet = new Set(survivingCandidates.map((c) => `${c.tile.row}:${c.tile.col}`));
+      const next = survivingCandidates.filter((item) => {
+        if (item.hasFigure) return true;
+        const { row, col } = item.tile;
+        let neighbors = 0;
+        if (cellSet.has(`${row}:${col - 1}`)) neighbors++;
+        if (cellSet.has(`${row}:${col + 1}`)) neighbors++;
+        if (cellSet.has(`${row - 1}:${col}`)) neighbors++;
+        if (cellSet.has(`${row + 1}:${col}`)) neighbors++;
+        if (neighbors < 2) {
+          changed = true;
+          return false;
+        }
+        return true;
+      });
+      if (next.length > 0) {
+        survivingCandidates = next;
+      } else {
+        break;
+      }
+    }
+  }
+
+  const rawTiles = survivingCandidates.map((c) => c.tile);
 
   return {
     cols: actualCols,
@@ -428,6 +499,45 @@ export function computePosterTiles(options: PosterLayoutOptions): PosterLayoutRe
     mmPerPixel,
     tiles: relinkPosterTiles(rawTiles)
   };
+}
+
+/**
+ * Calcula las etiquetas de carril que deben repetirse en el borde izquierdo de una hoja
+ * cuando el encabezado nativo del carril quedó fuera del recorte (p. ej. fila 2 desde columna 3, A9).
+ */
+export function computeTileLaneOverlays(
+  tile: Pick<PosterTile, 'srcX' | 'srcY' | 'srcHeight' | 'diagramYMm'>,
+  laneBandsPx: PosterLaneBandPx[] | undefined,
+  mmPerPixel: number,
+  minVisibleHeightMm: number = 12
+): PosterLaneOverlayMm[] {
+  if (!laneBandsPx || laneBandsPx.length === 0 || mmPerPixel <= 0) return [];
+  const overlays: PosterLaneOverlayMm[] = [];
+  const tileBottom = tile.srcY + tile.srcHeight;
+
+  for (const lane of laneBandsPx) {
+    if (!lane.title) continue;
+    // Si el encabezado original del carril ya es visible en esta hoja, no duplicarlo
+    if (tile.srcX < lane.headerRightPx - 24) continue;
+
+    const visTop = Math.max(tile.srcY, lane.y);
+    const visBottom = Math.min(tileBottom, lane.y + lane.height);
+    const visHeightPx = visBottom - visTop;
+    if (visHeightPx <= 0) continue;
+
+    const heightMm = visHeightPx * mmPerPixel;
+    if (heightMm < minVisibleHeightMm) continue;
+
+    overlays.push({
+      id: lane.id,
+      title: lane.title,
+      colorHex: lane.colorHex,
+      topMm: tile.diagramYMm + (visTop - tile.srcY) * mmPerPixel,
+      heightMm
+    });
+  }
+
+  return overlays;
 }
 
 /**

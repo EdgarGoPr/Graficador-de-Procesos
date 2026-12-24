@@ -92,7 +92,7 @@
 | **2** | 5 | `C5` (`PST-178`) | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | ✅ **Implementado (`V 3.15.33`)** |
 | **2** | 6 | `C6` (`PST-179`, `PST-180`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.35`)** |
 | **2** | 7 | `A7` (`PST-181`, `PST-182`) | Incorporar matriz de riesgos en Manual PDF y alinear secciones/orden PDF y Word | ✅ **Implementado (`V 3.15.37`)** |
-| **3** | 8 | `A9` | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | Pendiente |
+| **3** | 8 | `A9` (`PST-183`) | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | ✅ **Implementado (`V 3.15.38`)** |
 | **3** | 9 | `U9` | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | Pendiente |
 | **3** | 10 | `U6` | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | Pendiente |
 | **4** | 11 | Nuevo | Modal «Nuevo Proyecto» desplazable en pantallas bajas (`862×535` y `390×844`) | Pendiente |
@@ -383,3 +383,35 @@
   3. **Anti-huérfano de subproceso en PDF (`pdfFullManualExportService.ts:1017–1045`):** antes de `drawSectionHeading(subSec.sectionCode, ...)`, calcular la altura de título + descripción + diagrama interno (o primera tarjeta de actividad si no hay diagrama) y llamar a `ensureSpace(...)` para que título y contenido pasen juntos a la página siguiente cuando no entren en la actual.
   4. Actualizar `tests-client/subProcessManualA8.test.ts` y ampliar `tests-client/pdfTableLayoutC5.test.ts` verificando `4.1` con `(Paso 2 · SUB-01)`, `'Sin definir'` en PDF/Word/RACI y salto conjunto del encabezado con su diagrama.
 - **Versionado previsto:** PATCH **`3.15.37`** (`V 03.15.37`) · `PST-182`.
+
+---
+
+### 5.9. Diagnóstico Técnico — Ajuste 8: PDF multi-hoja sin hojas vacías y con nombres de carril visibles (`A9` · `PST-183` · `V 3.15.38`)
+
+- **Archivos involucrados:**
+  - `src/services/pngExportService.ts` (`measureExportContentBoxes` `L98–L125` y `RenderedDiagramCanvas` `L48–L60`)
+  - `src/utils/pdfPosterTiling.ts` (`PosterLayoutOptions`, `PosterLaneBandPx`, filtrado y poda de hojas sin figuras ni conectores puente en `computePosterTiles`)
+  - `src/services/pdfDiagramExportService.ts` (pasar `edgeSegmentBoxesPx` y dibujar franja vertical de identificación de carril en el borde izquierdo de cada hoja donde el encabezado original del carril no esté visible)
+  - Tests unitarios: ampliar `tests-client/pdfPosterTiling.test.ts` (descarte de hojas tipo 8/12 sin figuras, preservación de hojas puente con conectores reales, cálculo de etiquetas de carril visibles en filas/columnas donde se descartó el borde izquierdo original)
+- **Causas confirmadas en el código:**
+  1. **Hojas sin figuras que sobreviven (ej. hojas 8 y 12 en Compras):**
+     - `pngExportService.ts:116-119` calcula `contentBoxesPx` usando el *bounding box* rectangular completo (`getBoundingClientRect()`) de cada `.react-flow__edge-path`. Para conectores en «L» o retornos largos, ese rectángulo cubre cuadrantes enteros vacíos donde no pasa ni una figura ni el trazo real del conector.
+     - Luego, `sliceHasVisibleContent()` (`pdfDiagramExportService.ts:446`) solo cuenta píxeles distintos al fondo blanco; como las franjas de color y grilla de los carriles (`PoolLane`) se extienden a todo lo ancho del lienzo, toda hoja vacía dentro de un carril supera el umbral de 16 píxeles y nunca se descarta.
+  2. **Pérdida de nombres de carril en la segunda fila (Gerencia General, Administración y Finanzas, Calidad):**
+     - `pngExportService.ts:110` excluye `PoolLane` de `contentBoxesPx`, por lo que las hojas de la fila 2 columnas 1 y 2 (donde están los encabezados de los carriles 3, 4 y 5 pero las primeras figuras recién aparecen en la columna 3) se descartan correctamente por no tener figuras.
+     - Al comenzar la fila 2 en la columna 3 sin repetir los nombres de carril, el lector pierde por completo la identificación de esos tres carriles.
+- **Cambio mínimo propuesto:**
+  1. **Muestreo exacto de trazos reales y bandas de carril (`src/services/pngExportService.ts`):**
+     - Muestrear puntos reales a lo largo de cada `.react-flow__edge-path` mediante `SVGGeometryElement.getPointAtLength` (cada ~24 px) generando micro-segmentos `edgeSegmentBoxesPx` (junto con etiquetas de conectores) en lugar de un único rectángulo gigante por conector.
+     - Capturar las bandas verticales de cada carril horizontal (`laneBandsPx`: `id`, `title`, `colorHex`, `y`, `height`, `headerRightPx`) para saber qué carriles atraviesan cada hoja y si su encabezado nativo ya está visible.
+  2. **Descarte estricto y poda de hojas sin figuras ni conectores puente (`src/utils/pdfPosterTiling.ts`):**
+     - Calcular `maxContentX`/`maxContentY` y la ocupación de cada celda con `nodeBoxesPx` + `edgeSegmentBoxesPx` (cuando estén presentes, manteniendo compatibilidad con `contentBoxesPx`).
+     - Conservar una celda solo si contiene al menos una figura funcional (`hasFigure`) o un segmento real de conector (`hasConnector`), y podar iterativamente cualquier celda sin figuras que tenga menos de 2 vecinos ortogonales sobrevivientes (ya que un conector siempre une dos figuras, por lo que una hoja sin figuras en un extremo/esquina nunca conecta dos hojas con figuras).
+  3. **Identificación persistente de carriles en el borde izquierdo de hojas de continuación (`src/services/pdfDiagramExportService.ts`):**
+     - En cada hoja sobreviviente donde el encabezado nativo de un carril horizontal quedó fuera (`tile.srcX >= lane.headerRightPx - 20`), dibujar sobre el borde izquierdo de su franja vertical visible una etiqueta compacta (`~5.5 mm` de ancho) con barra de acento del color del carril y el nombre del carril rotado/legible (sin modificar escala física `mmPerPixel`, membrete, guías de unión, papel ni opciones de división).
+     - En las hojas donde el encabezado original del carril ya aparece (p. ej. columna 1 de la fila 1), no se duplica.
+- **Otras pantallas / exportaciones que usan este código:**
+  - `pdfPosterTiling.ts` y `pdfDiagramExportService.ts`: únicamente descarga **PDF Multi-Hoja** (y `calculateAutoFrames` que no se altera).
+  - `pngExportService.ts`: agrega campos opcionales (`edgeSegmentBoxesPx`, `laneBandsPx`) a `RenderedDiagramCanvas` sin cambiar el PNG descargado ni la captura del lienzo.
+  - No toca Manual PDF, Word, SVG, BPMN XML, membrete, guías de recorte, formatos de papel ni opciones de división.
+- **Versionado previsto:** PATCH **`3.15.38`** (`V 03.15.38`) · `PST-183`.
