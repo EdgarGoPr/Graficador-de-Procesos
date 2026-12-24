@@ -2,12 +2,36 @@ import { ProcessProjectFile } from '../types/project';
 import { Position } from '@xyflow/react';
 import { getSmartEdgePath, getPointOnSvgPath, computeOrthogonalEdgeLayoutHints } from '../utils/smartRouting';
 import { resolveNodeTextColors } from '../utils/nodeContrast';
+import { estimateNodeSize, type NodeLike, type Size } from '../utils/layoutGeometry';
 import {
   resolveEdgeControlPoints,
   resolveEdgeRoutingMode,
-  resolveProjectDefaultRoutingMode,
-  estimateEdgeEndpointsFromNodes
+  resolveProjectDefaultRoutingMode
 } from '../utils/edgeControlPoints';
+
+export interface SvgNodeBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface SvgGatewayGeometry {
+  cx: number;
+  halfDiag: number;
+  diamondTop: number;
+  diamondCy: number;
+  diamondBottom: number;
+  pillX: number;
+  pillY: number;
+  pillW: number;
+  pillH: number;
+}
+
+export interface SvgPoint {
+  x: number;
+  y: number;
+}
 
 function inferHandlePosition(handleId: string | null | undefined, fallback: Position): Position {
   const lower = (handleId || '').toLowerCase();
@@ -16,6 +40,163 @@ function inferHandlePosition(handleId: string | null | undefined, fallback: Posi
   if (lower.includes('left')) return Position.Left;
   if (lower.includes('right')) return Position.Right;
   return fallback;
+}
+
+function isGatewayNodeType(type?: string): boolean {
+  return Boolean(type && type.includes('Gateway'));
+}
+
+function isCircularEventNodeType(type?: string): boolean {
+  return type === 'StartEvent' || type === 'EndEvent' || type === 'TimerBoundaryEvent';
+}
+
+function isPointAnchorNodeType(type?: string): boolean {
+  return isGatewayNodeType(type) || isCircularEventNodeType(type);
+}
+
+function parsePositiveDimension(value: unknown): number | undefined {
+  const num = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(num) && num > 0 ? num : undefined;
+}
+
+/**
+ * Resuelve la caja real (posición y dimensiones) de cualquier nodo para exportación SVG/Manual.
+ * Prioridad:
+ * 1) `PoolLane`: respeta `style.width/height` explícitos del carril (auto-layout o resize manual).
+ * 2) Nodos funcionales: `measuredSizes[id]` del lienzo vivo -> `node.measured` / `node.width` / `node.style` -> `estimateNodeSize(node)` (A6).
+ */
+export function resolveSvgNodeBox(node: NodeLike, measuredSizes?: Record<string, Size>): SvgNodeBox {
+  const x = node.position?.x ?? 0;
+  const y = node.position?.y ?? 0;
+
+  if (node.type === 'PoolLane') {
+    const cached = node.id ? measuredSizes?.[node.id] : undefined;
+    const w =
+      parsePositiveDimension(node.style?.width) ??
+      (cached && cached.width > 0 ? cached.width : undefined) ??
+      parsePositiveDimension(node.measured?.width) ??
+      parsePositiveDimension(node.width) ??
+      2200;
+    const h =
+      parsePositiveDimension(node.style?.height) ??
+      (cached && cached.height > 0 ? cached.height : undefined) ??
+      parsePositiveDimension(node.measured?.height) ??
+      parsePositiveDimension(node.height) ??
+      160;
+    return { x, y, w, h };
+  }
+
+  const cached = node.id ? measuredSizes?.[node.id] : undefined;
+  if (cached && cached.width > 0 && cached.height > 0) {
+    return { x, y, w: cached.width, h: cached.height };
+  }
+
+  const estimated = estimateNodeSize(node, measuredSizes);
+  const explicitW =
+    parsePositiveDimension(node.measured?.width) ??
+    parsePositiveDimension(node.width) ??
+    parsePositiveDimension(node.style?.width);
+  const explicitH =
+    parsePositiveDimension(node.measured?.height) ??
+    parsePositiveDimension(node.height) ??
+    parsePositiveDimension(node.style?.height);
+
+  return {
+    x,
+    y,
+    w: explicitW ?? estimated.width,
+    h: explicitH ?? estimated.height
+  };
+}
+
+/**
+ * Calcula la geometría exacta del rombo y del cartel inferior de una compuerta BPMN,
+ * garantizando que el cartel nunca exceda los límites horizontales `[x, x + w]` de la caja.
+ */
+export function resolveSvgGatewayGeometry(box: SvgNodeBox, hasTitle: boolean = true): SvgGatewayGeometry {
+  const cx = box.x + box.w / 2;
+  const maxHalfDiagByWidth = Math.max(24, Math.floor((box.w - 8) / 2));
+  const maxHalfDiagByHeight = Math.max(24, Math.floor((box.h - (hasTitle ? 48 : 30)) / 2));
+  const halfDiag = Math.min(42, maxHalfDiagByWidth, maxHalfDiagByHeight);
+
+  const diamondTop = box.y + 3;
+  const diamondCy = diamondTop + halfDiag;
+  const diamondBottom = diamondTop + halfDiag * 2;
+
+  const pillY = diamondBottom + 6;
+  const pillMaxW = Math.max(64, box.w - 4);
+  const pillW = hasTitle ? Math.min(130, pillMaxW) : Math.min(76, pillMaxW);
+  const pillX = cx - pillW / 2;
+  const pillH = Math.max(28, box.y + box.h - pillY - 2);
+
+  return {
+    cx,
+    halfDiag,
+    diamondTop,
+    diamondCy,
+    diamondBottom,
+    pillX,
+    pillY,
+    pillW,
+    pillH
+  };
+}
+
+/**
+ * Devuelve el punto exacto de anclaje sobre el borde visual real de cada figura BPMN:
+ * - Compuertas: puntas exactas del rombo (izquierda, derecha, superior, inferior).
+ * - Eventos circulares (`StartEvent`, `EndEvent`, `TimerBoundaryEvent`): perímetro exacto del círculo.
+ * - Tarjetas rectangulares: borde exacto de la tarjeta.
+ */
+export function resolveSvgAnchorPoint(node: NodeLike, box: SvgNodeBox, side: Position): SvgPoint {
+  if (isGatewayNodeType(node.type)) {
+    const hasTitle = Boolean(String(node.data?.title || '').trim());
+    const gw = resolveSvgGatewayGeometry(box, hasTitle);
+    switch (side) {
+      case Position.Left:
+        return { x: gw.cx - gw.halfDiag, y: gw.diamondCy };
+      case Position.Right:
+        return { x: gw.cx + gw.halfDiag, y: gw.diamondCy };
+      case Position.Top:
+        return { x: gw.cx, y: gw.diamondTop };
+      case Position.Bottom:
+        return { x: gw.cx, y: gw.diamondBottom };
+    }
+  }
+
+  if (isCircularEventNodeType(node.type)) {
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    const r = Math.min(box.w, box.h) / 2 - 2;
+    switch (side) {
+      case Position.Left:
+        return { x: cx - r, y: cy };
+      case Position.Right:
+        return { x: cx + r, y: cy };
+      case Position.Top:
+        return { x: cx, y: cy - r };
+      case Position.Bottom:
+        return { x: cx, y: cy + r };
+    }
+  }
+
+  switch (side) {
+    case Position.Left:
+      return { x: box.x, y: box.y + box.h / 2 };
+    case Position.Right:
+      return { x: box.x + box.w, y: box.y + box.h / 2 };
+    case Position.Top:
+      return { x: box.x + box.w / 2, y: box.y };
+    case Position.Bottom:
+      return { x: box.x + box.w / 2, y: box.y + box.h };
+  }
+}
+
+function clampCardPortOffset(offsetPx: number | undefined, box: SvgNodeBox, side: Position): number {
+  if (!offsetPx) return 0;
+  const sideLen = side === Position.Left || side === Position.Right ? box.h : box.w;
+  const maxOff = Math.max(0, Math.floor(sideLen / 2 - 14));
+  return Math.max(-maxOff, Math.min(maxOff, offsetPx));
 }
 
 function escapeXml(str: any): string {
@@ -28,37 +209,83 @@ function escapeXml(str: any): string {
     .replace(/'/g, '&apos;');
 }
 
+function truncateText(text: string, maxChars: number): string {
+  const clean = text.trim();
+  if (maxChars <= 0 || clean.length <= maxChars) return clean;
+  if (maxChars <= 3) return clean.slice(0, maxChars);
+  return `${clean.slice(0, maxChars - 3).trimEnd()}...`;
+}
+
 function wrapText(text: string, maxCharsPerLine: number, maxLines: number = 3): string[] {
-  if (!text) return [];
-  const words = text.trim().split(/\s+/);
+  if (!text || maxCharsPerLine <= 0 || maxLines <= 0) return [];
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+
   const lines: string[] = [];
   let currentLine = '';
+  let truncated = false;
 
-  for (const word of words) {
-    if ((currentLine + ' ' + word).trim().length <= maxCharsPerLine) {
-      currentLine = (currentLine + ' ' + word).trim();
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const candidate = currentLine ? `${currentLine} ${word}` : word;
+    if (candidate.length <= maxCharsPerLine) {
+      currentLine = candidate;
+      continue;
+    }
+
+    if (currentLine) {
+      lines.push(currentLine);
+      currentLine = '';
+      if (lines.length >= maxLines) {
+        truncated = true;
+        break;
+      }
+    }
+
+    if (word.length > maxCharsPerLine) {
+      if (lines.length === maxLines - 1) {
+        currentLine = truncateText(word, maxCharsPerLine);
+        if (i < words.length - 1 || word.length > maxCharsPerLine) {
+          truncated = false; // already ellipsized
+        }
+        lines.push(currentLine);
+        currentLine = '';
+        break;
+      }
+      currentLine = truncateText(word, maxCharsPerLine);
     } else {
-      if (currentLine) lines.push(currentLine);
       currentLine = word;
-      if (lines.length >= maxLines - 1) break;
     }
   }
+
   if (currentLine && lines.length < maxLines) {
     lines.push(currentLine);
   } else if (currentLine) {
-    lines[lines.length - 1] = lines[lines.length - 1] + '...';
+    truncated = true;
   }
+
+  if (truncated && lines.length > 0) {
+    const lastIdx = lines.length - 1;
+    if (!lines[lastIdx].endsWith('...')) {
+      lines[lastIdx] = truncateText(lines[lastIdx], Math.max(4, maxCharsPerLine - 1));
+      if (!lines[lastIdx].endsWith('...')) {
+        lines[lastIdx] = `${lines[lastIdx].slice(0, Math.max(1, maxCharsPerLine - 3)).trimEnd()}...`;
+      }
+    }
+  }
+
   return lines;
 }
 
 /**
  * Generates an authentic, high-fidelity SVG string representation of the BPMN process diagram.
- * Excludes internal Sticky Notes (Point 13) and renders authentic BPMN shapes:
- * - Gateways as diamonds with center icon and label pill
- * - Events as circles with icons
- * - Tasks and SubProcesses as rich cards with metadata, systems, and roles
+ * Excludes internal Sticky Notes (Point 13) and renders authentic BPMN shapes with real node
+ * dimensions (`measuredSizes` -> `node.measured/width/style` -> `estimateNodeSize`) and exact
+ * border/tip connector anchors (A6, A7).
  */
-export function generateProcessSvg(project: ProcessProjectFile): string {
+export function generateProcessSvg(project: ProcessProjectFile, measuredSizes?: Record<string, Size>): string {
+  const safeMeasuredSizes =
+    measuredSizes && typeof measuredSizes === 'object' ? measuredSizes : undefined;
   // Exclude Sticky Notes from export (internal working notes)
   const rawNodes = project.nodes || [];
   const nodes = rawNodes.filter((n) => n.type !== 'StickyNote');
@@ -70,21 +297,60 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><text x="50%" y="50%" text-anchor="middle" fill="#999">No hay elementos en el proceso</text></svg>`;
   }
 
-  // Calculate bounding box based on functional nodes and swimlanes
+  const boxById = new Map<string, SvgNodeBox>();
+  nodes.forEach((n) => {
+    boxById.set(n.id, resolveSvgNodeBox(n, safeMeasuredSizes));
+  });
+
+  // Enriched node list so obstacle routing and orthogonal hints use the exact rendered boxes
+  const sizedNodes = nodes.map((n) => {
+    const box = boxById.get(n.id)!;
+    return {
+      ...n,
+      width: box.w,
+      height: box.h,
+      measured: { width: box.w, height: box.h },
+      style: { ...(n.style || {}), width: box.w, height: box.h }
+    };
+  });
+
+  // Calculate bounding box based on real boxes of functional nodes and swimlanes
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
 
   nodes.forEach((n) => {
-    const isLane = n.type === 'PoolLane';
-    const w = (n.style?.width as number) || (n.measured?.width || n.width || (isLane ? 2200 : 210)) as number;
-    const h = (n.style?.height as number) || (n.measured?.height || n.height || (isLane ? 160 : 120)) as number;
-    minX = Math.min(minX, n.position.x);
-    minY = Math.min(minY, n.position.y);
-    maxX = Math.max(maxX, n.position.x + w);
-    maxY = Math.max(maxY, n.position.y + h);
+    const box = boxById.get(n.id)!;
+    minX = Math.min(minX, box.x);
+    minY = Math.min(minY, box.y);
+    maxX = Math.max(maxX, box.x + box.w);
+    maxY = Math.max(maxY, box.y + box.h);
   });
+
+  // Collect per-color arrow markers so arrowheads match edge color and touch the exact target border (refX=9)
+  const markerIdByColor = new Map<string, string>();
+  const registerArrowMarker = (color: string): string => {
+    const normalized = (color || '#38BDF8').trim();
+    const existing = markerIdByColor.get(normalized);
+    if (existing) return existing;
+    const id = markerIdByColor.size === 0 ? 'arrow' : `arrow-${markerIdByColor.size}`;
+    markerIdByColor.set(normalized, id);
+    return id;
+  };
+  registerArrowMarker('#38BDF8');
+  edges.forEach((edge) => {
+    const edgeData = edge.data as Record<string, any> | undefined;
+    registerArrowMarker(edgeData?.strokeColor || '#38BDF8');
+  });
+
+  const markerDefs = Array.from(markerIdByColor.entries())
+    .map(
+      ([color, id]) => `    <marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="${escapeXml(color)}" />
+    </marker>`
+    )
+    .join('\n');
 
   const padding = 60;
   const viewBoxWidth = maxX - minX + padding * 2;
@@ -92,9 +358,7 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - padding} ${minY - padding} ${viewBoxWidth} ${viewBoxHeight}" width="${viewBoxWidth}" height="${viewBoxHeight}" style="background-color: #0F172A; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#38BDF8" />
-    </marker>
+${markerDefs}
   </defs>
 `;
 
@@ -102,33 +366,38 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
   nodes
     .filter((n) => n.type === 'PoolLane')
     .forEach((lane) => {
-      const w = (lane.style?.width as number) || (lane.measured?.width || 2200);
-      const h = (lane.style?.height as number) || (lane.measured?.height || 160);
+      const box = boxById.get(lane.id)!;
       const laneData = lane.data as Record<string, any> | undefined;
       const borderColor = laneData?.customBorderColor || '#38BDF8';
       const laneTitleColor = laneData?.customTitleTextColor || laneData?.customTextColor || borderColor;
       const laneTitle = String(laneData?.title || laneData?.name || 'Carril').toUpperCase();
       svg += `  <g id="${lane.id}">
-    <rect x="${lane.position.x}" y="${lane.position.y}" width="${w}" height="${h}" rx="12" fill="${laneData?.customBgColor || '#1E293B'}" fill-opacity="0.6" stroke="${borderColor}" stroke-width="2" stroke-dasharray="6,4" />
-    <rect x="${lane.position.x}" y="${lane.position.y}" width="40" height="${h}" rx="12" fill="${laneData?.customHeaderBgColor || borderColor}" fill-opacity="0.15" />
-    <text x="${lane.position.x + 20}" y="${lane.position.y + h / 2}" transform="rotate(-90 ${lane.position.x + 20} ${lane.position.y + h / 2})" text-anchor="middle" fill="${laneTitleColor}" font-weight="bold" font-size="12" letter-spacing="1">${escapeXml(laneTitle)}</text>
+    <rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="12" fill="${laneData?.customBgColor || '#1E293B'}" fill-opacity="0.6" stroke="${borderColor}" stroke-width="2" stroke-dasharray="6,4" />
+    <rect x="${box.x}" y="${box.y}" width="40" height="${box.h}" rx="12" fill="${laneData?.customHeaderBgColor || borderColor}" fill-opacity="0.15" />
+    <text x="${box.x + 20}" y="${box.y + box.h / 2}" transform="rotate(-90 ${box.x + 20} ${box.y + box.h / 2})" text-anchor="middle" fill="${laneTitleColor}" font-weight="bold" font-size="12" letter-spacing="1">${escapeXml(laneTitle)}</text>
   </g>\n`;
     });
 
   // 2. Draw Connections (Edges)
   const projectDefaultMode = resolveProjectDefaultRoutingMode(project);
-  const orthoHints = computeOrthogonalEdgeLayoutHints(edges as any, nodes as any, projectDefaultMode);
+  const orthoHints = computeOrthogonalEdgeLayoutHints(edges as any, sizedNodes as any, projectDefaultMode);
 
   edges.forEach((edge) => {
     const sNode = nodeMap.get(edge.source);
     const tNode = nodeMap.get(edge.target);
     if (!sNode || !tNode) return;
 
-    const endpoints = estimateEdgeEndpointsFromNodes(edge as any, nodes as any);
-    const x1 = endpoints ? endpoints.source.x : sNode.position.x + ((sNode.measured?.width || sNode.width || 210) as number);
-    const y1 = endpoints ? endpoints.source.y : sNode.position.y + ((sNode.measured?.height || sNode.height || 120) as number) / 2;
-    const x2 = endpoints ? endpoints.target.x : tNode.position.x;
-    const y2 = endpoints ? endpoints.target.y : tNode.position.y + ((tNode.measured?.height || tNode.height || 120) as number) / 2;
+    const sBox = boxById.get(edge.source)!;
+    const tBox = boxById.get(edge.target)!;
+    const sourcePosition = inferHandlePosition(edge.sourceHandle, Position.Right);
+    const targetPosition = inferHandlePosition(edge.targetHandle, Position.Left);
+
+    const startPt = resolveSvgAnchorPoint(sNode, sBox, sourcePosition);
+    const endPt = resolveSvgAnchorPoint(tNode, tBox, targetPosition);
+    const x1 = startPt.x;
+    const y1 = startPt.y;
+    const x2 = endPt.x;
+    const y2 = endPt.y;
 
     const edgeData = edge.data as Record<string, any> | undefined;
     const color = edgeData?.strokeColor || '#38BDF8';
@@ -138,28 +407,35 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
     });
     const routingMode = resolveEdgeRoutingMode(edgeData, projectDefaultMode);
     const hint = routingMode === 'ORTHOGONAL' ? orthoHints.get(edge.id) : undefined;
+    const safeSourceOffsetPx = isPointAnchorNodeType(sNode.type)
+      ? 0
+      : clampCardPortOffset(hint?.sourceOffsetPx, sBox, sourcePosition);
+    const safeTargetOffsetPx = isPointAnchorNodeType(tNode.type)
+      ? 0
+      : clampCardPortOffset(hint?.targetOffsetPx, tBox, targetPosition);
 
     const [pathD, labelMidX, labelMidY] = getSmartEdgePath({
       sourceX: x1,
       sourceY: y1,
-      sourcePosition: inferHandlePosition(edge.sourceHandle, Position.Right),
+      sourcePosition,
       targetX: x2,
       targetY: y2,
-      targetPosition: inferHandlePosition(edge.targetHandle, Position.Left),
-      nodes,
+      targetPosition,
+      nodes: sizedNodes as any,
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
       controlPoints: controlPoints.length > 0 ? controlPoints : undefined,
       routingMode,
-      sourceOffsetPx: hint?.sourceOffsetPx,
-      targetOffsetPx: hint?.targetOffsetPx,
+      sourceOffsetPx: safeSourceOffsetPx,
+      targetOffsetPx: safeTargetOffsetPx,
       channelOffsetPx: hint?.channelOffsetPx,
     });
 
     const isAssoc = !!edgeData?.isAssociation;
-    const markerEndAttr = isAssoc ? '' : 'marker-end="url(#arrow)"';
+    const arrowMarkerId = registerArrowMarker(color);
+    const markerEndAttr = isAssoc ? '' : `marker-end="url(#${arrowMarkerId})"`;
     const dashAttr = isAssoc ? 'stroke-dasharray="4,4"' : '';
-    svg += `  <path d="${pathD}" fill="none" stroke="${color}" stroke-width="${isAssoc ? 1.8 : 2.5}" ${dashAttr} ${markerEndAttr} />\n`;
+    svg += `  <path d="${pathD}" fill="none" stroke="${escapeXml(color)}" stroke-width="${isAssoc ? 1.8 : 2.5}" data-edge-id="${escapeXml(edge.id)}" ${dashAttr} ${markerEndAttr} />\n`;
 
     if (edgeData?.conditionText) {
       let finalMidX = labelMidX;
@@ -173,8 +449,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
       }
       const tagY = finalMidY;
       const condText = escapeXml(String(edgeData.conditionText));
-      const labelW = Math.max(condText.length * 7 + 16, 60);
-      svg += `  <rect x="${finalMidX - labelW / 2}" y="${tagY - 9}" width="${labelW}" height="18" rx="4" fill="#1E293B" stroke="${color}" stroke-width="1" />
+      const labelW = Math.max(String(edgeData.conditionText).length * 7 + 16, 60);
+      svg += `  <rect x="${finalMidX - labelW / 2}" y="${tagY - 9}" width="${labelW}" height="18" rx="4" fill="#1E293B" stroke="${escapeXml(color)}" stroke-width="1" />
   <text x="${finalMidX}" y="${tagY + 4}" text-anchor="middle" fill="#E2E8F0" font-size="10" font-weight="bold">${condText}</text>\n`;
     }
   });
@@ -184,10 +460,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
     .filter((n) => n.type !== 'PoolLane')
     .forEach((node) => {
       const nodeData = (node.data || {}) as Record<string, any>;
-      const w = (node.style?.width as number) || (node.measured?.width || node.width || 210) as number;
-      const h = (node.style?.height as number) || (node.measured?.height || node.height || 120) as number;
-      const x = node.position.x;
-      const y = node.position.y;
+      const box = boxById.get(node.id)!;
+      const { x, y, w, h } = box;
 
       const rawTitle = String(nodeData.title || '');
       const idCode = String(nodeData.standardId || '');
@@ -197,7 +471,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
 
       const isStart = node.type === 'StartEvent';
       const isEnd = node.type === 'EndEvent';
-      const isGateway = node.type?.includes('Gateway');
+      const isTimer = node.type === 'TimerBoundaryEvent';
+      const isGateway = isGatewayNodeType(node.type);
       const isSubprocess = node.type === 'SubProcess';
       const resolved = resolveNodeTextColors(nodeData, nodeData.customBgOpacity ?? 95, true);
       const cardFill = nodeData.customBgColor || '#1E293B';
@@ -207,7 +482,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
         const cy = y + h / 2;
         const r = Math.min(w, h) / 2 - 2;
         const strokeColor = nodeData.customBorderColor || '#10B981';
-        const titleLines = wrapText(rawTitle, 16, 2);
+        const titleMaxChars = Math.max(12, Math.floor((r * 1.65) / 5.2));
+        const titleLines = wrapText(rawTitle, titleMaxChars, 2);
 
         svg += `  <g id="${node.id}">
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="${cardFill}" stroke="${strokeColor}" stroke-width="2.5" />
@@ -222,7 +498,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
         const cy = y + h / 2;
         const r = Math.min(w, h) / 2 - 2;
         const strokeColor = nodeData.customBorderColor || '#EF4444';
-        const titleLines = wrapText(rawTitle, 16, 2);
+        const titleMaxChars = Math.max(12, Math.floor((r * 1.65) / 5.2));
+        const titleLines = wrapText(rawTitle, titleMaxChars, 2);
 
         svg += `  <g id="${node.id}">
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="${cardFill}" stroke="${strokeColor}" stroke-width="3.5" />
@@ -232,40 +509,62 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
     ${titleLines[0] ? `<text x="${cx}" y="${cy + 17}" text-anchor="middle" fill="${resolved.titleColor}" font-size="8.5" font-weight="500">${escapeXml(titleLines[0])}</text>` : ''}
     ${titleLines[1] ? `<text x="${cx}" y="${cy + 27}" text-anchor="middle" fill="${resolved.titleColor}" font-size="8.5" font-weight="500">${escapeXml(titleLines[1])}</text>` : ''}
   </g>\n`;
-      } else if (isGateway) {
+      } else if (isTimer) {
         const cx = x + w / 2;
-        const diamondSize = 64;
-        const diamondTop = y + 4;
-        const diamondCenter = diamondTop + diamondSize / 2;
+        const cy = y + h / 2;
+        const r = Math.min(w, h) / 2 - 2;
+        const strokeColor = nodeData.customBorderColor || '#F59E0B';
+        const sla = nodeData.slaDuration as { value?: number; unit?: string; isPeremptory?: boolean } | undefined;
+        const timerLabel = sla && typeof sla.value === 'number'
+          ? `${sla.value} ${sla.unit === 'BUSINESS_DAYS' ? 'días háb.' : 'hrs'}`
+          : rawTitle;
+        const titleMaxChars = Math.max(12, Math.floor((r * 1.65) / 5.2));
+        const labelLines = wrapText(timerLabel, titleMaxChars, 2);
+
+        svg += `  <g id="${node.id}">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="${cardFill}" stroke="${strokeColor}" stroke-width="2.5" stroke-dasharray="5,3" />
+    <circle cx="${cx}" cy="${cy - 14}" r="10" fill="#F59E0B" fill-opacity="0.18" stroke="${strokeColor}" stroke-width="1.2" />
+    <line x1="${cx}" y1="${cy - 14}" x2="${cx}" y2="${cy - 19}" stroke="${strokeColor}" stroke-width="1.6" stroke-linecap="round" />
+    <line x1="${cx}" y1="${cy - 14}" x2="${cx + 4}" y2="${cy - 12}" stroke="${strokeColor}" stroke-width="1.6" stroke-linecap="round" />
+    <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="${resolved.headerIdColor || '#F59E0B'}" font-size="9" font-weight="bold" font-family="monospace">${escapeXml(idCode || 'TMR')}</text>
+    ${labelLines[0] ? `<text x="${cx}" y="${cy + 16}" text-anchor="middle" fill="${resolved.titleColor}" font-size="8.5" font-weight="500">${escapeXml(labelLines[0])}</text>` : ''}
+    ${labelLines[1] ? `<text x="${cx}" y="${cy + 26}" text-anchor="middle" fill="${resolved.titleColor}" font-size="8.5" font-weight="500">${escapeXml(labelLines[1])}</text>` : ''}
+    ${sla?.isPeremptory ? `<text x="${cx}" y="${cy + 36}" text-anchor="middle" fill="${resolved.badgeColor || '#F59E0B'}" font-size="7.5" font-weight="bold">ESTRICTO</text>` : ''}
+  </g>\n`;
+      } else if (isGateway) {
         const isParallel = node.type?.includes('Parallel');
         const strokeColor = nodeData.customBorderColor || (isParallel ? '#8B5CF6' : '#F59E0B');
-
-        const pillW = Math.max(110, Math.min(w, 140));
-        const pillH = Math.max(38, h - diamondSize - 10);
-        const pillX = cx - pillW / 2;
-        const pillY = diamondTop + diamondSize + 6;
-        const titleLines = wrapText(rawTitle, 18, 2);
+        const gw = resolveSvgGatewayGeometry(box, Boolean(rawTitle.trim()));
+        const iconSpan = Math.min(10, Math.max(7, Math.floor(gw.halfDiag * 0.25)));
+        const pillCharsPerLine = Math.max(10, Math.floor((gw.pillW - 12) / 5.7));
+        const pillMaxLines = Math.max(1, Math.min(3, Math.floor((gw.pillH - 16) / 11)));
+        const titleLines = wrapText(rawTitle, pillCharsPerLine, pillMaxLines);
+        const titleSvg = titleLines
+          .map(
+            (line, idx) =>
+              `<text x="${gw.cx}" y="${gw.pillY + 23 + idx * 11}" text-anchor="middle" fill="${resolved.titleColor}" font-size="9.5" font-weight="500">${escapeXml(line)}</text>`
+          )
+          .join('\n    ');
 
         svg += `  <g id="${node.id}">
     <!-- Diamond -->
-    <polygon points="${cx},${diamondTop} ${cx + 32},${diamondCenter} ${cx},${diamondTop + diamondSize} ${cx - 32},${diamondCenter}" fill="${cardFill}" stroke="${strokeColor}" stroke-width="2.5" />
+    <polygon points="${gw.cx},${gw.diamondTop} ${gw.cx + gw.halfDiag},${gw.diamondCy} ${gw.cx},${gw.diamondBottom} ${gw.cx - gw.halfDiag},${gw.diamondCy}" fill="${cardFill}" stroke="${strokeColor}" stroke-width="2.5" />
     ${
       isParallel
         ? `<!-- Plus icon -->
-    <line x1="${cx}" y1="${diamondCenter - 10}" x2="${cx}" y2="${diamondCenter + 10}" stroke="#8B5CF6" stroke-width="3" stroke-linecap="round" />
-    <line x1="${cx - 10}" y1="${diamondCenter}" x2="${cx + 10}" y2="${diamondCenter}" stroke="#8B5CF6" stroke-width="3" stroke-linecap="round" />`
+    <line x1="${gw.cx}" y1="${gw.diamondCy - iconSpan}" x2="${gw.cx}" y2="${gw.diamondCy + iconSpan}" stroke="#8B5CF6" stroke-width="3" stroke-linecap="round" />
+    <line x1="${gw.cx - iconSpan}" y1="${gw.diamondCy}" x2="${gw.cx + iconSpan}" y2="${gw.diamondCy}" stroke="#8B5CF6" stroke-width="3" stroke-linecap="round" />`
         : `<!-- X icon -->
-    <line x1="${cx - 8}" y1="${diamondCenter - 8}" x2="${cx + 8}" y2="${diamondCenter + 8}" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />
-    <line x1="${cx + 8}" y1="${diamondCenter - 8}" x2="${cx - 8}" y2="${diamondCenter + 8}" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />`
+    <line x1="${gw.cx - iconSpan + 1}" y1="${gw.diamondCy - iconSpan + 1}" x2="${gw.cx + iconSpan - 1}" y2="${gw.diamondCy + iconSpan - 1}" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />
+    <line x1="${gw.cx + iconSpan - 1}" y1="${gw.diamondCy - iconSpan + 1}" x2="${gw.cx - iconSpan + 1}" y2="${gw.diamondCy + iconSpan - 1}" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />`
     }
     <!-- Label Pill under Diamond -->
-    <rect x="${pillX}" y="${pillY}" width="${pillW}" height="${pillH}" rx="6" fill="${nodeData.customHeaderBgColor || '#1E293B'}" stroke="#334155" stroke-width="1" />
-    <text x="${cx}" y="${pillY + 13}" text-anchor="middle" fill="${resolved.headerIdColor || (isParallel ? '#8B5CF6' : '#F59E0B')}" font-size="9" font-weight="bold" font-family="monospace">${escapeXml(idCode || (isParallel ? 'PAR' : 'GTW'))}</text>
-    ${titleLines[0] ? `<text x="${cx}" y="${pillY + 24}" text-anchor="middle" fill="${resolved.titleColor}" font-size="9.5" font-weight="500">${escapeXml(titleLines[0])}</text>` : ''}
-    ${titleLines[1] ? `<text x="${cx}" y="${pillY + 34}" text-anchor="middle" fill="${resolved.titleColor}" font-size="9.5" font-weight="500">${escapeXml(titleLines[1])}</text>` : ''}
+    <rect x="${gw.pillX}" y="${gw.pillY}" width="${gw.pillW}" height="${gw.pillH}" rx="6" fill="${nodeData.customHeaderBgColor || '#1E293B'}" stroke="#334155" stroke-width="1" />
+    <text x="${gw.cx}" y="${gw.pillY + 12}" text-anchor="middle" fill="${resolved.headerIdColor || (isParallel ? '#8B5CF6' : '#F59E0B')}" font-size="9" font-weight="bold" font-family="monospace">${escapeXml(idCode || (isParallel ? 'PAR' : 'GTW'))}</text>
+    ${titleSvg}
   </g>\n`;
       } else {
-        // Task or SubProcess Card
+        // Task, SubProcess or Quality Checkpoint Card
         let strokeColor = '#0284C7';
         let headerBg = '#0284C7';
         let headerTextColor = '#38BDF8';
@@ -303,9 +602,43 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
         const effectiveSysColor = nodeData.customMetaTextColor || nodeData.customTextColor || '#38BDF8';
         const effectiveRoleColor = nodeData.customMetaTextColor || nodeData.customTextColor || '#818CF8';
 
-        const badgeW = badgeLabel.length * 6 + 14;
-        const titleLines = wrapText(rawTitle || 'Sin título', 26, 2);
-        const descLines = wrapText(description, 32, 2);
+        const innerW = Math.max(120, w - 20);
+        const badgeW = Math.min(Math.max(56, Math.round(badgeLabel.length * 5.6 + 14)), Math.floor(w * 0.48));
+        const maxIdChars = Math.max(6, Math.floor((w - badgeW - 26) / 6));
+        const displayId = truncateText(idCode, maxIdChars);
+
+        const isTitleOnly = nodeData.displayMode === 'title_only';
+        const showFooter = !isTitleOnly && h >= 92;
+        const footerDividerY = y + h - 22;
+
+        const titleCharsPerLine = Math.max(18, Math.floor(innerW / 6.4));
+        const titleMaxLines = h >= 115 ? 2 : 1;
+        const titleLines = wrapText(rawTitle || 'Sin título', titleCharsPerLine, titleMaxLines);
+        const titleSvg = titleLines
+          .map(
+            (line, idx) =>
+              `<text x="${x + 10}" y="${y + 42 + idx * 14}" fill="${effectiveTitleColor}" font-size="11" font-weight="bold">${escapeXml(line)}</text>`
+          )
+          .join('\n    ');
+
+        const descStartY = y + 42 + titleLines.length * 14 + 3;
+        const availDescBottom = (showFooter ? footerDividerY : y + h) - 6;
+        const availDescH = availDescBottom - descStartY;
+        const maxDescLines = !isTitleOnly && availDescH >= 10 ? Math.min(4, Math.max(1, Math.floor(availDescH / 12))) : 0;
+        const descCharsPerLine = Math.max(22, Math.floor(innerW / 5.3));
+        const descLines = maxDescLines > 0 ? wrapText(description, descCharsPerLine, maxDescLines) : [];
+        const descSvg = descLines
+          .map(
+            (line, idx) =>
+              `<text x="${x + 10}" y="${descStartY + idx * 12}" fill="${effectiveDescColor}" font-size="9">${escapeXml(line)}</text>`
+          )
+          .join('\n    ');
+
+        const bothMeta = Boolean(itSystem && role);
+        const metaBudgetPx = bothMeta ? Math.floor((innerW - 14) / 2) : innerW - 6;
+        const metaMaxChars = Math.max(8, Math.floor((metaBudgetPx - 14) / 5.1));
+        const sysDisplay = itSystem ? truncateText(itSystem, metaMaxChars) : '';
+        const roleDisplay = role ? truncateText(role, metaMaxChars) : '';
 
         svg += `  <g id="${node.id}">
     <!-- Card Frame -->
@@ -316,24 +649,26 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
     <line x1="${x}" y1="${y + 26}" x2="${x + w}" y2="${y + 26}" stroke="#334155" stroke-width="0.8" />
 
     <!-- Standard ID -->
-    <text x="${x + 10}" y="${y + 17}" fill="${effectiveIdColor}" font-size="9.5" font-weight="bold" font-family="monospace">${escapeXml(idCode)}</text>
+    <text x="${x + 10}" y="${y + 17}" fill="${effectiveIdColor}" font-size="9.5" font-weight="bold" font-family="monospace">${escapeXml(displayId)}</text>
 
     <!-- Badge -->
     <rect x="${x + w - badgeW - 8}" y="${y + 6}" width="${badgeW}" height="15" rx="7.5" fill="${headerBg}" fill-opacity="0.25" stroke="${strokeColor}" stroke-width="0.8" stroke-opacity="0.5" />
     <text x="${x + w - badgeW / 2 - 8}" y="${y + 17}" text-anchor="middle" fill="${effectiveBadgeColor}" font-size="8.5" font-weight="600">${escapeXml(badgeLabel)}</text>
 
     <!-- Title -->
-    ${titleLines[0] ? `<text x="${x + 10}" y="${y + 42}" fill="${effectiveTitleColor}" font-size="11" font-weight="bold">${escapeXml(titleLines[0])}</text>` : ''}
-    ${titleLines[1] ? `<text x="${x + 10}" y="${y + 55}" fill="${effectiveTitleColor}" font-size="11" font-weight="bold">${escapeXml(titleLines[1])}</text>` : ''}
+    ${titleSvg}
 
     <!-- Description -->
-    ${descLines[0] ? `<text x="${x + 10}" y="${y + 70}" fill="${effectiveDescColor}" font-size="9">${escapeXml(descLines[0])}</text>` : ''}
-    ${descLines[1] ? `<text x="${x + 10}" y="${y + 82}" fill="${effectiveDescColor}" font-size="9">${escapeXml(descLines[1])}</text>` : ''}
+    ${descSvg}
 
-    <!-- Footer Divider & Meta -->
-    <line x1="${x + 10}" y1="${y + h - 22}" x2="${x + w - 10}" y2="${y + h - 22}" stroke="#334155" stroke-width="0.8" />
-    ${itSystem ? `<text x="${x + 10}" y="${y + h - 9}" fill="${effectiveSysColor}" font-size="8.5">⚙️ ${escapeXml(itSystem)}</text>` : ''}
-    ${role ? `<text x="${x + w - 10}" y="${y + h - 9}" text-anchor="end" fill="${effectiveRoleColor}" font-size="8.5">👤 ${escapeXml(role)}</text>` : ''}
+    ${
+      showFooter
+        ? `<!-- Footer Divider & Meta -->
+    <line x1="${x + 10}" y1="${footerDividerY}" x2="${x + w - 10}" y2="${footerDividerY}" stroke="#334155" stroke-width="0.8" />
+    ${sysDisplay ? `<text x="${x + 10}" y="${y + h - 9}" fill="${effectiveSysColor}" font-size="8.5">⚙️ ${escapeXml(sysDisplay)}</text>` : ''}
+    ${roleDisplay ? `<text x="${x + w - 10}" y="${y + h - 9}" text-anchor="end" fill="${effectiveRoleColor}" font-size="8.5">👤 ${escapeXml(roleDisplay)}</text>` : ''}`
+        : ''
+    }
 
     ${
       isSubprocess
@@ -351,8 +686,8 @@ export function generateProcessSvg(project: ProcessProjectFile): string {
   return svg;
 }
 
-export function downloadSvgFile(project: ProcessProjectFile) {
-  const svg = generateProcessSvg(project);
+export function downloadSvgFile(project: ProcessProjectFile, measuredSizes?: Record<string, Size>) {
+  const svg = generateProcessSvg(project, measuredSizes);
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -365,8 +700,8 @@ export function downloadSvgFile(project: ProcessProjectFile) {
 }
 
 // La descarga PNG del Centro de Exportación usa pngExportService (captura de los
-// componentes reales del lienzo, PST-117). Este SVG paralelo queda solo para la
-// descarga SVG y el diagrama del Manual PDF, que se migran en una fase posterior.
+// componentes reales del lienzo, PST-117). Este motor SVG alimenta la descarga SVG
+// vectorial y la rasterización HD del diagrama para Manual PDF y Word (.docx).
 
 export const MANUAL_RASTER_MAX_WIDTH = 4800;
 export const MANUAL_RASTER_MAX_HEIGHT = 3200;
@@ -389,8 +724,13 @@ export function computeSafeRasterScale(
   return Math.max(0.25, Math.min(requestedScale, byWidth, byHeight));
 }
 
-export async function renderProjectToPngDataUrl(project: ProcessProjectFile, scale: number = 2, _mode: 'light' | 'dark' = 'light'): Promise<string> {
-  const svgString = generateProcessSvg(project);
+export async function renderProjectToPngDataUrl(
+  project: ProcessProjectFile,
+  scale: number = 2,
+  _mode: 'light' | 'dark' = 'light',
+  measuredSizes?: Record<string, Size>
+): Promise<string> {
+  const svgString = generateProcessSvg(project, measuredSizes);
   const img = new Image();
   const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(svgBlob);

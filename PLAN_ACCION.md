@@ -87,7 +87,7 @@
 | --- | :---: | --- | --- | --- |
 | **1** | **1** | `U18` (`PST-173`) | Botón «+» radial de las figuras: clic/toque abre y cierra en el mismo evento | ✅ **Implementado (`V 3.15.28`)** |
 | **1** | 2 | `C3` / `D4` (`PST-174`) | Figuras encimadas al generar desde texto (máximo 320 px + mismo cálculo que Auto-Ordenar) | ✅ **Implementado (`V 3.15.29`)** |
-| **1** | 3 | `A6` / `A7` | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | Pendiente (después del Ajuste 2) |
+| **1** | 3 | `A6` / `A7` (`PST-175`) | Diagrama mal dibujado en SVG, Manual PDF y Word (usar ancho/alto reales) | ✅ **Implementado (`V 3.15.30`)** |
 | **2** | 4 | `C4` / `E1` | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | Pendiente |
 | **2** | 5 | `C5` | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | Pendiente |
 | **2** | 6 | `C6` | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | Pendiente |
@@ -162,3 +162,28 @@
   - `estimateNodeSize` y `autoLayoutProcessCanvas` se usan en `autoLayoutAndGeneratorService.ts` (Texto a BPMN), `Header.tsx` (Auto-Ordenar), `useCanvasStore.ts` (alta de nodos sin solapamiento) y `ProcessCanvas.tsx` (tamaños iniciales del MiniMap).
   - No modifica el exportador SVG/PDF manual (se aborda en el Ajuste 3) ni BPMN XML ni Organigramas.
 - **Versionado previsto:** PATCH **`3.15.29`** (`V 03.15.29`) · `PST-174`.
+
+---
+
+### 5.4. Diagnóstico Técnico — Ajuste 3: Diagrama mal dibujado en SVG, Manual PDF y Word (`A6`, `A7` · `PST-175` · `V 3.15.30`)
+
+- **Archivos involucrados:**
+  - `src/services/imageExportService.ts` (`generateProcessSvg`, `downloadSvgFile`, `renderProjectToPngDataUrl`, nuevos helpers exportados `resolveSvgNodeBox` y `resolveSvgAnchorPoint`)
+  - `src/services/pdfFullManualExportService.ts` (`exportFullStandardizedManualPdf` acepta `measuredSizes?` y lo pasa a `renderProjectToPngDataUrl`)
+  - `src/services/docxExportService.ts` (`downloadDocxManual` acepta `measuredSizes?` y lo pasa a `renderProjectToPngDataUrl`)
+  - `src/components/export/ExportCenterModal.tsx`, `src/components/report/TechnicalReportView.tsx`, `src/components/modals/CommandPaletteModal.tsx` (pasan `useCanvasStore.getState().measuredNodeSizes` al exportar SVG / Manual PDF / Word)
+  - Nuevo test unitario: `tests-client/svgDiagramGeometryA6.test.ts`
+- **Causa confirmada en el código:**
+  1. `useCanvasStore.measuredNodeSizes` mantiene en memoria las dimensiones DOM reales sin escribir `node.measured` dentro de `project.nodes`. Al llamar a `generateProcessSvg(project)` (usado por descarga SVG y por `renderProjectToPngDataUrl` para Manual PDF y Word `.docx`), las tarjetas sin `width`/`measured` caían al fallback fijo `210 × 120` (`imageExportService.ts` `L78`, `L179–L180`).
+  2. Mientras tanto, `autoLayoutProcessCanvas` había posicionado las figuras con `estimateNodeSize`/`measuredNodeSizes` (hasta `320 px` o tamaño manual), y `estimateEdgeEndpointsFromNodes` (`edgeControlPoints.ts` `L356–L368`) aplicaba otro fallback distinto (`220×140`, `240×145`, `150×150`), haciendo que los conectores arrancaran y terminaran lejos de los bordes de las tarjetas.
+  3. En compuertas (`GatewayNode`), el SVG dibujaba un rombo de radio `32 px` centrado en `x + w/2` (con `w = 210` cuando faltaba medición, desplazando el rombo y la etiqueta `30+ px` hacia la derecha sobre `TSK-04`), mientras las flechas apuntaban al borde izquierdo de la caja `x` a media altura `y + h/2` (43 px antes del rombo y 39 px por debajo).
+  4. `StartEvent`/`EndEvent` recibían `w = 210, h = 120` en lugar de su tamaño real (`~96–100 px`), `TimerBoundaryEvent` caía en la rama de tarjeta rectangular azul, los marcadores de flecha usaban `refX="6"` con color fijo `#38BDF8`, y el texto de tarjetas usaba anchos de corte fijos de `210 px`.
+- **Cambio mínimo propuesto:**
+  1. Resolver en `imageExportService.ts` el tamaño real de cada figura mediante `resolveSvgNodeBox(node, measuredSizes)` (prioridad: `measuredSizes[id]` → `node.measured`/`node.width`/`node.style.width` → `estimateNodeSize(node)`).
+  2. Calcular los anclajes de cada conector con `resolveSvgAnchorPoint(node, box, side)` directamente sobre el borde real de la figura dibujada (borde de tarjeta en tareas/controles/subprocesos, circunferencia en inicio/fin/temporizador y **puntas exactas del rombo** en compuertas XOR/AND), pasando los nodos con sus dimensiones reales a `computeOrthogonalEdgeLayoutHints` y `getSmartEdgePath`.
+  3. Dibujar las compuertas con el rombo centrado en su ancho real (`halfDiag = 42 px`) y el cartel de título estrictamente contenido dentro de `[x, x + w]` sin invadir figuras vecinas; renderizar `TimerBoundaryEvent` como círculo punteado ámbar; ajustar el wrapping y pie de tarjeta proporcionalmente a `w` y `h`; y alinear la punta de cada marcador de flecha (`refX="9"`) heredando el color del conector.
+  4. Propagar `measuredSizes` opcional desde `ExportCenterModal`, `TechnicalReportView` y `CommandPaletteModal` hacia `downloadSvgFile`, `exportFullStandardizedManualPdf` y `downloadDocxManual`.
+- **Otras pantallas / exportaciones que usan este código:**
+  - Exclusivamente descarga **SVG**, diagrama embebido en **Manual PDF** (`pdfFullManualExportService.ts`) y diagrama embebido en **Word `.docx`** (`docxExportService.ts`).
+  - No modifica el lienzo, Auto-Ordenar, PNG (`pngExportService.ts`), PDF multi-hoja (`pdfDiagramExportService.ts`) ni BPMN XML (`bpmnXmlExporter.ts`).
+- **Versionado previsto:** PATCH **`3.15.30`** (`V 03.15.30`) · `PST-175`.

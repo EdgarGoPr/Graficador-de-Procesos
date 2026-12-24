@@ -99,7 +99,10 @@ export const CommandPaletteModal: React.FC = () => {
             setMissingWarning(missing);
             return;
           }
-          const fn = await exportFullStandardizedManualPdf(currentProject);
+          const fn = await exportFullStandardizedManualPdf(
+            currentProject,
+            useCanvasStore.getState().measuredNodeSizes
+          );
           showNotification(`Manual PDF descargado: ${fn}`, 'success');
         }
       },
@@ -261,7 +264,10 @@ export const CommandPaletteModal: React.FC = () => {
         onConfirm={async () => {
           setMissingWarning(null);
           if (!currentProject) return;
-          const fn = await exportFullStandardizedManualPdf(currentProject);
+          const fn = await exportFullStandardizedManualPdf(
+            currentProject,
+            useCanvasStore.getState().measuredNodeSizes
+          );
           showNotification(`Manual PDF descargado: ${fn}`, 'success');
         }}
       />

@@ -53,7 +53,10 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
   const runFullManualPdfExport = async () => {
     try {
       setIsExporting('full-manual-pdf');
-      const fileName = await exportFullStandardizedManualPdf(currentProject);
+      const fileName = await exportFullStandardizedManualPdf(
+        currentProject,
+        useCanvasStore.getState().measuredNodeSizes
+      );
       showNotification(`Manual Oficial PDF generado exitosamente: ${fileName}`, 'success');
       onClose();
     } catch (e) {
@@ -147,7 +150,7 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
   };
 
   const handleExportSvg = () => {
-    downloadSvgFile(currentProject);
+    downloadSvgFile(currentProject, useCanvasStore.getState().measuredNodeSizes);
     showNotification('Diagrama SVG vectorial descargado', 'success');
     onClose();
   };
@@ -161,7 +164,10 @@ export const ExportCenterModal: React.FC<ExportCenterModalProps> = ({ isOpen, on
   const runWordExport = async () => {
     try {
       setIsExporting('word');
-      const fileName = await downloadDocxManual(currentProject);
+      const fileName = await downloadDocxManual(
+        currentProject,
+        useCanvasStore.getState().measuredNodeSizes
+      );
       showNotification(`Manual de Procedimientos Word (.docx) exportado: ${fileName}`, 'success');
       onClose();
     } catch {

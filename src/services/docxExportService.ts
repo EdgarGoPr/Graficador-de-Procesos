@@ -9,6 +9,7 @@ import { formatIso9001Label, resolveIso9001Edition } from './processVersionManag
 import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { renderProjectToPngDataUrl } from './imageExportService';
+import type { Size } from '../utils/layoutGeometry';
 import {
   buildDocxContentTypesXml,
   buildDocxDocumentRelsXml,
@@ -457,13 +458,16 @@ export async function buildDocxManualPackage(
 /**
  * Compila y descarga un archivo .docx real y editable equivalente al Manual PDF (A7).
  */
-export async function downloadDocxManual(project: ProcessProjectFile): Promise<string> {
+export async function downloadDocxManual(
+  project: ProcessProjectFile,
+  measuredSizes?: Record<string, Size>
+): Promise<string> {
   const docControl = project.documentControl;
   const subSections = extractSubProcessManualSections(project);
 
   let diagramPngBytes: Uint8Array | undefined;
   try {
-    const mainDataUrl = await renderProjectToPngDataUrl(project, 1.8, 'light');
+    const mainDataUrl = await renderProjectToPngDataUrl(project, 1.8, 'light', measuredSizes);
     diagramPngBytes = decodeBase64ToBytes(mainDataUrl);
   } catch {
     diagramPngBytes = undefined;
@@ -472,7 +476,7 @@ export async function downloadDocxManual(project: ProcessProjectFile): Promise<s
   const subProcessPngBytes: Record<string, Uint8Array> = {};
   for (const sec of subSections) {
     try {
-      const subDataUrl = await renderProjectToPngDataUrl(sec.syntheticProject, 1.8, 'light');
+      const subDataUrl = await renderProjectToPngDataUrl(sec.syntheticProject, 1.8, 'light', measuredSizes);
       subProcessPngBytes[sec.nodeId] = decodeBase64ToBytes(subDataUrl);
     } catch {
       // Continuar sin imagen de este subproceso si no hay canvas disponible

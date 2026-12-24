@@ -1563,6 +1563,15 @@ function generateExcel() {
       criteriosAceptacion: '1. hasExplicitNodeWidth (nodeSizing.ts) distingue node.width/style.width fijados por el usuario de initialWidth/measured.width inyectados por React Flow v12.\n2. TaskNode, QualityCheckpointNode y SubProcessNode aplican efectivamente max-w-[320px] con descripción en varias líneas salvo redimensionamiento manual.\n3. estimateNodeSize ajusta la altura envuelta a 18 px por línea.\n4. Generación directa con A.1, A.2 y A.5 valida 0 superposiciones y ancho <= 320 px en tests-client/layoutGeometry.test.ts (V 03.15.29).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-175',
+      modulo: 'Exportación SVG, Manual PDF y Word (A6, A7)',
+      titulo: 'Dimensiones reales por figura y anclajes exactos de conectores en SVG, Manual PDF y Word',
+      historiaUsuario: 'Como analista de procesos, quiero que el diagrama exportado en SVG y embebido en el Manual PDF y Word (.docx) dibuje cada figura con su ancho y alto reales y conecte todas las flechas exactamente en los bordes y puntas de rombo sin textos encimados.',
+      criteriosAceptacion: '1. resolveSvgNodeBox usa measuredSizes del lienzo vivo -> node.measured/width/style -> estimateNodeSize en lugar del fallback fijo 210x120.\n2. resolveSvgAnchorPoint conecta cada flecha en el borde exacto de tarjetas, circunferencia de eventos (incluyendo TimerBoundaryEvent como círculo punteado) y puntas exactas del rombo en compuertas, con marcadores refX="9" del color del conector.\n3. El cartel de compuertas queda contenido dentro del ancho real de la compuerta sin invadir figuras vecinas y el texto de tarjetas se envuelve proporcionalmente a su tamaño real.\n4. ExportCenterModal, TechnicalReportView y CommandPaletteModal propagan measuredNodeSizes a SVG, Manual PDF y Word (.docx), validado en tests-client/svgDiagramGeometryA6.test.ts (V 03.15.30).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

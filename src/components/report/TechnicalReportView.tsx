@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useProjectStore } from '../../store/useProjectStore';
+import { useCanvasStore } from '../../store/useCanvasStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { PermissionService } from '../../services/permissionService';
@@ -140,7 +141,10 @@ export const TechnicalReportView: React.FC = () => {
   const runManualPdfExport = async () => {
     try {
       setIsExportingManual(true);
-      const fileName = await exportFullStandardizedManualPdf(currentProject);
+      const fileName = await exportFullStandardizedManualPdf(
+        currentProject,
+        useCanvasStore.getState().measuredNodeSizes
+      );
       showNotification(`Manual Oficial PDF generado con éxito: ${fileName}`, 'success');
     } catch (err: any) {
       showNotification(`Error al generar Manual PDF: ${err?.message || 'Error desconocido'}`, 'error');

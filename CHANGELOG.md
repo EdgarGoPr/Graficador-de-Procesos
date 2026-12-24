@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.30 – Dimensiones Reales y Anclajes Exactos en SVG, Manual PDF y Word (`A6`, `A7` · 2026-12-24) · `PST-175`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 3 del diagnóstico QA del 24/12/2026).
+
+**Qué cambió**
+- **Dimensiones reales por figura en `generateProcessSvg` (`src/services/imageExportService.ts`):** se reemplaza el fallback fijo `210 × 120` por `resolveSvgNodeBox(node, measuredSizes)` (prioridad `measuredSizes` del lienzo vivo → `node.measured` / `node.width` / `node.style.width` → `estimateNodeSize`), y se propagan las medidas reales del lienzo desde `ExportCenterModal.tsx`, `TechnicalReportView.tsx` y `CommandPaletteModal.tsx` hacia descarga **SVG**, **Manual PDF** (`pdfFullManualExportService.ts`) y **Word `.docx`** (`docxExportService.ts`).
+- **Anclajes exactos sobre bordes, circunferencias y puntas de rombo (`resolveSvgAnchorPoint`, `resolveSvgGatewayGeometry`):** cada conector arranca y termina exactamente sobre el borde visual real de su figura (borde de tarjeta, circunferencia en eventos `StartEvent`/`EndEvent`/`TimerBoundaryEvent` y puntas exactas del rombo en compuertas), evitando desplazamientos en puertos puntuales, ajustando el marcador de flecha (`refX="9"`) con el color de cada conector y pasando las cajas reales al enrutador ortogonal/curvo.
+- **Compuertas, temporizadores y texto sin solapamientos:** el cartel inferior de compuertas queda estrictamente contenido dentro del ancho real de la compuerta sin invadir tarjetas vecinas (p. ej. `GTW-01` vs. `TSK-04`), `TimerBoundaryEvent` se dibuja como círculo punteado ámbar con ícono de reloj y SLA, y el corte de título/descripción/pie en tarjetas se adapta al ancho y alto reales.
+- **Tests (`tests-client/svgDiagramGeometryA6.test.ts`):** cobertura sobre `resolveSvgNodeBox`, `resolveSvgGatewayGeometry`, `resolveSvgAnchorPoint`, renderizado de temporizadores/compuertas/tarjetas y verificación integral sobre el caso Compras (`A.1`).
+
 ## 3.15.29 – Tope Real de 320 px en Tarjetas Automáticas y Cero Encimamientos al Generar desde Texto (`C3`, `D4` · 2026-12-24) · `PST-174`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 2 del diagnóstico QA del 24/12/2026).

@@ -6,6 +6,7 @@ import { generateTechnicalReport } from './topologicalSort';
 import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { renderProjectToPngDataUrl } from './imageExportService';
+import type { Size } from '../utils/layoutGeometry';
 import { isFunctionalProcessNode, formatSlaDurationEs } from './leadTimeCalculator';
 import { formatIso9001Label, resolveIso9001Edition } from './processVersionManager';
 import {
@@ -552,7 +553,10 @@ export function embedDiagramImageInPdf(
 /**
  * Compila y descarga el Manual Oficial de Procedimientos Estandarizado en PDF (PST-084)
  */
-export async function exportFullStandardizedManualPdf(project: ProcessProjectFile): Promise<string> {
+export async function exportFullStandardizedManualPdf(
+  project: ProcessProjectFile,
+  measuredSizes?: Record<string, Size>
+): Promise<string> {
   const dc = project.documentControl;
   const isoLabel = formatIso9001Label(resolveIso9001Edition(project));
   const meta = getSavedManualMetadata(project);
@@ -564,7 +568,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   // Intentar renderizar imagen HD del diagrama del lienzo para incrustar en el PDF
   let diagramDataUrl: string | null = null;
   try {
-    diagramDataUrl = await renderProjectToPngDataUrl(project, 1.8, 'light');
+    diagramDataUrl = await renderProjectToPngDataUrl(project, 1.8, 'light', measuredSizes);
   } catch (err) {
     console.warn('No se pudo rasterizar imagen del diagrama para PDF, continuando con tablas:', err);
   }
@@ -572,7 +576,7 @@ export async function exportFullStandardizedManualPdf(project: ProcessProjectFil
   const subProcessDiagrams = new Map<string, string>();
   for (const subSec of subProcessSections) {
     try {
-      const subDataUrl = await renderProjectToPngDataUrl(subSec.syntheticProject, 1.8, 'light');
+      const subDataUrl = await renderProjectToPngDataUrl(subSec.syntheticProject, 1.8, 'light', measuredSizes);
       subProcessDiagrams.set(subSec.nodeId, subDataUrl);
     } catch {
       // Continuar con el detalle tabular si falla la rasterización en entorno sin DOM
