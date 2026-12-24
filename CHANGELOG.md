@@ -1,5 +1,20 @@
 # CHANGELOG – ProcesStudio
 
+## 3.16.0 – Entrega 1: Vista de Lista Compacta y Ordenable en Proyectos y Organigramas (2026-12-24) · `PST-195`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** (nueva funcionalidad retrocompatible `feat`).
+
+**Qué cambió**
+- **Selector accesible «Tarjetas / Lista» (`src/components/common/ViewModeToggle.tsx`, `src/utils/dashboardListView.ts`):** agregado junto al buscador en Proyectos y en Organigramas, con soporte de teclado (`role="group"`, `aria-label`, `aria-pressed`), vista Tarjetas por defecto sin cambios y persistencia independiente en `localStorage` con fallback silencioso a Tarjetas ante error.
+- **Vista de Lista en Proyectos (`src/components/dashboard/ProjectListView.tsx`, `src/components/dashboard/ProjectDashboard.tsx`):**
+  - 10 columnas en escritorio (`Código`, `Título` + unidad organizacional, `Versión y estado`, `Mi permiso`, `Autor`, `Nodos`, `Lead Time`, `QC / Riesgos`, `Última modificación`, `Acciones`), con filas de hasta `56 px` de alto, truncado con `title` completo y ordenamiento por encabezados (`aria-sort` + flecha de sentido).
+  - Clic en fila/título abre mediante el mismo `handleOpen` de la tarjeta (1 `POST /api/locks` y 0 `DELETE`), clics en acciones aislados (`stopPropagation`), botón `Abrir` visible + menú flotante `⋯` con exactamente las mismas acciones y permisos que `ProjectCard`, e indicador `N versiones` desplegable debajo con el historial completo y botón `Cargar`.
+  - Vista compacta de dos líneas en `< 768 px` sin scroll horizontal y contraste adaptado a modo claro y oscuro.
+- **Vista de Lista en Organigramas (`src/components/orgchart/OrgChartListView.tsx`, `src/components/orgchart/OrgChartDashboard.tsx`):**
+  - 7 columnas (`Código`, `Nombre` + organización y oficina, `Versión`, `Estado`, `Unidades`, `Mi permiso`, `Acciones`), ordenamiento por código/nombre/estado/unidades con `aria-sort`, `Abrir` + menú `⋯` con los mismos permisos de la tarjeta y vista móvil `< 768 px` de dos líneas.
+- **Sin recargas ni pérdida de búsqueda:** cambiar entre Tarjetas y Lista conserva el término buscado y no vuelve a consultar al servidor.
+- **Tests (`tests-client/dashboardListView.test.ts`):** cobertura de persistencia/fallback de `localStorage`, ordenamiento de Proyectos y Organigramas y `aria-sort`.
+
 ## 3.15.46 – Cierre Definitivo de Candados desde el Listado y en Transiciones `C → A` (2026-12-24) · `PST-194`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre definitivo de concurrencia de candados sobre `V 03.15.45`).

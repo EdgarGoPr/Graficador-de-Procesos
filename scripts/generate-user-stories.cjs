@@ -1743,6 +1743,15 @@ function generateExcel() {
       criteriosAceptacion: '1. App.tsx depende de activePresenceProjectFileName/Title calculados según activeView === CANVAS y PresenceService.startPresenceHeartbeat nunca suelta un candado por transición con null.\n2. acquireCanvasLock deshabilita lockEligibility antes de liberar el candado anterior y sendPresencePing libera cualquier candado tardío si el proyecto activo cambió durante el await.\n3. Secuencia automática abrir A -> listado -> abrir B -> listado -> crear C -> Ctrl+K a A validada en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.46).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-195',
+      modulo: 'Dashboard de Proyectos y Organigramas — Vista de Lista',
+      titulo: 'Selector Tarjetas / Lista persistente y tablas compactas ordenables en Proyectos y Organigramas',
+      historiaUsuario: 'Como usuario con muchos proyectos y organigramas, quiero alternar entre vista de Tarjetas y una vista de Lista compacta y ordenable que conserve mis acciones, historial de versiones y permisos, para recorrer muchos elementos sin desplazarme tanto.',
+      criteriosAceptacion: '1. Selector accesible Tarjetas / Lista (aria-label, aria-pressed, teclado) junto al buscador en Proyectos y Organigramas, con Tarjetas por defecto sin cambios y preferencia independiente en localStorage con fallback silencioso.\n2. Proyectos muestra las 10 columnas requeridas en filas <= 56 px con ordenamiento (aria-sort + flecha), historial desplegable "N versiones" con Cargar, Abrir + menú "⋯" con los mismos permisos que la tarjeta, y 1 solo POST /api/locks al abrir.\n3. Organigramas muestra las 7 columnas requeridas en filas <= 56 px con ordenamiento por código/nombre/estado/unidades y las mismas acciones y permisos.\n4. En < 768 px ambas listas muestran filas compactas de 2 líneas sin scroll horizontal, funcionando en modo claro y oscuro y sin volver a pedir datos al servidor al cambiar de vista. Validado en tests-client/dashboardListView.test.ts (V 03.16.00).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

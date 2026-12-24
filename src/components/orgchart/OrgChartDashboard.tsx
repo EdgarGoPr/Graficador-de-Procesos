@@ -23,6 +23,14 @@ import {
   type OrgChartSummary
 } from '../../types/orgChart';
 import { NewOrgChartModal } from './NewOrgChartModal';
+import { OrgChartListView } from './OrgChartListView';
+import { ViewModeToggle } from '../common/ViewModeToggle';
+import {
+  ORGCHARTS_VIEW_MODE_STORAGE_KEY,
+  readViewModePreference,
+  writeViewModePreference,
+  type DashboardViewMode
+} from '../../utils/dashboardListView';
 
 const STATUS_BADGE: Record<OrgChartStatus, { label: string; cls: string }> = {
   DRAFT: { label: 'Borrador', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/30' },
@@ -45,8 +53,16 @@ export const OrgChartDashboard: React.FC = () => {
   const { setActiveView, showNotification } = useUiStore();
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [viewMode, setViewMode] = useState<DashboardViewMode>(() =>
+    readViewModePreference(ORGCHARTS_VIEW_MODE_STORAGE_KEY)
+  );
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleChangeViewMode = (nextMode: DashboardViewMode) => {
+    setViewMode(nextMode);
+    writeViewModePreference(ORGCHARTS_VIEW_MODE_STORAGE_KEY, nextMode);
+  };
 
   const canCreate = hasUserModuleAccess(currentUser, 'ORG_CHARTS');
 
@@ -180,16 +196,24 @@ export const OrgChartDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Search */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-theme-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por organigrama, oficina, unidad o titular..."
-            aria-label="Buscar organigramas por título, código, unidad o titular"
-            className="w-full pl-10 pr-4 py-2.5 min-h-11 rounded-xl bg-theme-surface border border-theme-border text-sm text-theme-text focus:outline-none focus:border-theme-accent"
+        {/* Search & View Mode Toggle */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-theme-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar por organigrama, oficina, unidad o titular..."
+              aria-label="Buscar organigramas por título, código, unidad o titular"
+              className="w-full pl-10 pr-4 py-2.5 min-h-11 rounded-xl bg-theme-surface border border-theme-border text-sm text-theme-text focus:outline-none focus:border-theme-accent"
+            />
+          </div>
+
+          <ViewModeToggle
+            mode={viewMode}
+            onChange={handleChangeViewMode}
+            ariaLabel="Modo de vista de organigramas"
           />
         </div>
 
@@ -216,6 +240,15 @@ export const OrgChartDashboard: React.FC = () => {
               </button>
             )}
           </div>
+        ) : viewMode === 'list' ? (
+          <OrgChartListView
+            items={filtered}
+            canCreate={canCreate}
+            onOpen={handleOpen}
+            onDuplicate={duplicateOrgChart}
+            onExportJson={handleExportJson}
+            onDelete={handleDelete}
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filtered.map((item) => {

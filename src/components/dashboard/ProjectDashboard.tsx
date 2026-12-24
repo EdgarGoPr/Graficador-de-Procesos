@@ -4,6 +4,14 @@ import { useUiStore } from '../../store/useUiStore';
 import { groupProjectsByProcess } from '../../services/processVersionManager';
 import { ProcessGroupSummary } from '../../types/project';
 import { ProjectCard } from './ProjectCard';
+import { ProjectListView } from './ProjectListView';
+import { ViewModeToggle } from '../common/ViewModeToggle';
+import {
+  PROJECTS_VIEW_MODE_STORAGE_KEY,
+  readViewModePreference,
+  writeViewModePreference,
+  type DashboardViewMode
+} from '../../utils/dashboardListView';
 import { FolderGit2, Plus, Search, RefreshCw, Layers, Upload } from 'lucide-react';
 import { ProjectParticipantsModal } from '../modals/ProjectParticipantsModal';
 import { EditProjectModal } from '../modals/EditProjectModal';
@@ -34,11 +42,19 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
   const { currentUser, acquireCanvasLock } = useAuthStore();
   const { setActiveView, showNotification } = useUiStore();
   const [searchTerm, setSearchTerm] = useState('');
+  const [viewMode, setViewMode] = useState<DashboardViewMode>(() =>
+    readViewModePreference(PROJECTS_VIEW_MODE_STORAGE_KEY)
+  );
   const [selectedGroupForParticipants, setSelectedGroupForParticipants] = useState<ProcessGroupSummary | null>(null);
   const [isParticipantsModalOpen, setIsParticipantsModalOpen] = useState(false);
   const [selectedGroupForEdit, setSelectedGroupForEdit] = useState<ProcessGroupSummary | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleChangeViewMode = (nextMode: DashboardViewMode) => {
+    setViewMode(nextMode);
+    writeViewModePreference(PROJECTS_VIEW_MODE_STORAGE_KEY, nextMode);
+  };
 
   // El servidor ya devuelve solo los proyectos propios o asignados al usuario.
   const visibleProjects = currentUser ? projectList : [];
@@ -142,10 +158,18 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
   };
 
   return (
-    <div className="ps-touch flex-1 h-full overflow-y-auto bg-theme-bg p-3 sm:p-6 md:p-10 pb-safe select-none transition-colors">
-      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8">
+    <div
+      className={`ps-touch flex-1 h-full overflow-y-auto bg-theme-bg pb-safe select-none transition-colors ${
+        viewMode === 'list' ? 'p-3 sm:p-5 md:px-8 md:py-5' : 'p-3 sm:p-6 md:p-10'
+      }`}
+    >
+      <div className={`max-w-7xl mx-auto ${viewMode === 'list' ? 'space-y-4' : 'space-y-4 sm:space-y-8'}`}>
         {/* Banner */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-6 rounded-2xl bg-theme-surface border border-theme-border shadow-xl">
+        <div
+          className={`flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl bg-theme-surface border border-theme-border shadow-xl ${
+            viewMode === 'list' ? 'p-4 sm:px-5 sm:py-4' : 'p-4 sm:p-6'
+          }`}
+        >
           <div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-theme-text tracking-tight">
               Gestor de Proyectos de Procesos
@@ -201,16 +225,24 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
 
         {/* Search & Filter Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
-          <div className="relative flex-1 sm:max-w-md">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-theme-text-muted" />
-            <input
-              type="search"
-              placeholder="Buscar proyectos"
-              aria-label="Buscar proyectos por título, código, autor o archivo"
-              title="Buscar por título, código, autor o archivo"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 sm:py-2 bg-theme-surface border border-theme-border rounded-xl text-sm sm:text-xs text-theme-text placeholder-theme-text-muted focus:border-theme-accent outline-none"
+          <div className="flex items-center gap-2.5 flex-1 flex-wrap sm:flex-nowrap">
+            <div className="relative flex-1 min-w-[200px] sm:max-w-md">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-theme-text-muted" />
+              <input
+                type="search"
+                placeholder="Buscar proyectos"
+                aria-label="Buscar proyectos por título, código, autor o archivo"
+                title="Buscar por título, código, autor o archivo"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-4 py-2.5 sm:py-2 bg-theme-surface border border-theme-border rounded-xl text-sm sm:text-xs text-theme-text placeholder-theme-text-muted focus:border-theme-accent outline-none"
+              />
+            </div>
+
+            <ViewModeToggle
+              mode={viewMode}
+              onChange={handleChangeViewMode}
+              ariaLabel="Modo de vista de proyectos"
             />
           </div>
 
@@ -244,6 +276,22 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
               </button>
             )}
           </div>
+        ) : viewMode === 'list' ? (
+          <ProjectListView
+            groups={filteredGroups}
+            activeFileName={currentProject?.fileName}
+            onOpen={handleOpen}
+            onDuplicate={handleDuplicate}
+            onDelete={handleDelete}
+            onManageParticipants={(grp) => {
+              setSelectedGroupForParticipants(grp);
+              setIsParticipantsModalOpen(true);
+            }}
+            onEditMetadata={(grp) => {
+              setSelectedGroupForEdit(grp);
+              setIsEditModalOpen(true);
+            }}
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {filteredGroups.map((group) => (

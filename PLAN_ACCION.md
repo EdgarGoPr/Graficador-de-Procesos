@@ -703,3 +703,21 @@
   3. En `useAuthStore.ts:196–200`: llamar `PresenceService.setLockEligibility(false)` + `PresenceService.syncLockState(null)` **antes** de liberar el candado anterior en `acquireCanvasLock`, cerrando la ventana de re-adquisición de `C` durante `C → A` (y en `sendPresencePing`, si el proyecto activo cambió durante el `await acquireLock`, liberar inmediatamente el candado obsoleto).
   4. Agregar test automático en `tests-client/frozenVersionsDiffA5.test.ts` ejecutando la secuencia exacta: **abrir A → listado → abrir B → listado → crear C → Ctrl+K a A** (con ping de presencia durante la transición `C → A`).
 - **Versionado previsto:** PATCH **`3.15.46`** (`V 03.15.46`) · `PST-194`.
+
+---
+
+## 6. Nuevos Desarrollos (En dos entregas separadas)
+
+### 6.1. Entrega 1 — Vista de Lista en Proyectos y Organigramas (`PST-195` · `V 3.16.0`)
+
+- **Estado:** ✅ **Implementado (`V 3.16.0`)** *(esperando confirmación del usuario antes de iniciar la Entrega 2)*.
+- **Archivos nuevos:**
+  - `src/utils/dashboardListView.ts`: persistencia segura en `localStorage` con fallback a `'cards'` (claves separadas `ps_projects_view_mode` y `ps_orgcharts_view_mode`), ordenamiento puro para Proyectos (`code`, `title`, `author`, `nodes`, `leadTime`, `updatedAt`) y Organigramas (`code`, `title`, `status`, `units`), y helpers de etiquetas/formato compartidos.
+  - `src/components/common/ViewModeToggle.tsx`: selector accesible «Tarjetas / Lista» (`role="group"`, `aria-label`, `aria-pressed`, operable con teclado).
+  - `src/components/dashboard/ProjectListView.tsx`: tabla densa de Proyectos (10 columnas exactas, filas `<= 56 px` en escritorio con `truncate` + `title`, ordenamiento por encabezados con flecha y `aria-sort`, clic en fila/título abre sin dispararse en botones de acción, `Abrir` visible + menú `⋯` con las mismas acciones y permisos que `ProjectCard`, indicador `N versiones` desplegable debajo con el mismo historial y botón `Cargar`, y vista compacta de 2 líneas en `< 768 px` sin scroll horizontal).
+  - `src/components/orgchart/OrgChartListView.tsx`: tabla densa de Organigramas (7 columnas exactas, filas `<= 56 px`, ordenamiento por código/nombre/estado/unidades con `aria-sort`, clic en fila/nombre abre sin dispararse en acciones, `Abrir` visible + menú `⋯` con las mismas acciones y permisos que las tarjetas, y vista compacta de 2 líneas en `< 768 px` sin scroll horizontal).
+  - `tests-client/dashboardListView.test.ts`: pruebas unitarias de `localStorage` seguro (incluido fallo silencioso), ordenamiento de Proyectos y Organigramas en ambos sentidos y conteo idéntico entre vistas.
+- **Archivos modificados (sin tocar `ProjectCard.tsx`, sin duplicar acciones/permisos y sin alterar endpoints ni candados):**
+  - `src/components/dashboard/ProjectDashboard.tsx`: agrega `ViewModeToggle` junto al buscador, conserva `searchTerm` y los mismos handlers (`handleOpen`, `handleDuplicate`, `handleDelete`, modales de participantes y edición) sin recargar datos del servidor al alternar vista, y renderiza `ProjectListView` o la grilla existente de `ProjectCard` (intacta).
+  - `src/components/orgchart/OrgChartDashboard.tsx`: agrega `ViewModeToggle` junto al buscador, reutiliza los mismos handlers (`handleOpen`, `duplicateOrgChart`, `handleExportJson`, `handleDelete`) y permisos (`canCreate`, `canDelete`), sin recargar al cambiar de vista, manteniendo intacta la grilla de tarjetas por defecto.
+- **Versionado previsto:** MINOR **`3.16.0`** (`V 03.16.00`) · `PST-195` (nueva funcionalidad retrocompatible `feat`).
