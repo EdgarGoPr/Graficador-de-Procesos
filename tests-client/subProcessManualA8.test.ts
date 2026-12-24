@@ -141,13 +141,109 @@ describe('A8 — Subprocesos detallados dentro del Manual', () => {
     const sub = sections[0];
     expect(sub.standardId).toBe('SUB-01');
     expect(sub.parentStepNumber).toBe('2');
-    expect(sub.sectionCode).toBe('4.2');
+    // Primer subproceso siempre es 4.1 aunque pertenezca al Paso 2 (Cierre Ajuste 7 · PST-182)
+    expect(sub.sectionCode).toBe('4.1');
     expect(sub.syntheticProject.nodes).toHaveLength(2);
     expect(sub.steps).toHaveLength(2);
     expect(sub.steps[0].hierarchicalStepNumber).toBe('2.1');
     expect(sub.steps[1].hierarchicalStepNumber).toBe('2.2');
     expect(sub.steps[1].title).toBe('Aplicar 5 Porqués y definir acción');
     expect(sub.steps[1].description).toContain('causa raíz');
+  });
+
+  it('numera múltiples subprocesos correlativamente 4.1, 4.2 conservando el paso padre y usa "Sin definir" si el título está vacío (PST-182)', () => {
+    const project = createBaseProject(
+      [
+        {
+          id: 'n_ini',
+          type: 'StartEvent',
+          position: { x: 80, y: 80 },
+          data: {
+            standardId: 'INI-01',
+            title: 'Inicio',
+            description: '',
+            nodeType: 'StartEvent',
+            laneId: 'lane_1',
+            itSystem: 'SGC',
+            legalFramework: '',
+            inputs: [],
+            outputs: [],
+            operationalRisks: [],
+            tags: []
+          }
+        },
+        {
+          id: 'n_sub1',
+          type: 'SubProcess',
+          position: { x: 260, y: 80 },
+          data: {
+            standardId: 'SUB-01',
+            title: '',
+            description: '',
+            nodeType: 'SubProcess',
+            laneId: 'lane_1',
+            itSystem: 'SGC',
+            legalFramework: '',
+            inputs: [],
+            outputs: [],
+            operationalRisks: [],
+            tags: [],
+            subProcessSteps: [
+              { id: 's1', stepNumber: 1, title: 'Paso interno 1', description: '', role: 'Calidad', system: 'SGC', duration: 'P1D' }
+            ]
+          }
+        },
+        {
+          id: 'n_tsk',
+          type: 'UserTask',
+          position: { x: 440, y: 80 },
+          data: {
+            standardId: 'TSK-01',
+            title: 'Validar cierre',
+            description: '',
+            nodeType: 'UserTask',
+            laneId: 'lane_1',
+            itSystem: 'SGC',
+            legalFramework: '',
+            inputs: [],
+            outputs: [],
+            operationalRisks: [],
+            tags: []
+          }
+        },
+        {
+          id: 'n_sub2',
+          type: 'SubProcess',
+          position: { x: 620, y: 80 },
+          data: {
+            standardId: 'SUB-02',
+            title: 'Seguimiento posterior',
+            description: '',
+            nodeType: 'SubProcess',
+            laneId: 'lane_1',
+            itSystem: 'SGC',
+            legalFramework: '',
+            inputs: [],
+            outputs: [],
+            operationalRisks: [],
+            tags: [],
+            subProcessSteps: [
+              { id: 's2', stepNumber: 1, title: 'Auditar eficacia', description: '', role: 'Calidad', system: 'SGC', duration: 'P1D' }
+            ]
+          }
+        }
+      ],
+      [
+        { id: 'e1', source: 'n_ini', target: 'n_sub1', type: 'sequenceFlow', data: { id: 'e1', source: 'n_ini', target: 'n_sub1' } },
+        { id: 'e2', source: 'n_sub1', target: 'n_tsk', type: 'sequenceFlow', data: { id: 'e2', source: 'n_sub1', target: 'n_tsk' } },
+        { id: 'e3', source: 'n_tsk', target: 'n_sub2', type: 'sequenceFlow', data: { id: 'e3', source: 'n_tsk', target: 'n_sub2' } }
+      ]
+    );
+
+    const sections = extractSubProcessManualSections(project);
+    expect(sections).toHaveLength(2);
+    expect(sections[0]).toMatchObject({ sectionCode: '4.1', parentStepNumber: '2', standardId: 'SUB-01', title: 'Sin definir' });
+    expect(sections[1]).toMatchObject({ sectionCode: '4.2', parentStepNumber: '4', standardId: 'SUB-02', title: 'Seguimiento posterior' });
   });
 
   it('soporta subprocesos cargados mediante subProcessSteps cuando no hay subProcessCanvas', () => {

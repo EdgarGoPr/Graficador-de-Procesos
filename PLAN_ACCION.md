@@ -91,7 +91,7 @@
 | **2** | 4 | `C4` / `E1` (`PST-176`, `PST-177`) | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | ✅ **Implementado (`V 3.15.32`)** |
 | **2** | 5 | `C5` (`PST-178`) | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | ✅ **Implementado (`V 3.15.33`)** |
 | **2** | 6 | `C6` (`PST-179`, `PST-180`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.35`)** |
-| **2** | 7 | `A7` (`PST-181`) | Incorporar matriz de riesgos en Manual PDF y alinear secciones/orden PDF y Word | ✅ **Implementado (`V 3.15.36`)** |
+| **2** | 7 | `A7` (`PST-181`, `PST-182`) | Incorporar matriz de riesgos en Manual PDF y alinear secciones/orden PDF y Word | ✅ **Implementado (`V 3.15.37`)** |
 | **3** | 8 | `A9` | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | Pendiente |
 | **3** | 9 | `U9` | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | Pendiente |
 | **3** | 10 | `U6` | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | Pendiente |
@@ -366,3 +366,20 @@
   - `docxExportService.ts`: únicamente descarga del Manual Word (`.docx`).
   - No modifica la vista previa (`TechnicalReportView.tsx`), lienzo, SVG, PNG, PDF multi-hoja, BPMN XML ni proyectos guardados.
 - **Versionado previsto:** PATCH **`3.15.36`** (`V 03.15.36`) · `PST-181`.
+
+#### 5.8.1. Cierre Ajuste 7 — Numeración correlativa de subprocesos (`4.1`, `4.2`…), título unificado «Sin definir» y encabezado no huérfano en PDF (`A7`, `A8` · `PST-182` · `V 3.15.37`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.37`)**.
+- **Causas confirmadas en el código:**
+  1. **Subproceso numerado `4.2` sin `4.1` (`src/services/pdfFullManualExportService.ts:517`):** `extractSubProcessManualSections` asignaba `sectionCode: \`4.${stepNum}\`` usando el número de paso principal (`2` para `SUB-01` en `PRC-5355`) en lugar de un contador correlativo propio de subprocesos. Como tanto el PDF (`L1018`) como el Word (`docxExportService.ts:368`) usan `subSec.sectionCode`, ambos emitían `4.2`.
+  2. **Títulos vacíos inconsistentes (`SUB-01`, `TMR-01`):**
+     - `pdfFullManualExportService.ts:981` imprimía `PASO ${step.stepNumber} [${step.standardId}] — ${step.title}` sin fallback → `"PASO 2 [SUB-01] — "`.
+     - `raciCalculator.ts:98` usaba `data?.title || 'Actividad sin título'` (visible en RACI de pantalla, PDF, Word y Excel).
+     - `docxExportService.ts:346` usaba `step.title || 'Actividad'`.
+  3. **Encabezado del subproceso huérfano al final de página en PDF (`pdfFullManualExportService.ts:639, 1017–1045`):** `drawSectionHeading` solo validaba `ensureSpace(16)` (altura de la barra del título) antes de saber si el diagrama interno o la primera tarjeta de actividad entraban en la misma página.
+- **Cambio mínimo propuesto (sin tocar matriz de riesgos, orden de las 8 secciones ni datos guardados):**
+  1. **`extractSubProcessManualSections` (`pdfFullManualExportService.ts:440–530`):** usar un contador correlativo propio por nivel (`1, 2, 3…`, o `4.1.1` si hubiera subproceso anidado) para `sectionCode` (`4.1`, `4.2`…), conservando `parentStepNumber` (p. ej. `Paso 2 · SUB-01`) y la numeración jerárquica de pasos internos (`2.1`, `2.2`…).
+  2. **Texto único `Sin definir` para títulos vacíos:** unificar en `pdfFullManualExportService.ts:981` (paso a paso), `pdfFullManualExportService.ts:520` (título de subproceso), `docxExportService.ts:346` (paso a paso Word) y `raciCalculator.ts:98` (Matriz RACI).
+  3. **Anti-huérfano de subproceso en PDF (`pdfFullManualExportService.ts:1017–1045`):** antes de `drawSectionHeading(subSec.sectionCode, ...)`, calcular la altura de título + descripción + diagrama interno (o primera tarjeta de actividad si no hay diagrama) y llamar a `ensureSpace(...)` para que título y contenido pasen juntos a la página siguiente cuando no entren en la actual.
+  4. Actualizar `tests-client/subProcessManualA8.test.ts` y ampliar `tests-client/pdfTableLayoutC5.test.ts` verificando `4.1` con `(Paso 2 · SUB-01)`, `'Sin definir'` en PDF/Word/RACI y salto conjunto del encabezado con su diagrama.
+- **Versionado previsto:** PATCH **`3.15.37`** (`V 03.15.37`) · `PST-182`.

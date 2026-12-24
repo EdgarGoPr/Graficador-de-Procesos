@@ -94,7 +94,7 @@ export function computeRaciMatrix(
     });
 
     const standardId = data?.standardId || `TSK-${idx + 1}`;
-    const title = data?.title || 'Actividad sin título';
+    const title = (data?.title || '').trim() || 'Sin definir';
 
     if (roles.length > 0 && accountableCount !== 1) {
       accountableWarnings.push({

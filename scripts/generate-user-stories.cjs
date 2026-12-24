@@ -1626,6 +1626,15 @@ function generateExcel() {
       criteriosAceptacion: '1. computeRiskTableColumns y pdfFullManualExportService renderizan la Sección 7 (Matriz de Riesgos Operativos) con 6 columnas exactas (ID, Actividad, Riesgo, Probabilidad, Impacto, Control Mitigante) en español sin inventar valores.\n2. Manual PDF y Manual Word (.docx) comparten exactamente las mismas 8 secciones (1..8) en el mismo orden, ubicando subprocesos como 4.1, 4.2... dentro de la Sección 4.\n3. En No Conformidades, RSK-01 y su control mitigante aparecen en ambos documentos.\n4. Validado en tests-client/pdfTableLayoutC5.test.ts, missingDataC4.test.ts y processMetricsC6.test.ts (V 03.15.36).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-182',
+      modulo: 'Manual PDF, Word y Matriz RACI — Subprocesos y Títulos (A7, A8)',
+      titulo: 'Numeración correlativa 4.1/4.2 de subprocesos, texto único «Sin definir» y salto conjunto en PDF',
+      historiaUsuario: 'Como analista de procesos, quiero que los subprocesos en PDF y Word se numeren correlativamente desde 4.1 conservando la referencia al paso principal, que los elementos sin título muestren siempre «Sin definir» y que el título de un subproceso no quede huérfano al final de una página del PDF.',
+      criteriosAceptacion: '1. extractSubProcessManualSections asigna 4.1, 4.2... con contador propio conservando (Paso N · SUB-XX) tanto en PDF como en Word.\n2. Paso a paso PDF, Word y Matriz RACI (pantalla/PDF/Word/Excel) muestran "Sin definir" en nodos sin título (como SUB-01 y TMR-01).\n3. En el Manual PDF, el encabezado del subproceso reserva espacio conjunto para título + descripción + diagrama/primera ficha para no quedar huérfano.\n4. Validado en tests-client/subProcessManualA8.test.ts y tests-client/pdfTableLayoutC5.test.ts (V 03.15.37).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -345,7 +345,8 @@ export async function buildDocxManualPackage(
   const activityRows = report.chronologicalSteps.map((step) => {
     const matched = stepNodeMap.get(step.standardId);
     const desc = matched?.data?.description?.trim();
-    const labelText = desc ? `${step.title || 'Actividad'}\n${desc}` : (step.title || 'Actividad');
+    const safeTitle = (step.title || '').trim() || 'Sin definir';
+    const labelText = desc ? `${safeTitle}\n${desc}` : safeTitle;
     return [
       `${step.stepNumber} (${step.standardId})`,
       labelText,

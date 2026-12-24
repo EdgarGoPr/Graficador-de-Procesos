@@ -424,7 +424,8 @@ export function extractSubProcessManualSections(project: ProcessProjectFile): Su
     nodes: Node<BpmnNodeData>[],
     edges: Edge<SequenceFlowData>[],
     pools: PoolDefinition[],
-    parentPrefix: string
+    parentPrefix: string,
+    sectionPrefix: string
   ) => {
     const report = generateTechnicalReport(project.documentControl, nodes, edges, pools);
     const subNodes = nodes.filter(isSubProcessNode);
@@ -453,6 +454,7 @@ export function extractSubProcessManualSections(project: ProcessProjectFile): Su
       orderedSubs.push({ node: sub, stepNum });
     }
 
+    let sectionSeq = 0;
     for (const { node: subNode, stepNum } of orderedSubs) {
       if (visited.has(subNode.id)) continue;
       visited.add(subNode.id);
@@ -461,11 +463,14 @@ export function extractSubProcessManualSections(project: ProcessProjectFile): Su
       const innerFunctional = innerNodes.filter(isFunctionalProcessNode);
       if (innerFunctional.length === 0) continue;
 
+      sectionSeq++;
+      const sectionCode = `${sectionPrefix}.${sectionSeq}`;
+
       const syntheticProject: ProcessProjectFile = {
         ...project,
         documentControl: {
           ...project.documentControl,
-          documentTitle: subNode.data?.title || subNode.data?.standardId || 'Subproceso'
+          documentTitle: subNode.data?.title?.trim() || subNode.data?.standardId || 'Subproceso'
         },
         pools: innerPools,
         nodes: innerNodes,
@@ -489,7 +494,7 @@ export function extractSubProcessManualSections(project: ProcessProjectFile): Su
               return {
                 hierarchicalStepNumber: `${stepNum}.${idx + 1}`,
                 standardId: s.standardId,
-                title: s.title || matched?.data?.title || `Actividad ${idx + 1}`,
+                title: (s.title || matched?.data?.title || '').trim() || 'Sin definir',
                 description: (matched?.data?.description || '').trim(),
                 role: s.role,
                 lane: s.lane,
@@ -504,7 +509,7 @@ export function extractSubProcessManualSections(project: ProcessProjectFile): Su
           : fallbackSteps.map((s, idx) => ({
               hierarchicalStepNumber: `${stepNum}.${idx + 1}`,
               standardId: `${subNode.data?.standardId || 'SUB'}-STP-${String(idx + 1).padStart(2, '0')}`,
-              title: s.title || `Paso ${idx + 1}`,
+              title: (s.title || '').trim() || 'Sin definir',
               description: (s.description || '').trim(),
               role: s.role || 'Sin definir',
               lane: subNode.data?.laneName || 'General',
@@ -516,21 +521,21 @@ export function extractSubProcessManualSections(project: ProcessProjectFile): Su
             }));
 
       sections.push({
-        sectionCode: `4.${stepNum}`,
+        sectionCode,
         parentStepNumber: stepNum,
         nodeId: subNode.id,
         standardId: subNode.data?.standardId || 'SUB',
-        title: subNode.data?.title || subNode.data?.standardId || 'Subproceso',
+        title: subNode.data?.title?.trim() || 'Sin definir',
         description: (subNode.data?.description || '').trim(),
         syntheticProject,
         steps
       });
 
-      collectFromGraph(innerNodes, innerEdges, innerPools, stepNum);
+      collectFromGraph(innerNodes, innerEdges, innerPools, stepNum, sectionCode);
     }
   };
 
-  collectFromGraph(project.nodes || [], project.edges || [], project.pools || [], '');
+  collectFromGraph(project.nodes || [], project.edges || [], project.pools || [], '', '4');
   return sections;
 }
 
@@ -978,7 +983,8 @@ export async function exportFullStandardizedManualPdf(
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.5);
     pdf.setTextColor(2, 132, 199);
-    pdf.text(`PASO ${step.stepNumber} [${step.standardId}] — ${step.title}`, marginX + 3, cursorY + 5);
+    const stepTitleText = (step.title || '').trim() || 'Sin definir';
+    pdf.text(`PASO ${step.stepNumber} [${step.standardId}] — ${stepTitleText}`, marginX + 3, cursorY + 5);
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
@@ -1017,6 +1023,30 @@ export async function exportFullStandardizedManualPdf(
   // SECCIÓN 4.X: SUBPROCESOS DETALLADOS (DIAGRAMA + ACTIVIDADES JERÁRQUICAS, A8)
   // ==========================================================================
   for (const subSec of subProcessSections) {
+    const subDiagramUrl = subProcessDiagrams.get(subSec.nodeId);
+    let diagramDrawW = 0;
+    let diagramDrawH = 0;
+    if (subDiagramUrl) {
+      try {
+        const imgProps = pdf.getImageProperties(subDiagramUrl);
+        const maxW = contentWidth;
+        const maxH = 85;
+        const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height);
+        diagramDrawW = imgProps.width * ratio;
+        diagramDrawH = imgProps.height * ratio;
+      } catch {
+        diagramDrawH = 0;
+      }
+    }
+
+    // Evitar encabezado huérfano: asegurar que el título y su contenido inicial pasen juntos a la página siguiente
+    const descLinesCount = subSec.description
+      ? (pdf.splitTextToSize(sanitizePdfText(subSec.description), getContentWidth() - 2) as string[]).length
+      : 0;
+    const descBlockMm = descLinesCount > 0 ? descLinesCount * 4.5 + 2 : 0;
+    const firstContentMm = diagramDrawH > 0 ? diagramDrawH + 10 : 30;
+    ensureSpace(16 + descBlockMm + firstContentMm);
+
     drawSectionHeading(
       subSec.sectionCode,
       `Subproceso (Paso ${subSec.parentStepNumber} · ${sanitizePdfText(subSec.standardId)}): ${sanitizePdfText(subSec.title)}`
@@ -1026,23 +1056,19 @@ export async function exportFullStandardizedManualPdf(
       drawParagraph(subSec.description, 8.5);
     }
 
-    const subDiagramUrl = subProcessDiagrams.get(subSec.nodeId);
     if (subDiagramUrl) {
       try {
-        const imgProps = pdf.getImageProperties(subDiagramUrl);
-        const maxW = contentWidth;
-        const maxH = 85;
-        const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height);
-        const drawW = imgProps.width * ratio;
-        const drawH = imgProps.height * ratio;
-
-        ensureSpace(drawH + 10);
-        pdf.setFillColor(255, 255, 255);
-        pdf.setDrawColor(203, 213, 225);
-        pdf.roundedRect(marginX, cursorY, contentWidth, drawH + 6, 1.5, 1.5, 'FD');
-        const offsetX = marginX + (contentWidth - drawW) / 2;
-        embedDiagramImageInPdf(pdf, subDiagramUrl, offsetX, cursorY + 3, drawW, drawH);
-        cursorY += drawH + 8;
+        if (diagramDrawW > 0 && diagramDrawH > 0) {
+          ensureSpace(diagramDrawH + 10);
+          pdf.setFillColor(255, 255, 255);
+          pdf.setDrawColor(203, 213, 225);
+          pdf.roundedRect(marginX, cursorY, contentWidth, diagramDrawH + 6, 1.5, 1.5, 'FD');
+          const offsetX = marginX + (contentWidth - diagramDrawW) / 2;
+          embedDiagramImageInPdf(pdf, subDiagramUrl, offsetX, cursorY + 3, diagramDrawW, diagramDrawH);
+          cursorY += diagramDrawH + 8;
+        } else {
+          drawParagraph('Diagrama interno del subproceso disponible en el lienzo interactivo.', 8);
+        }
       } catch {
         drawParagraph('Diagrama interno del subproceso disponible en el lienzo interactivo.', 8);
       }

@@ -1,5 +1,15 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.37 – Cierre Ajuste 7: Subprocesos Correlativos (`4.1`, `4.2`…), Título Unificado «Sin definir» y Encabezado No Huérfano en PDF (`A7`, `A8` · 2026-12-24) · `PST-182`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 7 tras validación en producción de `V 03.15.36`).
+
+**Qué cambió**
+- **Numeración correlativa propia para subprocesos (`src/services/pdfFullManualExportService.ts`):** `extractSubProcessManualSections` usa un contador correlativo independiente (`4.1`, `4.2`…; `4.1.1` si hay anidación) en lugar del número de paso principal, conservando `(Paso 2 · SUB-01)` y la numeración jerárquica de pasos internos (`2.1`, `2.2`…) tanto en PDF como en Word.
+- **Texto único `Sin definir` para elementos sin título (`pdfFullManualExportService.ts`, `docxExportService.ts`, `raciCalculator.ts`):** unifica el fallback para nodos sin título (como `SUB-01` o `TMR-01`) en el paso a paso del PDF (`PASO 2 [SUB-01] — Sin definir`), en Word y en la Matriz RACI (reemplazando `Actividad sin título` y títulos vacíos).
+- **Anti-huérfano de encabezados de subproceso en Manual PDF (`pdfFullManualExportService.ts`):** antes de dibujar `4.X. Subproceso…`, reserva espacio conjunto para el título + descripción + diagrama interno (o primera actividad interna), pasando título y contenido juntos a la página siguiente cuando no entran al final de la hoja.
+- **Tests (`tests-client/subProcessManualA8.test.ts`, `tests-client/pdfTableLayoutC5.test.ts`):** cobertura para numeración `4.1`/`4.2` con `(Paso 2 · SUB-01)` y unificación de `Sin definir` en PDF y Word.
+
 ## 3.15.36 – Matriz de Riesgos en Manual PDF y Secciones Unificadas (1 a 8) entre PDF y Word (`A7` · 2026-12-24) · `PST-181`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 7 del diagnóstico QA del 24/12/2026).

@@ -512,4 +512,72 @@ describe('C5 · Helpers de Diagramación Tabular para Manual PDF', () => {
     expect(docxHtml).toContain('Seguimiento semanal en comité de calidad');
     expect(docxHtml).toContain('<td><p>Media</p></td><td><p>Alto</p></td>');
   });
+
+  it('muestra "Sin definir" para SUB-01/TMR-01 sin título en paso a paso y RACI (PDF y Word) y numera el primer subproceso como 4.1 (PST-182)', async () => {
+    const project = buildMultiAreaProject(1);
+    project.nodes = [
+      project.nodes[0],
+      {
+        id: 'sub_untitled',
+        type: 'SubProcess',
+        position: { x: 260, y: 100 },
+        data: {
+          standardId: 'SUB-01',
+          title: '',
+          description: '',
+          nodeType: 'SubProcess',
+          laneId: 'lane_1',
+          laneName: 'Área Funcional Número 1',
+          roleName: 'Gerencia Área 1',
+          itSystem: 'ERP',
+          legalFramework: '',
+          inputs: [],
+          outputs: [],
+          operationalRisks: [],
+          subProcessSteps: [
+            { id: 'st1', stepNumber: 1, title: 'Ejecutar análisis', description: '', role: 'Analista', system: 'ERP', duration: 'P1D' }
+          ]
+        }
+      },
+      {
+        id: 'tmr_untitled',
+        type: 'TimerBoundaryEvent',
+        position: { x: 460, y: 100 },
+        data: {
+          standardId: 'TMR-01',
+          title: '',
+          description: '',
+          nodeType: 'TimerBoundaryEvent',
+          laneId: 'lane_1',
+          laneName: 'Área Funcional Número 1',
+          roleName: 'Gerencia Área 1',
+          itSystem: '',
+          legalFramework: '',
+          inputs: [],
+          outputs: [],
+          operationalRisks: []
+        }
+      }
+    ];
+    project.edges = [
+      { id: 'e1', source: 'ini', target: 'sub_untitled', type: 'sequenceFlow', data: { id: 'e1', source: 'ini', target: 'sub_untitled' } },
+      { id: 'e2', source: 'sub_untitled', target: 'tmr_untitled', type: 'sequenceFlow', data: { id: 'e2', source: 'sub_untitled', target: 'tmr_untitled' } }
+    ];
+
+    pdfSpyLog.texts = [];
+    await exportFullStandardizedManualPdf(project);
+    const pdfBlob = pdfSpyLog.texts.join('\n');
+
+    expect(pdfBlob).toContain('PASO 2 [SUB-01] — Sin definir');
+    expect(pdfBlob).toContain('PASO 3 [TMR-01] — Sin definir');
+    expect(pdfBlob).toContain('4.1. SUBPROCESO (PASO 2 · SUB-01): SIN DEFINIR');
+    expect(pdfBlob).not.toContain('4.2. SUBPROCESO');
+    expect(pdfBlob).not.toContain('Actividad sin título');
+
+    const docxBytes = await buildDocxManualPackage(project);
+    const docxHtml = (await mammoth.convertToHtml({ buffer: Buffer.from(docxBytes) })).value;
+    expect(docxHtml).toContain('4.1 Subproceso (Paso 2 · SUB-01): Sin definir');
+    expect(docxHtml).not.toContain('4.2 Subproceso');
+    expect(docxHtml).not.toContain('Actividad sin título');
+  });
 });
