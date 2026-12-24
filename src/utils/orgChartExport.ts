@@ -12,6 +12,42 @@ const ORG_STATUS_LABEL_MAP: Record<OrgChartStatus, string> = {
   EFFECTIVE: 'Vigente'
 };
 
+export const ORG_UNIT_CODE_BADGE_CLASS =
+  'inline-flex items-center whitespace-nowrap leading-none px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 mt-0.5';
+
+export interface OrgUnitCardVisualState {
+  showSelected: boolean;
+  borderColor?: string;
+  cardClassName: string;
+}
+
+/**
+ * Resuelve las clases y borde de la tarjeta de unidad en pantalla vs exportación PNG (U9).
+ * Al exportar PNG elimina recuadro/anillo de selección, hover y transiciones CSS para que
+ * el resultado sea idéntico con o sin unidad seleccionada.
+ */
+export function resolveOrgUnitCardVisualState(params: {
+  selected: boolean;
+  isExporting: boolean;
+  isStaff: boolean;
+  accent: string;
+}): OrgUnitCardVisualState {
+  const showSelected = Boolean(params.selected && !params.isExporting);
+  const transitionClass = params.isExporting ? 'transition-none' : 'transition-all';
+  const stateClasses = params.isExporting
+    ? 'border-theme-border'
+    : showSelected
+      ? 'ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl'
+      : 'border-theme-border hover:border-theme-accent/50';
+  const staffClass = params.isStaff ? ' border-dashed' : '';
+
+  return {
+    showSelected,
+    borderColor: showSelected ? params.accent : undefined,
+    cardClassName: `relative rounded-xl bg-theme-surface border-2 ${transitionClass} shadow-lg select-none overflow-visible ${stateClasses}${staffClass}`
+  };
+}
+
 export interface OrgChartPngHeaderInfo {
   title: string;
   subtitle: string;

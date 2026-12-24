@@ -2,6 +2,7 @@ import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Briefcase, Building2, ExternalLink, GitFork, Plus, ShieldCheck, Users } from 'lucide-react';
 import type { OrgChartLayoutDirection, OrgChartNode, OrgUnitKind } from '../../types/orgChart';
+import { ORG_UNIT_CODE_BADGE_CLASS, resolveOrgUnitCardVisualState } from '../../utils/orgChartExport';
 
 export interface OrgUnitFlowNodeData extends Record<string, unknown> {
   orgNode: OrgChartNode;
@@ -28,9 +29,14 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
   const d = data as OrgUnitFlowNodeData;
   const node = d.orgNode;
   const isExporting = Boolean(d.exportingPng);
-  const showSelected = Boolean(selected && !isExporting);
   const accent = node.colorHex || (node.isStaff || node.unitKind === 'STAFF' ? '#8B5CF6' : '#0284C7');
   const isStaff = Boolean(node.isStaff || node.unitKind === 'STAFF');
+  const { showSelected, borderColor, cardClassName } = resolveOrgUnitCardVisualState({
+    selected: Boolean(selected),
+    isExporting,
+    isStaff,
+    accent
+  });
   const isLR = d.direction === 'LR';
   const roleLabel = node.roleTitle?.trim() || KIND_LABELS[node.unitKind] || '';
   const holderLabel = node.holderName?.trim() || 'Sin titular';
@@ -44,10 +50,9 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
       style={{
         width: 240,
         minHeight: 124,
-        borderColor: showSelected ? accent : undefined
+        borderColor
       }}
-      className={`relative rounded-xl bg-theme-surface border-2 transition-all shadow-lg select-none overflow-visible ${showSelected ? 'ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl' : 'border-theme-border hover:border-theme-accent/50'
-        } ${isStaff ? 'border-dashed' : ''}`}
+      className={cardClassName}
     >
       {/* Top color bar */}
       <div style={{ backgroundColor: accent }} className="h-1.5 w-full rounded-t-[10px]" />
@@ -88,7 +93,7 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
           <div className="flex items-start gap-1.5 min-w-0 flex-1">
             <span
               style={{ color: accent, borderColor: `${accent}55`, backgroundColor: `${accent}18` }}
-              className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 mt-0.5"
+              className={ORG_UNIT_CODE_BADGE_CLASS}
             >
               {node.code || 'UO'}
             </span>
@@ -111,7 +116,7 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
           {d.linkedProcessCount > 0 && (
             <span
               title={`${d.linkedProcessCount} proceso(s) vinculado(s)`}
-              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-bold flex items-center gap-0.5 shrink-0 mt-0.5"
+              className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-bold inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap leading-none mt-0.5"
             >
               <GitFork className="w-2.5 h-2.5" />
               {d.linkedProcessCount}
@@ -143,7 +148,7 @@ export const OrgUnitNode: React.FC<NodeProps> = ({ data, selected }) => {
             </span>
           </span>
           {typeof node.headcount === 'number' && node.headcount > 0 && (
-            <span className="text-[10px] font-mono shrink-0 flex items-center gap-0.5">
+            <span className="text-[10px] font-mono shrink-0 whitespace-nowrap flex items-center gap-0.5">
               <Users className="w-3 h-3" />
               {node.headcount}
             </span>

@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.40 – PNG de Organigrama sin Recuadro de Selección y con Códigos en Una Sola Línea (`U9` · 2026-12-24) · `PST-185`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 9 del diagnóstico QA del 24/12/2026 — Etapa 3).
+
+**Qué cambió**
+- **Exportación PNG limpia sin recuadro de selección ni transiciones a medio terminar (`src/components/orgchart/OrgChartEditor.tsx`, `src/components/orgchart/OrgUnitNode.tsx`, `src/utils/orgChartExport.ts`):** al exportar PNG se aplica `.ps-export-stage` sobre el contenedor del lienzo (cortando transiciones, animaciones y `outline`), se quita el foco activo (`blur()`) y `resolveOrgUnitCardVisualState` fuerza `transition-none` sin borde acentuado, anillo `ring-2` ni estado `hover` durante la captura. El PNG resulta visualmente idéntico haya o no una unidad seleccionada (y conserva la selección en pantalla al terminar).
+- **Códigos de unidad siempre en una sola línea sin desborde (`src/components/orgchart/OrgUnitNode.tsx`, `src/components/orgchart/OrgChartEditor.tsx`):** `ORG_UNIT_CODE_BADGE_CLASS` agrega `inline-flex items-center whitespace-nowrap leading-none` a la etiqueta del código (`UO-02`, `STF-01`, `CRG-01`…), se añade `whitespace-nowrap` a las píldoras de procesos vinculados y dotación, y `handleExportPng` embebe las fuentes `woff2` con `getFontEmbedCSS` + `skipAutoScale: true` para evitar diferencias de métricas monoespaciadas en `html-to-image`.
+- **Tests (`tests-client/orgChartExportU9.test.ts`):** cobertura para paridad visual con/sin selección durante exportación PNG y una sola línea en etiquetas de código.
+
 ## 3.15.39 – Cierre Ajuste 8: Margen Propio para Etiquetas de Carril y Color Real por Carril en PDF Multi-Hoja (`A9` · 2026-12-24) · `PST-184`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 8 tras validación en producción de `V 03.15.38`).

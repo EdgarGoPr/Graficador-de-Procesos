@@ -1653,6 +1653,15 @@ function generateExcel() {
       criteriosAceptacion: '1. computePosterTiles reserva un margen izquierdo dedicado (8 mm) descontado del ancho útil antes de calcular cortes y escala cuando hay > 1 columna, manteniendo exactamente el mismo mmPerPixel en todas las hojas (A4 horizontal/vertical, A3 y 2/3/4 columnas) y sin descontar en 1 hoja o 1 columna.\n2. drawTileLaneOverlays confina todas las etiquetas al corredor izquierdo [marginMm .. diagramXMm - 1.5], sin superponerse nunca con tarjetas, rombos o textos del diagrama ni en alturas < 24 mm.\n3. resolvePoolLaneColorHex toma customHeaderBgColor || customBgColor || customBorderColor || "#38BDF8", reflejando en cada franja el color propio del encabezado de la hoja 1.\n4. Se preserva todo lo aprobado (sin hojas vacías, sin duplicar en col 1, foliado correlativo, guías de unión, fondo blanco, membrete, pie y PNG intacto). Validado en tests-client/pdfPosterTiling.test.ts (V 03.15.39).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-185',
+      modulo: 'Organigramas — Exportación PNG (U9)',
+      titulo: 'PNG del organigrama sin recuadro de selección y códigos de unidad en una sola línea',
+      historiaUsuario: 'Como analista organizacional, quiero que al exportar un organigrama a PNG no aparezca el recuadro ni el anillo de la unidad seleccionada y que códigos como UO-02 o STF-01 se muestren completos en una sola línea dentro de su etiqueta.',
+      criteriosAceptacion: '1. Al exportar PNG, OrgChartEditor aplica .ps-export-stage (transition: none !important; outline: none !important) y quita foco activo antes de capturar.\n2. resolveOrgUnitCardVisualState en OrgUnitNode suprime borde acentuado, anillo ring-2, shadow-xl, hover y transition-all durante la exportación, generando el mismo PNG con o sin unidad seleccionada.\n3. ORG_UNIT_CODE_BADGE_CLASS fuerza inline-flex items-center whitespace-nowrap leading-none en los códigos y toCanvas embebe fuentes woff2 (getFontEmbedCSS + skipAutoScale), evitando cortes "UO-" / "02" y desbordes.\n4. Validado en tests-client/orgChartExportU9.test.ts (V 03.15.40).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

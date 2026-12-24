@@ -13,7 +13,7 @@ import {
   type Node,
   type NodeChange
 } from '@xyflow/react';
-import { toCanvas } from 'html-to-image';
+import { getFontEmbedCSS, toCanvas } from 'html-to-image';
 import {
   ArrowDownUp,
   ArrowLeft,
@@ -68,6 +68,7 @@ import { OrgChartQualityModal } from './OrgChartQualityModal';
 import { OrgUnitNode, type OrgUnitFlowNodeData } from './OrgUnitNode';
 
 const ORG_NODE_TYPES = { orgUnit: OrgUnitNode };
+let cachedOrgFontCss: string | null = null;
 
 function buildRoundedOrthoPath(points: Array<{ x: number; y: number }>, radius = 8): string {
   if (points.length < 2) return '';
@@ -520,9 +521,13 @@ const OrgChartEditorInner: React.FC = () => {
     const viewport = stageRef.current?.querySelector('.react-flow__viewport') as HTMLElement | null;
     if (!viewport || currentOrgChart.nodes.length === 0) return;
 
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
     setIsExportingPng(true);
     try {
-      // Esperar 2 frames para quitar borde de selección, botones "+" y truncamientos antes de capturar (U9)
+      // Esperar 2 frames sin transiciones (.ps-export-stage) para quitar selección, botones "+" y truncamientos antes de capturar (U9)
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       );
@@ -545,10 +550,21 @@ const OrgChartEditorInner: React.FC = () => {
       const bg =
         getComputedStyle(document.documentElement).getPropertyValue('--theme-canvas-bg').trim() || '#0f172a';
 
+      if (cachedOrgFontCss === null) {
+        try {
+          cachedOrgFontCss = await getFontEmbedCSS(viewport, { preferredFontFormat: 'woff2' });
+        } catch {
+          cachedOrgFontCss = '';
+        }
+      }
+
       const diagramCanvas = await toCanvas(viewport, {
         width: bounds.width,
         height: bounds.height,
         pixelRatio: safe.scale,
+        skipAutoScale: true,
+        preferredFontFormat: 'woff2',
+        ...(cachedOrgFontCss ? { fontEmbedCSS: cachedOrgFontCss } : {}),
         backgroundColor: bg,
         style: {
           width: `${bounds.width}px`,
@@ -972,7 +988,11 @@ const OrgChartEditorInner: React.FC = () => {
 
       {/* Main split: Canvas + Right properties */}
       <div className="flex-1 flex overflow-hidden relative">
-        <div ref={stageRef} className="flex-1 h-full relative" style={{ backgroundColor: 'var(--theme-canvas-bg)' }}>
+        <div
+          ref={stageRef}
+          className={`flex-1 h-full relative ${isExportingPng ? 'ps-export-stage' : ''}`}
+          style={{ backgroundColor: 'var(--theme-canvas-bg)' }}
+        >
           <ReactFlow
             nodes={flowNodes}
             edges={flowEdges}

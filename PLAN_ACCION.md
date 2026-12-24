@@ -92,8 +92,8 @@
 | **2** | 5 | `C5` (`PST-178`) | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | ✅ **Implementado (`V 3.15.33`)** |
 | **2** | 6 | `C6` (`PST-179`, `PST-180`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.35`)** |
 | **2** | 7 | `A7` (`PST-181`, `PST-182`) | Incorporar matriz de riesgos en Manual PDF y alinear secciones/orden PDF y Word | ✅ **Implementado (`V 3.15.37`)** |
-| **3** | 8 | `A9` (`PST-183`) | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | ✅ **Implementado (`V 3.15.38`)** |
-| **3** | 9 | `U9` | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | Pendiente |
+| **3** | 8 | `A9` (`PST-183`, `PST-184`) | PDF multi-hoja: descartar hojas sin figuras/conectores, margen propio de carril y color real | ✅ **Implementado (`V 3.15.39`)** |
+| **3** | 9 | `U9` (`PST-185`) | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | ✅ **Implementado (`V 3.15.40`)** |
 | **3** | 10 | `U6` | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | Pendiente |
 | **4** | 11 | Nuevo | Modal «Nuevo Proyecto» desplazable en pantallas bajas (`862×535` y `390×844`) | Pendiente |
 | **4** | 12 | Nuevo | Z-index del menú Herramientas por encima del panel inferior en `862 px` | Pendiente |
@@ -439,3 +439,34 @@
   4. **Tests unitarios (`tests-client/pdfPosterTiling.test.ts`):**
      - Verificar que el margen `[marginMm, diagramXMm)` nunca se superpone con el diagrama, que `mmPerPixel` es idéntico en todas las hojas (col 1 y continuación), comportamiento en A4 horizontal, A4 vertical, A3 y 2/3/4 columnas, y propagación de colores distintos por carril.
 - **Versionado previsto:** PATCH **`3.15.39`** (`V 03.15.39`) · `PST-184`.
+
+---
+
+### 5.10. Diagnóstico Técnico — Ajuste 9: PNG del organigrama sin recuadro de selección y con códigos en una sola línea (`U9` · `PST-185` · `V 3.15.40`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.40`)**.
+- **Archivos involucrados:**
+  - `src/components/orgchart/OrgUnitNode.tsx` (`L30–L51`, `L86–L142`)
+  - `src/components/orgchart/OrgChartEditor.tsx` (`L520–L592`, `L954`)
+  - `src/utils/orgChartExport.ts` (helper puro de clases/estado visual de exportación para cubrir con tests unitarios)
+  - `tests-client/orgChartExportU9.test.ts` (ampliar pruebas de estado sin selección durante exportación y etiqueta de código en una sola línea)
+- **Causas confirmadas en el código:**
+  1. **La unidad seleccionada sale con recuadro de selección en el PNG (`OrgUnitNode.tsx:49` + `OrgChartEditor.tsx:523-530, 954`):**
+     - `OrgUnitNode.tsx:49` aplica `transition-all` (`150 ms` de duración en Tailwind) sobre `border-color` y `box-shadow` (el anillo `ring-2 ring-offset-1 ring-theme-accent/50 shadow-xl`).
+     - Al exportar, `OrgChartEditor.tsx:523-530` cambia `isExportingPng` a `true` y espera solo **2 `requestAnimationFrame` (~16–32 ms)** antes de capturar con `toCanvas(viewport, ...)`. A diferencia del exportador BPMN (`pngExportService.ts`), el contenedor `stageRef` (`L954`) **no aplica `.ps-export-stage`** (`src/styles/index.css:458-462`, que fuerza `transition: none !important; animation: none !important; outline: none !important`), por lo que `html-to-image` congela la transición de 150 ms todavía a ~80 % con el borde de acento y el anillo visibles. Además, tampoco quita el foco activo (`document.activeElement.blur()`) antes de capturar.
+  2. **Los códigos (`UO-02`, `STF-01`, etc.) se parten en dos líneas («UO-» / «02») y se salen de su etiqueta (`OrgUnitNode.tsx:88-93` + `OrgChartEditor.tsx:549-564`):**
+     - La etiqueta del código (`OrgUnitNode.tsx:88-93`) tiene `shrink-0`, pero **no tiene `whitespace-nowrap`** ni `inline-flex items-center leading-none`. Al contener un guión (`-`), CSS habilita el salto de línea justo después de `UO-`.
+     - Agravante en `OrgChartEditor.tsx:549-564`: `toCanvas(viewport, ...)` se invoca **sin `getFontEmbedCSS(..., { preferredFontFormat: 'woff2' })` ni `skipAutoScale: true`** (a diferencia de `pngExportService.ts:386-395`). Al clonar el DOM dentro del `<foreignObject>` SVG sin la fuente monoespaciada `JetBrains Mono` embebida, el navegador mide el texto con una fuente fallback más ancha sobre el ancho clonado del `<span>`, forzando el quiebre en el guión (`UO-` / `02`) y el desborde fuera de la caja de la etiqueta.
+- **Cambio mínimo propuesto:**
+  1. **Eliminar recuadro de selección y transiciones al exportar (`OrgUnitNode.tsx` + `OrgChartEditor.tsx`):**
+     - Aplicar `.ps-export-stage` al contenedor `stageRef` (`OrgChartEditor.tsx:954`) mientras `isExportingPng === true`, desactivando instantáneamente transiciones, animaciones y `outline` en todo el subárbol.
+     - En `handleExportPng` (`OrgChartEditor.tsx:523`), quitar el foco activo (`blur()`) antes de esperar los 2 frames de pintura y pasar `fontEmbedCSS` (`getFontEmbedCSS` en `woff2` con caché y fallback seguro) + `skipAutoScale: true` + `preferredFontFormat: 'woff2'` a `toCanvas`.
+     - En `OrgUnitNode.tsx:46-50`, cuando `isExporting` es `true`, usar `transition-none`, omitir `borderColor`, `ring-*`, `shadow-xl` y `hover:*`, garantizando exactamente el mismo render con o sin unidad seleccionada (y conservando intacta la selección del usuario en el editor al terminar la exportación).
+  2. **Códigos siempre en una sola línea dentro de su etiqueta (`OrgUnitNode.tsx:88-93, 109, 138`):**
+     - Agregar `inline-flex items-center whitespace-nowrap leading-none` a la etiqueta del código (`UO-02`, `STF-01`, `CRG-01`…) y `whitespace-nowrap` a las píldoras de procesos vinculados y dotación.
+  3. **Tests unitarios (`tests-client/orgChartExportU9.test.ts`):**
+     - Verificar que la configuración visual de exportación devuelve exactamente las mismas clases y sin borde/anillo de selección independientemente de si `selected` es `true` o `false`, y que la etiqueta de código incluye `whitespace-nowrap` y `shrink-0`.
+- **Otras pantallas / exportaciones que usan este código:**
+  - `OrgUnitNode.tsx` y `OrgChartEditor.tsx`: únicamente el editor y la exportación PNG de Organigramas.
+  - No modifica el lienzo BPMN, PDF, Word, SVG, JSON ni datos guardados de organigramas o proyectos.
+- **Versionado previsto:** PATCH **`3.15.40`** (`V 03.15.40`) · `PST-185`.

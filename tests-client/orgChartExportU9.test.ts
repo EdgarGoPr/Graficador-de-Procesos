@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildOrgChartPngHeaderInfo, isDarkCanvasHex } from '../src/utils/orgChartExport';
+import {
+  buildOrgChartPngHeaderInfo,
+  isDarkCanvasHex,
+  ORG_UNIT_CODE_BADGE_CLASS,
+  resolveOrgUnitCardVisualState
+} from '../src/utils/orgChartExport';
 import type { OrgChartFile } from '../src/types/orgChart';
 
 describe('Membrete y estilos PNG de Organigramas (U9)', () => {
@@ -25,5 +30,47 @@ describe('Membrete y estilos PNG de Organigramas (U9)', () => {
     expect(isDarkCanvasHex('#0f172a')).toBe(true);
     expect(isDarkCanvasHex('#ffffff')).toBe(false);
     expect(isDarkCanvasHex('#f8fafc')).toBe(false);
+  });
+
+  it('U9 (Ajuste 9 · PST-185): al exportar PNG suprime recuadro de selección y transiciones (idéntico con o sin selección)', () => {
+    const exportingSelected = resolveOrgUnitCardVisualState({
+      selected: true,
+      isExporting: true,
+      isStaff: false,
+      accent: '#0284C7'
+    });
+    const exportingUnselected = resolveOrgUnitCardVisualState({
+      selected: false,
+      isExporting: true,
+      isStaff: false,
+      accent: '#0284C7'
+    });
+
+    expect(exportingSelected).toEqual(exportingUnselected);
+    expect(exportingSelected.showSelected).toBe(false);
+    expect(exportingSelected.borderColor).toBeUndefined();
+    expect(exportingSelected.cardClassName).toContain('transition-none');
+    expect(exportingSelected.cardClassName).not.toContain('transition-all');
+    expect(exportingSelected.cardClassName).not.toContain('ring-2');
+    expect(exportingSelected.cardClassName).not.toContain('hover:');
+
+    // En pantalla (no exportando) la selección sigue visible normalmente
+    const interactiveSelected = resolveOrgUnitCardVisualState({
+      selected: true,
+      isExporting: false,
+      isStaff: true,
+      accent: '#8B5CF6'
+    });
+    expect(interactiveSelected.showSelected).toBe(true);
+    expect(interactiveSelected.borderColor).toBe('#8B5CF6');
+    expect(interactiveSelected.cardClassName).toContain('ring-2');
+    expect(interactiveSelected.cardClassName).toContain('border-dashed');
+  });
+
+  it('U9 (Ajuste 9 · PST-185): la etiqueta de código de unidad fuerza una sola línea sin quiebre en guiones', () => {
+    expect(ORG_UNIT_CODE_BADGE_CLASS).toContain('whitespace-nowrap');
+    expect(ORG_UNIT_CODE_BADGE_CLASS).toContain('inline-flex');
+    expect(ORG_UNIT_CODE_BADGE_CLASS).toContain('leading-none');
+    expect(ORG_UNIT_CODE_BADGE_CLASS).toContain('shrink-0');
   });
 });
