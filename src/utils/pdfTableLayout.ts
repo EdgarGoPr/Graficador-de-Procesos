@@ -112,6 +112,41 @@ export function computeSipocTableColumns(usableWidthMm = A4_PORTRAIT_WIDTH_MM - 
 }
 
 /**
+ * Calcula las 6 columnas de la Matriz de Riesgos Operativos (A7)
+ * para que cubran exactamente usableWidthMm (A4 vertical = 182 mm).
+ */
+export function computeRiskTableColumns(
+  usableWidthMm = A4_PORTRAIT_WIDTH_MM - MANUAL_PDF_MARGIN_X_MM * 2
+): PdfTableColumnSpec[] {
+  const base: Array<{ key: string; label: string; ratio: number; align?: 'left' | 'center' }> = [
+    { key: 'riskId', label: 'ID', ratio: 16 / 182, align: 'center' },
+    { key: 'activity', label: 'Actividad', ratio: 34 / 182, align: 'left' },
+    { key: 'riskDescription', label: 'Riesgo', ratio: 44 / 182, align: 'left' },
+    { key: 'probability', label: 'Probabilidad', ratio: 20 / 182, align: 'center' },
+    { key: 'impact', label: 'Impacto', ratio: 18 / 182, align: 'center' },
+    { key: 'mitigatingControl', label: 'Control Mitigante', ratio: 50 / 182, align: 'left' }
+  ];
+
+  const columns: PdfTableColumnSpec[] = [];
+  let accumulated = 0;
+  for (let i = 0; i < base.length; i++) {
+    const col = base[i];
+    const width =
+      i === base.length - 1
+        ? Number((usableWidthMm - accumulated).toFixed(2))
+        : Number((usableWidthMm * col.ratio).toFixed(2));
+    accumulated += width;
+    columns.push({
+      key: col.key,
+      label: col.label,
+      width,
+      align: col.align
+    });
+  }
+  return columns;
+}
+
+/**
  * Planifica el diseño de la Matriz RACI según cantidad de áreas/roles:
  * - Hasta 4 áreas: Vertical A4 en un solo bloque.
  * - Más de 4 áreas: Apaisada A4; si supera maxRolesPerBlock (por defecto 6),

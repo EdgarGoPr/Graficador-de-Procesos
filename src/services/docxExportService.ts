@@ -9,7 +9,11 @@ import { formatIso9001Label, resolveIso9001Edition } from './processVersionManag
 import { generateSipocMatrix } from './sipocEngine';
 import { computeRaciMatrix } from './raciCalculator';
 import { formatRaciColumnLabel } from '../utils/pdfTableLayout';
-import { formatRiskSeverityEs } from '../utils/operationalRiskHelpers';
+import {
+  formatRiskImpactLabel,
+  formatRiskProbabilityLabel,
+  formatRiskSeverityEs
+} from '../utils/operationalRiskHelpers';
 import { renderProjectToPngDataUrl } from './imageExportService';
 import type { Size } from '../utils/layoutGeometry';
 import {
@@ -277,28 +281,56 @@ export async function buildDocxManualPackage(
     )
   );
 
-  let sectionNumber = 1;
-  const nextSection = () => sectionNumber++;
-
-  // Sección 1: Objetivo, Alcance, Políticas y Normativa
-  body.push(wParagraph(`${nextSection()}. Objetivo, Alcance, Políticas y Marco Normativo`, { styleId: 'Heading2' }));
-  body.push(wParagraph(`Objetivo: ${docControl.processObjective?.trim() || 'Sin definir'}`));
-  body.push(wParagraph(`Alcance operativo: ${savedMeta.detailedScope?.trim() || 'Sin definir'}`));
+  // Estructura unificada de 8 secciones idénticas al Manual PDF (A7)
+  // Sección 1: Objetivo, Alcance Operativo y Marco Normativo
+  body.push(wParagraph('1. Objetivo, Alcance Operativo y Marco Normativo', { styleId: 'Heading2' }));
+  body.push(wParagraph('1.1. Objetivo del Proceso:', { bold: true }));
+  body.push(wParagraph(docControl.processObjective?.trim() || 'Sin definir'));
+  body.push(wParagraph('1.2. Alcance Detallado:', { bold: true }));
+  body.push(wParagraph(savedMeta.detailedScope?.trim() || 'Sin definir'));
 
   const normativeList =
     docControl.legalNormativeBasis && docControl.legalNormativeBasis.length > 0
       ? docControl.legalNormativeBasis
       : ['Sin definir'];
-  body.push(wParagraph('Marco normativo aplicable:', { bold: true }));
+  body.push(wParagraph('1.3. Marco Normativo y Legal Aplicable:', { bold: true }));
   normativeList.forEach((norm) => body.push(wParagraph(`• ${norm}`)));
 
+  // Sección 2: Políticas de Operación, Reglas de Negocio e Indicadores (KPIs)
+  body.push(wParagraph('2. Políticas de Operación, Reglas de Negocio e Indicadores (KPIs)', { styleId: 'Heading2' }));
+  body.push(wParagraph('2.1. Políticas y Reglas de Negocio:', { bold: true }));
   if (savedMeta.operationalPolicies && savedMeta.operationalPolicies.length > 0) {
-    body.push(wParagraph('Políticas y reglas de negocio:', { bold: true }));
-    savedMeta.operationalPolicies.forEach((pol) => body.push(wParagraph(`• ${pol}`)));
+    savedMeta.operationalPolicies.forEach((pol, i) => body.push(wParagraph(`${i + 1}. ${pol}`)));
+  } else {
+    body.push(wParagraph('Sin definir'));
   }
 
-  // Sección 2: Mapa Gráfico del Proceso
-  body.push(wParagraph(`${nextSection()}. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)`, { styleId: 'Heading2' }));
+  body.push(wParagraph('2.2. Indicadores Clave de Desempeño (KPIs del Proceso):', { bold: true }));
+  if (savedMeta.kpis && savedMeta.kpis.length > 0) {
+    body.push(
+      wTable(
+        ['Indicador (KPI)', 'Fórmula', 'Meta', 'Frecuencia', 'Responsable'],
+        savedMeta.kpis.map((k) => [
+          k.name || 'Sin definir',
+          k.formula || 'Sin definir',
+          k.target || 'Sin definir',
+          k.frequency || 'Sin definir',
+          k.responsible || 'Sin definir'
+        ]),
+        [2000, 2660, 1500, 1300, 1900]
+      )
+    );
+  } else {
+    body.push(wParagraph('Sin definir'));
+  }
+
+  if (savedMeta.glossary && savedMeta.glossary.length > 0) {
+    body.push(wParagraph('2.3. Glosario de Términos y Definiciones:', { bold: true }));
+    savedMeta.glossary.forEach((g) => body.push(wParagraph(`• ${g.term}: ${g.definition}`)));
+  }
+
+  // Sección 3: Mapa Gráfico del Proceso
+  body.push(wParagraph('3. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)', { styleId: 'Heading2' }));
   if (mainImage) {
     body.push(wImageParagraph(mainImage, docPrCounter++));
   } else {
@@ -307,8 +339,8 @@ export async function buildDocxManualPackage(
     );
   }
 
-  // Sección 3: Actividades con plazos SLA
-  body.push(wParagraph(`${nextSection()}. Secuencia de Actividades por Rol, Sistema y Plazo (SLA)`, { styleId: 'Heading2' }));
+  // Sección 4: Descripción Secuencial Paso a Paso (con subprocesos 4.1, 4.2... igual que el PDF, A7 & A8)
+  body.push(wParagraph('4. Descripción Secuencial Paso a Paso de Actividades del Proceso', { styleId: 'Heading2' }));
   const stepNodeMap = new Map(nodes.map((n) => [n.data?.standardId, n]));
   const activityRows = report.chronologicalSteps.map((step) => {
     const matched = stepNodeMap.get(step.standardId);
@@ -330,14 +362,11 @@ export async function buildDocxManualPackage(
     )
   );
 
-  // Sección condicional: Subprocesos detallados (A8, numeración corrida C6)
   if (subProcessSections.length > 0) {
-    const subMainSection = nextSection();
-    body.push(wParagraph(`${subMainSection}. Subprocesos Detallados`, { styleId: 'Heading2' }));
-    subProcessSections.forEach((subSec, subIdx) => {
+    subProcessSections.forEach((subSec) => {
       body.push(
         wParagraph(
-          `${subMainSection}.${subIdx + 1} Subproceso (Paso ${subSec.parentStepNumber} · ${subSec.standardId}): ${subSec.title}`,
+          `${subSec.sectionCode} Subproceso (Paso ${subSec.parentStepNumber} · ${subSec.standardId}): ${subSec.title}`,
           { styleId: 'Heading3' }
         )
       );
@@ -365,8 +394,8 @@ export async function buildDocxManualPackage(
     });
   }
 
-  // Matriz SIPOC
-  body.push(wParagraph(`${nextSection()}. Matriz SIPOC del Proceso`, { styleId: 'Heading2' }));
+  // Sección 5: Matriz SIPOC
+  body.push(wParagraph('5. Matriz SIPOC del Proceso', { styleId: 'Heading2' }));
   body.push(
     wTable(
       ['ID', 'Proveedor', 'Entrada', 'Etapa del Proceso', 'Salida', 'Cliente'],
@@ -384,8 +413,8 @@ export async function buildDocxManualPackage(
     )
   );
 
-  // Matriz RACI
-  body.push(wParagraph(`${nextSection()}. Matriz de Asignación de Responsabilidades (RACI)`, { styleId: 'Heading2' }));
+  // Sección 6: Matriz RACI
+  body.push(wParagraph('6. Matriz de Asignación de Responsabilidades (RACI)', { styleId: 'Heading2' }));
   body.push(
     wParagraph(
       `Leyenda ${isoLabel}: R = Responsable | A = Aprobador | A/R = Ejecuta y aprueba | C = Consultado | I = Informado.`,
@@ -410,27 +439,31 @@ export async function buildDocxManualPackage(
     body.push(wParagraph('No se registran roles ni actividades para la matriz RACI.'));
   }
 
-  // Riesgos Operativos
-  body.push(wParagraph(`${nextSection()}. Matriz de Riesgos Operativos (${isoLabel} Cláusula 6.1)`, { styleId: 'Heading2' }));
-  const riskRows = nodes.flatMap((n) =>
-    (n.data?.operationalRisks || []).map((r) => [
-      r.riskId || 'RSK',
-      `${n.data?.standardId || ''} · ${n.data?.title || ''}`,
-      r.description || 'Sin descripción',
-      formatDocxRiskSeverity(r.probability, r.impact),
-      r.mitigatingControl || 'Sin definir'
-    ])
-  );
-  body.push(
-    wTable(
-      ['ID', 'Actividad', 'Riesgo Identificado', 'Prob. / Imp.', 'Control Mitigante'],
-      riskRows.length > 0 ? riskRows : [['-', '-', 'No se registraron riesgos críticos.', '-', '-']],
-      [950, 1950, 2650, 1300, 2510]
-    )
-  );
+  // Sección 7: Matriz de Riesgos Operativos (6 columnas idénticas al Manual PDF, A7)
+  body.push(wParagraph(`7. Matriz de Riesgos Operativos (${isoLabel} Cláusula 6.1)`, { styleId: 'Heading2' }));
+  const riskRows = report.riskMatrix.map((rsk) => [
+    rsk.riskId || 'RSK',
+    [rsk.nodeStandardId, rsk.nodeTitle].filter(Boolean).join(' - ') || 'Sin definir',
+    rsk.riskDescription || 'Sin descripción',
+    formatRiskProbabilityLabel(rsk.probability),
+    formatRiskImpactLabel(rsk.impact),
+    rsk.mitigatingControl || 'Sin definir'
+  ]);
+  if (riskRows.length > 0) {
+    body.push(
+      wTable(
+        ['ID', 'Actividad', 'Riesgo', 'Probabilidad', 'Impacto', 'Control Mitigante'],
+        riskRows,
+        [820, 1750, 2350, 1080, 960, 2400]
+      )
+    );
+  } else {
+    body.push(wParagraph('No se registraron riesgos operativos críticos.'));
+  }
 
-  // Historial de Cambios y Cuadro de Firmas
-  body.push(wParagraph(`${nextSection()}. Historial de Cambios y Cuadro de Firmas`, { styleId: 'Heading2' }));
+  // Sección 8: Control de Cambios y Cuadro de Firmas
+  body.push(wParagraph(`8. Control de Cambios y Cuadro de Firmas (${isoLabel})`, { styleId: 'Heading2' }));
+  body.push(wParagraph('8.1. Historial de Versiones y Control de Cambios:', { bold: true }));
   const revHistory = docControl.revisionHistory || [];
   body.push(
     wTable(

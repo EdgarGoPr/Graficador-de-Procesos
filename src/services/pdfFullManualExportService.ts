@@ -13,6 +13,7 @@ import {
   MANUAL_PDF_MARGIN_X_MM,
   PdfPageOrientation,
   PdfTableColumnSpec,
+  computeRiskTableColumns,
   computeSipocTableColumns,
   computeSignatureCardsHeight,
   computeWrappedRowHeight,
@@ -20,6 +21,7 @@ import {
   planRaciTableBlocks,
   sanitizePdfText
 } from '../utils/pdfTableLayout';
+import { formatRiskImpactLabel, formatRiskProbabilityLabel } from '../utils/operationalRiskHelpers';
 
 export const MANUAL_SEAL_SCOPE_NOTE =
   'Alcance: SHA-256 de código, versión, título, cantidad de nodos y conectores y fecha de actualización del proyecto (no del archivo PDF).';
@@ -1167,12 +1169,35 @@ export async function exportFullStandardizedManualPdf(
   }
 
   // ==========================================================================
-  // SECCIÓN 7: CUADRO DE FIRMAS Y APROBACIÓN DOCUMENTAL + HISTORIAL
+  // SECCIÓN 7: MATRIZ DE RIESGOS OPERATIVOS (A7 — ALINEADA CON WORD)
   // ==========================================================================
-  drawSectionHeading('7', `Control de Cambios, Cuadro de Firmas y Sello Criptográfico ${isoLabel}`);
+  drawSectionHeading('7', `Matriz de Riesgos Operativos (${isoLabel} Cláusula 6.1)`);
+  if (report.riskMatrix.length === 0) {
+    drawParagraph('No se registraron riesgos operativos críticos.', 8.5);
+  } else {
+    const riskColumns = computeRiskTableColumns(getContentWidth());
+    const riskTableRows = report.riskMatrix.map((rsk) => ({
+      riskId: rsk.riskId || 'RSK',
+      activity: [rsk.nodeStandardId, rsk.nodeTitle].filter(Boolean).join(' - ') || 'Sin definir',
+      riskDescription: rsk.riskDescription || 'Sin descripción',
+      probability: formatRiskProbabilityLabel(rsk.probability),
+      impact: formatRiskImpactLabel(rsk.impact),
+      mitigatingControl: rsk.mitigatingControl || 'Sin definir'
+    }));
+    drawDataTable(riskColumns, riskTableRows, {
+      fontSize: 6.8,
+      headerFontSize: 7,
+      lineHeightMm: 3.2
+    });
+  }
+
+  // ==========================================================================
+  // SECCIÓN 8: CUADRO DE FIRMAS Y APROBACIÓN DOCUMENTAL + HISTORIAL
+  // ==========================================================================
+  drawSectionHeading('8', `Control de Cambios, Cuadro de Firmas y Sello Criptográfico ${isoLabel}`);
 
   if (dc.revisionHistory && dc.revisionHistory.length > 0) {
-    drawParagraph('7.1. Historial de Versiones y Control de Cambios:', 9, true);
+    drawParagraph('8.1. Historial de Versiones y Control de Cambios:', 9, true);
     dc.revisionHistory.forEach((rev) => {
       drawParagraph(
         `• Versión ${rev.version} (${rev.revisionDate.slice(0, 10)}) — Autor: ${rev.author} — Detalle: ${rev.changeDescription}`,

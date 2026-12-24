@@ -276,7 +276,7 @@ describe('Pasos e indicadores unificados — Caso Compras A.3 (C6)', () => {
     expect(formatRiskSeverityEs('HIGH', 'LOW')).toBe('Alta / Bajo');
     expect(formatRiskSeverityEs(undefined, undefined)).toBe('Sin definir');
 
-    // 3. Word sin subprocesos numera de corrido 1..7 sin saltar de 3 a 5
+    // 3. Word numera de corrido las mismas 8 secciones (1..8) que el Manual PDF (C6 + A7)
     const comprasProject: ProcessProjectFile = {
       formatVersion: '1.0',
       documentControl: docControl,
@@ -286,14 +286,14 @@ describe('Pasos e indicadores unificados — Caso Compras A.3 (C6)', () => {
     };
     const docxBytes = await buildDocxManualPackage(comprasProject);
     const docxHtml = (await mammoth.convertToHtml({ buffer: Buffer.from(docxBytes) })).value;
-    expect(docxHtml).toContain('1. Objetivo, Alcance, Políticas y Marco Normativo');
-    expect(docxHtml).toContain('2. Mapa Gráfico del Proceso');
-    expect(docxHtml).toContain('3. Secuencia de Actividades por Rol, Sistema y Plazo (SLA)');
-    expect(docxHtml).toContain('4. Matriz SIPOC del Proceso');
-    expect(docxHtml).toContain('5. Matriz de Asignación de Responsabilidades (RACI)');
-    expect(docxHtml).toContain('6. Matriz de Riesgos Operativos');
-    expect(docxHtml).toContain('7. Historial de Cambios y Cuadro de Firmas');
-    expect(docxHtml).not.toContain('5. Matriz SIPOC');
+    expect(docxHtml).toContain('1. Objetivo, Alcance Operativo y Marco Normativo');
+    expect(docxHtml).toContain('2. Políticas de Operación, Reglas de Negocio e Indicadores (KPIs)');
+    expect(docxHtml).toContain('3. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)');
+    expect(docxHtml).toContain('4. Descripción Secuencial Paso a Paso de Actividades del Proceso');
+    expect(docxHtml).toContain('5. Matriz SIPOC del Proceso');
+    expect(docxHtml).toContain('6. Matriz de Asignación de Responsabilidades (RACI)');
+    expect(docxHtml).toContain('7. Matriz de Riesgos Operativos');
+    expect(docxHtml).toContain('8. Control de Cambios y Cuadro de Firmas');
     expect(docxHtml).not.toContain('Sin Título');
   });
 

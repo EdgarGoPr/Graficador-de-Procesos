@@ -1,5 +1,22 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.36 – Matriz de Riesgos en Manual PDF y Secciones Unificadas (1 a 8) entre PDF y Word (`A7` · 2026-12-24) · `PST-181`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajuste 7 del diagnóstico QA del 24/12/2026).
+
+**Qué cambió**
+- **Matriz de Riesgos Operativos en el Manual PDF (`src/utils/pdfTableLayout.ts`, `src/services/pdfFullManualExportService.ts`):** se incorporó `computeRiskTableColumns` y la **Sección 7. Matriz de Riesgos Operativos** con las 6 columnas exactas (`ID`, `Actividad`, `Riesgo`, `Probabilidad`, `Impacto`, `Control Mitigante`), valores en español (`Baja`/`Media`/`Alta`, `Bajo`/`Medio`/`Alto` o `Sin definir` individual) y ajuste multi-línea sin cortes.
+- **Mismas 8 secciones y orden exacto en Manual PDF y Manual Word (`.docx`) (`src/services/docxExportService.ts`, `src/services/pdfFullManualExportService.ts`):**
+  1. Objetivo, Alcance Operativo y Marco Normativo
+  2. Políticas de Operación, Reglas de Negocio e Indicadores (KPIs)
+  3. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)
+  4. Descripción Secuencial Paso a Paso de Actividades del Proceso *(con subprocesos como `4.1`, `4.2`… preservando `A8`)*
+  5. Matriz SIPOC del Proceso
+  6. Matriz de Asignación de Responsabilidades (RACI)
+  7. Matriz de Riesgos Operativos (6 columnas exactas)
+  8. Control de Cambios y Cuadro de Firmas *(+ Sello Criptográfico en PDF)*
+- **Tests (`tests-client/pdfTableLayoutC5.test.ts`, `tests-client/missingDataC4.test.ts`, `tests-client/processMetricsC6.test.ts`):** validación de las 8 secciones en orden idéntico en PDF y Word y de la presencia de `RSK-01` con su probabilidad, impacto y control mitigante en español.
+
 ## 3.15.35 – Cierre Ajuste 6: Conteo Unificado (21) en Vista Previa, Portada PDF y Navegador + Condiciones Previas sin Compuertas de Unión (`C6` · 2026-12-24) · `PST-180`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 6 tras validación en producción de `V 03.15.34`).

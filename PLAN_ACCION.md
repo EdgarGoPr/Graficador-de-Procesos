@@ -91,7 +91,7 @@
 | **2** | 4 | `C4` / `E1` (`PST-176`, `PST-177`) | Eliminar textos automáticos residuales + manejo de objetivo heredado (`E1`) | ✅ **Implementado (`V 3.15.32`)** |
 | **2** | 5 | `C5` (`PST-178`) | Columnas RACI en PDF/Word/Excel con área y cargo (área primero) | ✅ **Implementado (`V 3.15.33`)** |
 | **2** | 6 | `C6` (`PST-179`, `PST-180`) | Unificar conteo en listado, eliminar «Sin Título», riesgos en español y numeración corrida | ✅ **Implementado (`V 3.15.35`)** |
-| **2** | 7 | `A7` | Incorporar matriz de riesgos en Manual PDF alineada al Word | Pendiente |
+| **2** | 7 | `A7` (`PST-181`) | Incorporar matriz de riesgos en Manual PDF y alinear secciones/orden PDF y Word | ✅ **Implementado (`V 3.15.36`)** |
 | **3** | 8 | `A9` | PDF multi-hoja: descartar hojas sin figuras/conectores y conservar nombres de carril | Pendiente |
 | **3** | 9 | `U9` | PNG de organigrama: exportar sin recuadro de selección y códigos en una sola línea | Pendiente |
 | **3** | 10 | `U6` | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | Pendiente |
@@ -339,3 +339,30 @@
   4. `topologicalSort.ts:170-181`: extraer helper puro `resolveEffectivePrecedingNodes` que, cuando un predecesor pertenece a `joinGatewayIds`, sigue recursivamente sus aristas entrantes con un `Set` de uniones visitadas (evitando bucles infinitos ante retornos y cadenas de uniones) hasta listar únicamente las actividades reales previas; si el predecesor no es una unión, el comportamiento queda idéntico.
   5. Ampliar tests en `tests-client/processMetricsC6.test.ts` y `tests-client/pdfTableLayoutC5.test.ts` cubriendo conteo `21` en portada PDF, resolución de `precedingConditions` sobre `GTW-03`/`PAR-02`, uniones encadenadas y protección contra bucles.
 - **Versionado previsto:** PATCH **`3.15.35`** (`V 03.15.35`) · `PST-180`.
+
+---
+
+### 5.8. Diagnóstico Técnico — Ajuste 7: Matriz de riesgos en Manual PDF y alineación de secciones PDF ↔ Word (`A7` · `PST-181` · `V 3.15.36`)
+
+- **Archivos involucrados:**
+  - `src/utils/pdfTableLayout.ts` (nuevo helper puro `computeRiskTableColumns` para las 6 columnas exactas de la Matriz de Riesgos en A4 vertical)
+  - `src/services/pdfFullManualExportService.ts` (`L1165–L1200`: incorporar **Sección 7. Matriz de Riesgos Operativos** antes de **Sección 8. Control de Cambios, Cuadro de Firmas y Sello Criptográfico**)
+  - `src/services/docxExportService.ts` (`L283–L445`: alinear exactamente las 8 secciones y su orden con el Manual PDF, incorporando Sección 2 de Políticas/KPIs/Glosario, subprocesos como subsecciones `4.1`… dentro de la Sección 4 y las mismas 6 columnas en la Sección 7 de Riesgos)
+  - Tests unitarios: ampliar `tests-client/pdfTableLayoutC5.test.ts` y `tests-client/docxRealExportA7.test.ts` (y actualizar expectativas de numeración/columnas en `tests-client/processMetricsC6.test.ts` y `tests-client/missingDataC4.test.ts`)
+- **Causa confirmada en el código:**
+  1. `src/services/pdfFullManualExportService.ts` muestra el conteo de riesgos en la portada (`L853`), y `ExportCenterModal.tsx:235` anuncia la sección *Riesgos*, pero entre la Sección 6 (RACI, `L1165`) y la Sección 7 (Control de Cambios y Firmas, `L1172`) **nunca dibuja la tabla de `report.riskMatrix`**.
+  2. El Manual Word (`src/services/docxExportService.ts:283–445`) tenía una estructura distinta al PDF: mezclaba Políticas en Sección 1 sin KPIs ni Glosario, ponía Mapa en 2 y Actividades en 3, colocaba Subprocesos como sección principal condicional aparte (desfasando SIPOC/RACI/Riesgos/Firmas) y agrupaba Probabilidad e Impacto en una sola columna `Prob. / Imp.`.
+- **Cambio mínimo propuesto — Estructura idéntica de 8 secciones (`1..8`, siempre corrida) en Manual PDF y Manual Word (`.docx`):**
+  1. **`1. Objetivo, Alcance Operativo y Marco Normativo`**
+  2. **`2. Políticas de Operación, Reglas de Negocio e Indicadores (KPIs)`** *(Políticas, KPIs y Glosario si existen; `Sin definir` cuando falten)*
+  3. **`3. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)`**
+  4. **`4. Descripción Secuencial Paso a Paso de Actividades del Proceso`** *(con subprocesos como subsecciones **`4.1`**, **`4.2`**… — exactamente como `A8` — sin alterar nunca la numeración 1..8)*
+  5. **`5. Matriz SIPOC del Proceso`**
+  6. **`6. Matriz de Asignación de Responsabilidades (RACI)`**
+  7. **`7. Matriz de Riesgos Operativos (${isoLabel} Cláusula 6.1)`** — tabla de **6 columnas exactas** en PDF y Word: **`ID`**, **`Actividad`**, **`Riesgo`**, **`Probabilidad`**, **`Impacto`**, **`Control Mitigante`**, con valores en español (`Baja`/`Media`/`Alta`, `Bajo`/`Medio`/`Alto` o `Sin definir` individual por columna, sin inventar valores); si no hay riesgos, muestra mensaje limpio sin omitir ni desfasar la sección.
+  8. **`8. Control de Cambios, Cuadro de Firmas y Sello Criptográfico`** *(Historial de versiones `8.1`, cuadro de 3 firmas `ELABORÓ`/`REVISÓ`/`APROBÓ` con `Sin definir` en faltantes y sello SHA-256)*.
+- **Otras pantallas / exportaciones que usan este código:**
+  - `pdfFullManualExportService.ts` y `pdfTableLayout.ts`: únicamente descarga del Manual Oficial PDF.
+  - `docxExportService.ts`: únicamente descarga del Manual Word (`.docx`).
+  - No modifica la vista previa (`TechnicalReportView.tsx`), lienzo, SVG, PNG, PDF multi-hoja, BPMN XML ni proyectos guardados.
+- **Versionado previsto:** PATCH **`3.15.36`** (`V 03.15.36`) · `PST-181`.

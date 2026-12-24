@@ -1617,6 +1617,15 @@ function generateExcel() {
       criteriosAceptacion: '1. TechnicalReportView, portada del Manual PDF (pdfFullManualExportService.ts) y ProcessHierarchyNavigator usan computeUnifiedProcessStats / report.totalElementsCount (21 en Compras, 11 en No Conformidades) sin volver a mostrar GTW-03 ni PAR-02 en las fichas.\n2. collectEffectivePredecessors en topologicalSort.ts atraviesa compuertas de unión (incluyendo cadenas y ciclos con protección anti-bucle) citando solo actividades reales en precedingConditions.\n3. Las condiciones previas que no provienen de uniones permanecen idénticas.\n4. Validado en tests-client/processMetricsC6.test.ts y tests-client/pdfTableLayoutC5.test.ts (V 03.15.35).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-181',
+      modulo: 'Manual PDF y Manual Word — Matriz de Riesgos y Estructura (A7)',
+      titulo: 'Incorporación de Matriz de Riesgos Operativos en el Manual PDF y alineación de las 8 secciones entre PDF y Word',
+      historiaUsuario: 'Como analista de calidad ISO 9001, quiero que el Manual PDF incluya la Matriz de Riesgos Operativos con ID, actividad, riesgo, probabilidad, impacto y control mitigante, y que el Manual PDF y el Word tengan exactamente las mismas secciones en el mismo orden.',
+      criteriosAceptacion: '1. computeRiskTableColumns y pdfFullManualExportService renderizan la Sección 7 (Matriz de Riesgos Operativos) con 6 columnas exactas (ID, Actividad, Riesgo, Probabilidad, Impacto, Control Mitigante) en español sin inventar valores.\n2. Manual PDF y Manual Word (.docx) comparten exactamente las mismas 8 secciones (1..8) en el mismo orden, ubicando subprocesos como 4.1, 4.2... dentro de la Sección 4.\n3. En No Conformidades, RSK-01 y su control mitigante aparecen en ambos documentos.\n4. Validado en tests-client/pdfTableLayoutC5.test.ts, missingDataC4.test.ts y processMetricsC6.test.ts (V 03.15.36).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

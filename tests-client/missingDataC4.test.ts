@@ -335,10 +335,11 @@ describe('Eliminación de datos inventados y aviso pre-exportación (C4)', () =>
 
     const mixedDocx = await buildDocxManualPackage(mixedProject);
     const mixedHtml = (await mammoth.convertToHtml({ buffer: Buffer.from(mixedDocx) })).value;
-    expect(mixedHtml).toContain('<td><p>Sin definir</p></td>');
-    expect(mixedHtml).toContain('Alta / Sin definir');
-    expect(mixedHtml).toContain('Sin definir / Bajo');
-    expect(mixedHtml).toContain('Media / Alto');
+    // Columnas separadas Probabilidad e Impacto en español (A7 + C4 + C6)
+    expect(mixedHtml).toContain('<td><p>Sin definir</p></td><td><p>Sin definir</p></td>');
+    expect(mixedHtml).toContain('<td><p>Alta</p></td><td><p>Sin definir</p></td>');
+    expect(mixedHtml).toContain('<td><p>Sin definir</p></td><td><p>Bajo</p></td>');
+    expect(mixedHtml).toContain('<td><p>Media</p></td><td><p>Alto</p></td>');
     expect(mixedHtml).not.toContain('MEDIUM');
     expect(mixedHtml).not.toContain('HIGH');
     expect(mixedHtml).not.toContain('LOW');

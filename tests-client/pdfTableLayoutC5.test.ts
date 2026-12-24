@@ -3,6 +3,7 @@ import mammoth from 'mammoth';
 import type { Edge, Node } from '@xyflow/react';
 import {
   sanitizePdfText,
+  computeRiskTableColumns,
   computeSipocTableColumns,
   formatRaciColumnLabel,
   planRaciTableBlocks,
@@ -432,5 +433,83 @@ describe('C5 · Helpers de Diagramación Tabular para Manual PDF', () => {
     expect(pdfBlob).not.toContain('Condición previa: GTW-03');
     expect(pdfBlob).toContain('TSK-01 - Inspeccionar material recibido');
     expect(pdfBlob).toContain('TSK-02 - Programar pago a proveedor habilitado');
+  });
+
+  it('incluye Sección 7. Matriz de Riesgos Operativos en PDF con 6 columnas alineadas al Word y mismas 8 secciones 1..8 (Ajuste 7 · A7 · PST-181)', async () => {
+    const usable = A4_PORTRAIT_WIDTH_MM - MANUAL_PDF_MARGIN_X_MM * 2;
+    const riskCols = computeRiskTableColumns(usable);
+    expect(riskCols.map((c) => c.label)).toEqual([
+      'ID',
+      'Actividad',
+      'Riesgo',
+      'Probabilidad',
+      'Impacto',
+      'Control Mitigante'
+    ]);
+    expect(riskCols.reduce((s, c) => s + c.width, 0)).toBeCloseTo(usable, 1);
+
+    const ncProject = buildMultiAreaProject(2);
+    ncProject.nodes[1].data.operationalRisks = [
+      {
+        riskId: 'RSK-01',
+        description: 'Cierre fuera de término de la acción correctiva',
+        probability: 'MEDIUM',
+        impact: 'HIGH',
+        mitigatingControl: 'Seguimiento semanal en comité de calidad',
+        controlType: 'PREVENTIVE'
+      }
+    ];
+
+    pdfSpyLog.texts = [];
+    await exportFullStandardizedManualPdf(ncProject);
+    const pdfBlob = pdfSpyLog.texts.join('\n');
+
+    // Las 8 secciones en orden exacto en el PDF
+    const pdfExpectedSections = [
+      '1. OBJETIVO, ALCANCE OPERATIVO Y MARCO NORMATIVO',
+      '2. POLÍTICAS DE OPERACIÓN, REGLAS DE NEGOCIO E INDICADORES (KPIS)',
+      '3. MAPA GRÁFICO DEL PROCESO (DIAGRAMA BPMN 2.0)',
+      '4. DESCRIPCIÓN SECUENCIAL PASO A PASO DE ACTIVIDADES DEL PROCESO',
+      '5. MATRIZ SIPOC DEL PROCESO',
+      '6. MATRIZ DE ASIGNACIÓN DE RESPONSABILIDADES (RACI)',
+      '7. MATRIZ DE RIESGOS OPERATIVOS',
+      '8. CONTROL DE CAMBIOS, CUADRO DE FIRMAS Y SELLO CRIPTOGRÁFICO'
+    ];
+    let prevPos = -1;
+    for (const heading of pdfExpectedSections) {
+      const pos = pdfBlob.indexOf(heading);
+      expect(pos, `Falta sección en PDF: ${heading}`).toBeGreaterThan(prevPos);
+      prevPos = pos;
+    }
+
+    // Contenido exacto del riesgo RSK-01 en español dentro del PDF
+    expect(pdfBlob).toContain('RSK-01');
+    expect(pdfBlob).toContain('Cierre fuera de término');
+    expect(pdfBlob).toContain('Media');
+    expect(pdfBlob).toContain('Alto');
+    expect(pdfBlob).toContain('Seguimiento semanal en comité de');
+
+    // Mismo orden de las 8 secciones y mismo contenido del riesgo en Word (.docx)
+    const docxBytes = await buildDocxManualPackage(ncProject);
+    const docxHtml = (await mammoth.convertToHtml({ buffer: Buffer.from(docxBytes) })).value;
+    const docxExpectedSections = [
+      '1. Objetivo, Alcance Operativo y Marco Normativo',
+      '2. Políticas de Operación, Reglas de Negocio e Indicadores (KPIs)',
+      '3. Mapa Gráfico del Proceso (Diagrama BPMN 2.0)',
+      '4. Descripción Secuencial Paso a Paso de Actividades del Proceso',
+      '5. Matriz SIPOC del Proceso',
+      '6. Matriz de Asignación de Responsabilidades (RACI)',
+      '7. Matriz de Riesgos Operativos',
+      '8. Control de Cambios y Cuadro de Firmas'
+    ];
+    let prevDocxPos = -1;
+    for (const heading of docxExpectedSections) {
+      const pos = docxHtml.indexOf(heading);
+      expect(pos, `Falta sección en Word: ${heading}`).toBeGreaterThan(prevDocxPos);
+      prevDocxPos = pos;
+    }
+    expect(docxHtml).toContain('RSK-01');
+    expect(docxHtml).toContain('Seguimiento semanal en comité de calidad');
+    expect(docxHtml).toContain('<td><p>Media</p></td><td><p>Alto</p></td>');
   });
 });
