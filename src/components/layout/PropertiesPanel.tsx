@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { OrgChartService } from '../../services/orgChartService';
 import type { OrgChartNode } from '../../types/orgChart';
 import { buildResponsibleSuggestions } from '../../utils/orgChartProjectSuggestions';
+import { getNodePropertyVisibility } from '../../utils/nodePropertiesVisibility';
 import {
   createOperationalRiskEntry,
   RISK_IMPACT_LABELS,
@@ -1045,12 +1046,11 @@ export const PropertiesPanel: React.FC = () => {
     handleUpdate({ operationalRisks: currentRisks });
   };
 
-  const isGateway = data.nodeType.includes('Gateway');
-  const isStartEvent = data.nodeType === 'StartEvent';
-  const isEndEvent = data.nodeType === 'EndEvent';
-  const isTerminalEvent = isStartEvent || isEndEvent;
-  const isCheckpoint = data.nodeType === 'QualityCheckpointEvent' || !!data.qualityCheckpoint;
-  const isSubProcess = data.nodeType === 'SubProcess';
+  const isPoolLane = node.type === 'PoolLane' || data.nodeType === 'PoolLane';
+  const visibility = getNodePropertyVisibility(isPoolLane ? 'PoolLane' : data.nodeType);
+  const { isTerminalEvent } = visibility;
+  const isCheckpoint = !isPoolLane && (data.nodeType === 'QualityCheckpointEvent' || !!data.qualityCheckpoint);
+  const isSubProcess = !isPoolLane && data.nodeType === 'SubProcess';
 
   const customBg = data.customBgColor || '';
   const customBorder = data.customBorderColor || '';
@@ -1065,7 +1065,9 @@ export const PropertiesPanel: React.FC = () => {
             <FileText className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-xs font-bold text-theme-text">Propiedades del Nodo</h4>
+            <h4 className="text-xs font-bold text-theme-text">
+              {isPoolLane ? 'Propiedades del Carril' : 'Propiedades del Nodo'}
+            </h4>
             <span className="text-[10px] font-mono text-theme-accent">{data.standardId}</span>
           </div>
         </div>
@@ -1716,6 +1718,7 @@ export const PropertiesPanel: React.FC = () => {
             )}
 
         {/* 🎬 PARÁMETROS DE MODO PRESENTACIÓN (PREZI) */}
+        {visibility.showPresentation && (
         <div className="p-3 bg-theme-surface-subtle/70 border border-theme-border rounded-xl space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-theme-accent font-mono flex items-center">
@@ -1772,6 +1775,7 @@ export const PropertiesPanel: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
 
         {/* Standard ID & Title */}
         <div className="grid grid-cols-3 gap-2">
@@ -1789,11 +1793,11 @@ export const PropertiesPanel: React.FC = () => {
           </div>
           <div className="col-span-2">
             <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono">
-              Título de la Actividad
+              {isPoolLane ? 'Título del Carril' : 'Título de la Actividad'}
             </label>
             <input
               type="text"
-              placeholder="Título de la actividad"
+              placeholder={isPoolLane ? 'Título del carril' : 'Título de la actividad'}
               value={data.title || ''}
               onChange={(e) => handleUpdate({ title: e.target.value })}
               className="w-full bg-theme-surface-subtle border border-theme-border rounded px-2 py-1.5 text-theme-text text-xs focus:border-theme-accent outline-none mt-0.5 font-medium"
@@ -1808,12 +1812,56 @@ export const PropertiesPanel: React.FC = () => {
           </label>
           <textarea
             rows={3}
-            placeholder="Descripción de la actividad"
+            placeholder={isPoolLane ? 'Descripción opcional del carril o área' : 'Descripción de la actividad'}
             value={data.description || ''}
             onChange={(e) => handleUpdate({ description: e.target.value })}
             className="w-full bg-theme-surface-subtle border border-theme-border rounded px-2 py-1.5 text-theme-text text-xs focus:border-theme-accent outline-none mt-0.5 resize-none leading-relaxed"
           />
         </div>
+
+        {/* Datos propios del Carril (U6: solo rol, herramienta y gestión de carriles, sin campos de tareas) */}
+        {visibility.showLaneOwnFields && (
+          <div className="space-y-3 p-3 rounded-xl bg-theme-surface-subtle border border-theme-border">
+            <div>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono flex items-center space-x-1">
+                <User className="w-3 h-3 text-[#3B82F6] mr-1" />
+                <span>Rol / Cargo Responsable</span>
+              </label>
+              <input
+                type="text"
+                disabled={isReadOnly || isComments}
+                placeholder="Ej: Jefe de Compras / Responsable de Área"
+                value={data.roleName || ''}
+                onChange={(e) => handleUpdate({ roleName: e.target.value })}
+                className="w-full bg-theme-surface border border-theme-border rounded px-2 py-1.5 text-theme-text text-xs focus:border-theme-accent outline-none mt-0.5 select-text"
+              />
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono flex items-center space-x-1">
+                <Wrench className="w-3 h-3 text-theme-accent mr-1" />
+                <span>Herramienta / Sistema TI (Opcional)</span>
+              </label>
+              <input
+                type="text"
+                disabled={isReadOnly || isComments}
+                placeholder="Dejar vacío si no aplica"
+                value={data.itSystem || ''}
+                onChange={(e) => handleUpdate({ itSystem: e.target.value })}
+                className="w-full bg-theme-surface border border-theme-border rounded px-2 py-1.5 text-theme-text text-xs focus:border-theme-accent outline-none mt-0.5 select-text"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setManageLanesModalOpen(true)}
+              className="w-full py-1.5 px-2.5 rounded-lg bg-theme-surface hover:bg-theme-surface-hover text-theme-accent border border-theme-border text-xs font-semibold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>Gestionar y reordenar carriles</span>
+            </button>
+          </div>
+        )}
 
         {/* Vinculación con Tarjeta o Ítem (Específico para Notas Adhesivas) */}
         {node.type === 'StickyNote' && (
@@ -1887,6 +1935,7 @@ export const PropertiesPanel: React.FC = () => {
         )}
 
         {/* Carril / Swimlane Asignado */}
+        {visibility.showLaneAssignment && (
         <div className="space-y-1.5 p-2.5 rounded-xl bg-theme-surface-subtle border border-theme-border">
           <div className="flex items-center justify-between">
             <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono flex items-center gap-1">
@@ -2382,8 +2431,10 @@ export const PropertiesPanel: React.FC = () => {
             </div>
           )}
         </div>
+        )}
 
-        {/* Herramienta, Responsable & Marco (ocultos en Inicio/Fin sin borrar datos previos, U6) */}
+        {/* Herramienta, Responsable & Marco (ocultos en Inicio/Fin y en Carriles sin borrar datos previos, U6) */}
+        {visibility.showActivityMetadata && (
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             {/* Herramienta */}
@@ -2708,9 +2759,10 @@ export const PropertiesPanel: React.FC = () => {
           </div>
           )}
         </div>
+        )}
 
         {/* Plazo de Ejecución (Activable / Desactivable) */}
-        {!isGateway && !isTerminalEvent && (
+        {visibility.showSla && (
           <div className="p-3 bg-theme-surface-subtle border border-theme-border rounded-xl space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono flex items-center space-x-2 cursor-pointer">
@@ -2810,7 +2862,7 @@ export const PropertiesPanel: React.FC = () => {
         )}
 
         {/* Tiempo de Trabajo Activo para el Simulador (distinto del plazo SLA, A11) */}
-        {!isGateway && data.nodeType !== 'StartEvent' && data.nodeType !== 'EndEvent' && (
+        {visibility.showWorkTime && (
           <div className="p-3 bg-theme-surface-subtle border border-theme-border rounded-xl space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono">
@@ -2886,7 +2938,7 @@ export const PropertiesPanel: React.FC = () => {
         )}
 
         {/* Insumos & Entregables (SIPOC) */}
-        {!isGateway && !isTerminalEvent && (
+        {visibility.showSipoc && (
         <div className="space-y-3 pt-2 border-t border-theme-border">
           <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted font-mono block">
             Matriz SIPOC (Insumos y Entregables)
@@ -2959,7 +3011,7 @@ export const PropertiesPanel: React.FC = () => {
         )}
 
         {/* Operational Risks (ISO 9001 Clause 6.1) */}
-        {!isTerminalEvent && (
+        {visibility.showRisks && (
         <div className="space-y-2 pt-3 border-t border-theme-border">
           <label className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444] font-mono flex items-center space-x-1">
             <AlertTriangle className="w-3.5 h-3.5 mr-1" />

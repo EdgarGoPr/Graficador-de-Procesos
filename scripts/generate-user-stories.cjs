@@ -1671,6 +1671,42 @@ function generateExcel() {
       criteriosAceptacion: '1. buildOrgChartHeaderFontSpecs unifica pesos y tamaños exactos del membrete (Inter 700/500 y JetBrains Mono 600/700).\n2. ensureOrgChartHeaderFontsLoaded solicita cada fuente con document.fonts.load() antes de composeOrgChartCanvasWithHeader con timeout máximo de 2000 ms y tolerancia a fallos.\n3. El primer y segundo PNG tras recargar la página tienen tipografía idéntica en el membrete (salvo hora de emisión), conservando sin cambios la limpieza de selección y las etiquetas de códigos.\n4. Validado en tests-client/orgChartExportU9.test.ts (V 03.15.41).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-187',
+      modulo: 'Editor de Procesos — Panel de Propiedades (U6)',
+      titulo: 'Propiedades del carril mostrando solo datos propios del carril sin borrar datos guardados',
+      historiaUsuario: 'Como analista de procesos, quiero que al seleccionar un carril en el lienzo el panel de Propiedades muestre solo los datos propios del carril y oculte los campos exclusivos de tareas, para editar carriles con claridad sin perder datos existentes.',
+      criteriosAceptacion: '1. getNodePropertyVisibility("PoolLane") oculta Modo Presentación, Carril Organizativo, Marco, Link Web, Plazo de Ejecución, Tiempo de Trabajo (Simulador), Matriz SIPOC y Riesgos Operativos.\n2. Para PoolLane el panel muestra Propiedades del Carril, ID, Título del Carril, Descripción, Rol/Cargo Responsable, Herramienta/Sistema TI, acceso a Gestionar carriles y Estilo & Apariencia.\n3. No se borran ni migran datos ya guardados; tareas, controles de calidad, subprocesos, eventos y compuertas no cambian.\n4. Validado en tests-client/nodePropertiesVisibilityU6.test.ts (V 03.15.42).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-188',
+      modulo: 'Dashboard — Modal Nuevo Proyecto (UX Responsive)',
+      titulo: 'Modal «Nuevo Proyecto» desplazable con encabezado y botones siempre visibles en pantallas bajas',
+      historiaUsuario: 'Como usuario en pantallas bajas o móviles, quiero que el modal «Nuevo Proyecto» tenga scroll interno y mantenga visibles el encabezado y los botones Cancelar y Crear Proyecto, para poder crear proyectos en 862×535 y 390×844.',
+      criteriosAceptacion: '1. NewProjectModal aplica flex flex-col max-h-[calc(100dvh-2rem)] en el panel, shrink-0 en el encabezado y pie, y overflow-y-auto flex-1 min-h-0 en el cuerpo de campos.\n2. El botón Crear Proyecto y el encabezado permanecen accesibles en 862×535 y 390×844 igual que en Nuevo Organigrama (V 03.15.42).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-189',
+      modulo: 'Barra Superior — Menú Herramientas (UX Responsive)',
+      titulo: 'Menú Herramientas por encima del panel inferior de Propiedades en tablet (862 px)',
+      historiaUsuario: 'Como analista trabajando en pantallas de 862 px con el panel inferior de Propiedades abierto, quiero que el menú Herramientas se despliegue por encima del panel para poder usar Comparar Versiones, Navegador y Editar Ficha sin que los clics caigan en el panel.',
+      criteriosAceptacion: '1. Header eleva su stacking context de z-30 a z-[45], quedando por encima de BottomSheet (z-40) y por debajo de modales (z-50).\n2. Los desplegables de Herramientas y Vistas incorporan max-h-[calc(100dvh-4.5rem)] overflow-y-auto para no recortarse en pantallas bajas (V 03.15.42).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-190',
+      modulo: 'Control de Versiones — Banner de Versión Reciente',
+      titulo: 'Supresión de aviso confuso tras guardar versión propia y distinción explícita Borrador / Congelada',
+      historiaUsuario: 'Como analista de procesos, quiero que al guardar una nueva versión congelada no aparezca un aviso confuso ofreciéndome cargar la versión congelada recién creada y que cuando corresponda el aviso identifique claramente si se trata del Borrador o de una versión Congelada.',
+      criteriosAceptacion: '1. saveProjectAsNewRevision sincroniza el updatedAt del borrador con el del servidor y registra la instantánea recién creada en selfSavedSnapshotFileNames, manteniendo al usuario editando en el borrador sin aviso.\n2. detectNewerVersionAvailable no sugiere desde el borrador instantáneas congeladas de igual o menor versión ni instantáneas recién guardadas por el mismo usuario.\n3. NewerVersionBanner resetea isDismissed al cambiar de proyecto y muestra etiqueta explícita Borrador o Congelada con acción acorde (Abrir Borrador / Cargar Versión Congelada).\n4. Validado en tests-client/frozenVersionsDiffA5.test.ts (V 03.15.42).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

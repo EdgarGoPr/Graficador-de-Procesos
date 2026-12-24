@@ -1,5 +1,16 @@
 # CHANGELOG – ProcesStudio
 
+## 3.15.42 – Cierre Plan QA: Propiedades del Carril (`U6`), Modal «Nuevo Proyecto» Desplazable, Menú Herramientas sobre Panel Inferior y Aviso de Versión Sin Falsos Positivos (2026-12-24) · `PST-187`..`PST-190`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (Ajustes 10, 11, 12 y 13 — cierre completo de las Etapas 3 y 4 del diagnóstico QA del 24/12/2026).
+
+**Qué cambió**
+- **Ajuste 10 (`U6` · `PST-187`) — Propiedades del carril (`src/utils/nodePropertiesVisibility.ts`, `src/components/layout/PropertiesPanel.tsx`):** al seleccionar un `PoolLane` se muestran únicamente los datos propios del carril (`ID`, `Título del Carril`, `Descripción`, `Rol / Cargo Responsable`, `Herramienta / Sistema TI`, botón `Gestionar y reordenar carriles` y pestaña `Estilo & Apariencia`), ocultando Modo Presentación, Carril Organizativo, Marco, Link Web, Plazo de Ejecución, Tiempo de Trabajo, SIPOC y Riesgos Operativos **sin borrar datos guardados** y sin modificar tareas, controles ni subprocesos.
+- **Ajuste 11 (`PST-188`) — Modal «Nuevo Proyecto» desplazable (`src/components/modals/NewProjectModal.tsx`):** adopta la estructura `flex flex-col max-h-[calc(100dvh-2rem)]` con encabezado fijo (`shrink-0`), cuerpo desplazable (`overflow-y-auto flex-1 min-h-0`) y pie siempre visible (*Cancelar* / *Crear Proyecto*), garantizando usabilidad completa en pantallas bajas (`862×535`) y móviles (`390×844`).
+- **Ajuste 12 (`PST-189`) — Menú Herramientas sobre panel inferior (`src/components/layout/Header.tsx`):** eleva `<header>` de `z-30` a `z-[45]` (por encima de `BottomSheet` `z-40` y por debajo de modales `z-50`) y agrega `max-h-[calc(100dvh-4.5rem)] overflow-y-auto` a los menús desplegables de *Herramientas* y *Vistas* para que *Comparar Versiones*, *Navegador* y *Editar Ficha* respondan con el panel inferior abierto en `862 px`.
+- **Ajuste 13 (`PST-190`) — Aviso de versión sin falsos positivos y distinción Borrador/Congelada (`src/services/processVersionManager.ts`, `src/store/useProjectStore.ts`, `src/components/canvas/NewerVersionBanner.tsx`):** `saveProjectAsNewRevision` sincroniza el `updatedAt` del borrador con el reloj real del servidor y registra la instantánea recién guardada en `selfSavedSnapshotFileNames`; `detectNewerVersionAvailable` excluye instantáneas recién guardadas por el mismo usuario y fotos congeladas de versión `<=` al borrador activo; y `NewerVersionBanner` etiqueta explícitamente **`Borrador`** o **`Congelada`** con CTA acorde (`Abrir Borrador` / `Cargar Versión Congelada`).
+- **Tests (`tests-client/nodePropertiesVisibilityU6.test.ts`, `tests-client/frozenVersionsDiffA5.test.ts`):** cobertura para visibilidad de propiedades de carriles vs actividades y detección/etiquetado de versiones recientes.
+
 ## 3.15.41 – Cierre Ajuste 9: Precarga de Fuentes del Membrete PNG del Organigrama en la Primera Exportación (`U9` · 2026-12-24) · `PST-186`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (cierre del Ajuste 9 tras validación en producción de `V 03.15.40`).

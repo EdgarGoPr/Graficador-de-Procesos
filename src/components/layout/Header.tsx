@@ -369,7 +369,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     <>
       <header
         style={{ backgroundColor: 'var(--theme-surface)' }}
-        className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-30 shrink-0 select-none shadow-sm transition-colors max-w-full overflow-x-clip"
+        className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-[45] shrink-0 select-none shadow-sm transition-colors max-w-full overflow-x-clip"
       >
         {/* Left: Logo & Project Details */}
         {/* lg: el bloque puede achicarse (el título se trunca) para que el resto del header nunca quede fuera */}
@@ -619,7 +619,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
               {isViewsMenuOpen && (
                 <div
                   style={{ backgroundColor: 'var(--theme-surface)' }}
-                  className="absolute top-full mt-1.5 left-0 w-72 bg-theme-surface border border-theme-border rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95"
+                  className="absolute top-full mt-1.5 left-0 w-72 max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-theme-surface border border-theme-border rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95"
                 >
                   {canAccessReport && (
                     <button
@@ -725,7 +725,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
               {isToolsMenuOpen && (
                 <div
                   style={{ backgroundColor: 'var(--theme-surface)' }}
-                  className="absolute top-full mt-1.5 left-0 w-72 bg-theme-surface border border-theme-border rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95"
+                  className="absolute top-full mt-1.5 left-0 w-72 max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-theme-surface border border-theme-border rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95"
                 >
                   {!currentProject && (
                     <div className="px-2 py-1 space-y-0.5">

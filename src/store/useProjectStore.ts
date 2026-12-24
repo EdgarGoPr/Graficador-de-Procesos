@@ -56,6 +56,8 @@ interface ProjectStoreState {
   isSaving: boolean;
   lastSavedAt: string | null;
   hasUnsavedChanges: boolean;
+  /** Instantáneas congeladas recién guardadas por el mismo usuario (evita aviso confuso, Ajuste 13). */
+  selfSavedSnapshotFileNames: string[];
 
   // History (Undo / Redo)
   past: CanvasSnapshot[];
@@ -134,6 +136,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   isSaving: false,
   lastSavedAt: null,
   hasUnsavedChanges: false,
+  selfSavedSnapshotFileNames: [],
 
   past: [],
   future: [],
@@ -180,6 +183,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         currentProject: project,
         lastSavedAt: project.documentControl.updatedAt,
         hasUnsavedChanges: false,
+        selfSavedSnapshotFileNames: [],
         past: [],
         future: [],
         canUndo: false,
@@ -409,14 +413,37 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       return null;
     }
 
-    set({
+    set((state) => ({
       currentProject: updatedDraft,
       lastSavedAt: draftUpdatedAt,
       hasUnsavedChanges: false,
+      selfSavedSnapshotFileNames: Array.from(
+        new Set([...state.selfSavedSnapshotFileNames, safeFrozenFileName])
+      ),
       isSaving: false
-    });
+    }));
 
     await get().refreshProjectList();
+
+    // Sincronizar updatedAt del borrador con el reloj real del servidor para evitar falsos avisos por desfase horario
+    const refreshedDraftSummary = get().projectList.find((p) => p.fileName === updatedDraft.fileName);
+    if (refreshedDraftSummary?.updatedAt) {
+      set((state) => {
+        if (!state.currentProject || state.currentProject.fileName !== updatedDraft.fileName) return state;
+        return {
+          ...state,
+          lastSavedAt: refreshedDraftSummary.updatedAt,
+          currentProject: {
+            ...state.currentProject,
+            documentControl: {
+              ...state.currentProject.documentControl,
+              updatedAt: refreshedDraftSummary.updatedAt
+            }
+          }
+        };
+      });
+    }
+
     return safeFrozenFileName;
   },
 

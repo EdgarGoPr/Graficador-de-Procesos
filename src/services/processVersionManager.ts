@@ -151,14 +151,55 @@ export function groupProjectsByProcess(projectList: ProjectSummary[]): ProcessGr
   return groups;
 }
 
+/** Compara dos cadenas de versión numérica tipo "1.2" vs "1.10" (-1, 0, 1). */
+export function compareVersionStrings(a?: string | null, b?: string | null): number {
+  const pa = String(a || '0')
+    .replace(/^v/i, '')
+    .split('.')
+    .map((p) => parseInt(p, 10) || 0);
+  const pb = String(b || '0')
+    .replace(/^v/i, '')
+    .split('.')
+    .map((p) => parseInt(p, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+/** Etiqueta legible para diferenciar si un resumen corresponde al Borrador o a una versión Congelada. */
+export function resolveVersionKindLabel(
+  summary: Pick<ProjectSummary, 'isFrozenVersion' | 'isWorkingDraft'>
+): 'Congelada' | 'Borrador' {
+  return summary.isFrozenVersion ? 'Congelada' : 'Borrador';
+}
+
+export interface DetectNewerVersionOptions {
+  /** Instantáneas guardadas recientemente por el mismo usuario en esta sesión (no mostrar aviso). */
+  suppressedFileNames?: ReadonlySet<string> | ReadonlyArray<string>;
+}
+
 /**
- * Checks if a newer version of the currently loaded project exists in the project list
+ * Checks if a newer version of the currently loaded project exists in the project list.
+ * - Ignora instantáneas recién guardadas por el mismo usuario (`suppressedFileNames`).
+ * - Si el usuario está trabajando en el Borrador, nunca ofrece una instantánea Congelada
+ *   de igual o menor versión como si fuera "más reciente" (Ajuste 13).
  */
 export function detectNewerVersionAvailable(
   currentProject: ProcessProjectFile | null,
-  projectList: ProjectSummary[]
+  projectList: ProjectSummary[],
+  options?: DetectNewerVersionOptions
 ): ProjectSummary | null {
   if (!currentProject) return null;
+
+  const suppressed =
+    options?.suppressedFileNames instanceof Set
+      ? options.suppressedFileNames
+      : new Set(options?.suppressedFileNames || []);
 
   const currentKey = processGroupKey({
     projectId: currentProject.projectId,
@@ -168,12 +209,21 @@ export function detectNewerVersionAvailable(
 
   const currentTimestamp = new Date(currentProject.documentControl.updatedAt).getTime();
   const currentFileName = currentProject.fileName || '';
+  const currentVersion = currentProject.documentControl.version || '1.0';
+  const currentIsDraft = !currentProject.isFrozenVersion;
 
   // Versiones del mismo proyecto
-  const matching = projectList.filter(p => processGroupKey(p) === currentKey);
+  const matching = projectList.filter((p) => processGroupKey(p) === currentKey);
 
   for (const candidate of matching) {
     if (candidate.fileName === currentFileName) continue;
+    if (suppressed.has(candidate.fileName)) continue;
+
+    // Desde el borrador activo, una foto congelada de igual o menor versión no es una versión más reciente
+    if (currentIsDraft && candidate.isFrozenVersion && compareVersionStrings(candidate.version, currentVersion) <= 0) {
+      continue;
+    }
+
     const candidateTimestamp = new Date(candidate.updatedAt).getTime();
     if (!isNaN(candidateTimestamp) && candidateTimestamp > currentTimestamp + 1000) {
       return candidate;

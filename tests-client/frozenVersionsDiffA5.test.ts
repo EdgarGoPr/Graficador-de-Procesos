@@ -19,7 +19,12 @@ vi.mock('../src/store/useUiStore', () => ({
 }));
 
 import { compareProjects } from '../src/services/projectDiffService';
-import { groupProjectsByProcess } from '../src/services/processVersionManager';
+import {
+  compareVersionStrings,
+  detectNewerVersionAvailable,
+  groupProjectsByProcess,
+  resolveVersionKindLabel
+} from '../src/services/processVersionManager';
 import { StorageService } from '../src/services/storageService';
 import { useAuthStore } from '../src/store/useAuthStore';
 import { useProjectStore } from '../src/store/useProjectStore';
@@ -242,5 +247,78 @@ describe('A5 — Versiones congeladas separadas del borrador y comparador comple
     expect(html).toContain('Completa');
     expect(html).toContain('Validada');
     expect(html).toContain('Calidad');
+  });
+
+  it('Ajuste 13 (PST-190): no muestra aviso confuso al guardar versión propia en borrador e identifica Borrador vs Congelada', () => {
+    const draftV11: ProcessProjectFile = {
+      ...makeBaseProject(),
+      isFrozenVersion: false,
+      isWorkingDraft: true,
+      documentControl: {
+        ...makeBaseProject().documentControl,
+        version: '1.1',
+        updatedAt: '2026-12-24T15:00:00.000Z'
+      }
+    };
+
+    const frozenV11Summary = {
+      projectId: 'proj-a5',
+      fileName: '2026-12-24_proc-compras-v1.1.json',
+      documentTitle: 'Compras',
+      documentCode: 'PRC-0001',
+      version: '1.1',
+      authorName: 'Ana',
+      organizationUnit: 'Compras',
+      nodeCount: 3,
+      updatedAt: '2026-12-24T15:00:05.000Z', // 5 s adelante por desfase de reloj del servidor
+      isFrozenVersion: true,
+      isWorkingDraft: false
+    };
+
+    // 1) En borrador v1.1, una foto congelada v1.1 NO dispara "Versión más reciente"
+    expect(detectNewerVersionAvailable(draftV11, [frozenV11Summary])).toBeNull();
+
+    // 2) Incluso si aparece una foto v1.2 guardada por el mismo usuario, suppressedFileNames la ignora
+    const selfSavedV12 = {
+      ...frozenV11Summary,
+      fileName: '2026-12-24_proc-compras-v1.2.json',
+      version: '1.2'
+    };
+    expect(
+      detectNewerVersionAvailable(draftV11, [selfSavedV12], {
+        suppressedFileNames: [selfSavedV12.fileName]
+      })
+    ).toBeNull();
+
+    // 3) Si otro usuario guardó v1.2 congelada, sí se detecta y se identifica como "Congelada"
+    const detectedFrozen = detectNewerVersionAvailable(draftV11, [selfSavedV12]);
+    expect(detectedFrozen?.fileName).toBe(selfSavedV12.fileName);
+    expect(resolveVersionKindLabel(detectedFrozen!)).toBe('Congelada');
+
+    // 4) Si el usuario abre una versión congelada v1.0 y existe un borrador v1.1 más nuevo, se identifica como "Borrador"
+    const frozenV10Project: ProcessProjectFile = {
+      ...makeBaseProject(),
+      fileName: '2026-12-21_proc-compras-v1.0.json',
+      isFrozenVersion: true,
+      isWorkingDraft: false,
+      documentControl: {
+        ...makeBaseProject().documentControl,
+        version: '1.0',
+        updatedAt: '2026-12-21T10:00:00.000Z'
+      }
+    };
+    const draftSummary = {
+      ...frozenV11Summary,
+      fileName: 'proc-compras-borrador.json',
+      isFrozenVersion: false,
+      isWorkingDraft: true
+    };
+    const detectedDraft = detectNewerVersionAvailable(frozenV10Project, [draftSummary]);
+    expect(detectedDraft?.fileName).toBe(draftSummary.fileName);
+    expect(resolveVersionKindLabel(detectedDraft!)).toBe('Borrador');
+
+    expect(compareVersionStrings('1.10', '1.2')).toBe(1);
+    expect(compareVersionStrings('1.1', '1.1')).toBe(0);
+    expect(compareVersionStrings('1.0', '1.1')).toBe(-1);
   });
 });

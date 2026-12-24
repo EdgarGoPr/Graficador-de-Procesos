@@ -94,10 +94,10 @@
 | **2** | 7 | `A7` (`PST-181`, `PST-182`) | Incorporar matriz de riesgos en Manual PDF y alinear secciones/orden PDF y Word | ✅ **Implementado (`V 3.15.37`)** |
 | **3** | 8 | `A9` (`PST-183`, `PST-184`) | PDF multi-hoja: descartar hojas sin figuras/conectores, margen propio de carril y color real | ✅ **Implementado (`V 3.15.39`)** |
 | **3** | 9 | `U9` (`PST-185`, `PST-186`) | PNG de organigrama: exportar sin recuadro de selección, códigos en una línea y fuentes del membrete precargadas | ✅ **Implementado (`V 3.15.41`)** |
-| **3** | 10 | `U6` | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | Pendiente |
-| **4** | 11 | Nuevo | Modal «Nuevo Proyecto» desplazable en pantallas bajas (`862×535` y `390×844`) | Pendiente |
-| **4** | 12 | Nuevo | Z-index del menú Herramientas por encima del panel inferior en `862 px` | Pendiente |
-| **4** | 13 | Nuevo | Suprimir aviso confuso «Versión más reciente detectada» al guardar versión propia + distinguir Borrador/Congelada | Pendiente |
+| **3** | 10 | `U6` (`PST-187`) | Propiedades del carril: ocultar campos propios de tareas sin borrar datos | ✅ **Implementado (`V 3.15.42`)** |
+| **4** | 11 | Nuevo (`PST-188`) | Modal «Nuevo Proyecto» desplazable en pantallas bajas (`862×535` y `390×844`) | ✅ **Implementado (`V 3.15.42`)** |
+| **4** | 12 | Nuevo (`PST-189`) | Z-index del menú Herramientas por encima del panel inferior en `862 px` | ✅ **Implementado (`V 3.15.42`)** |
+| **4** | 13 | Nuevo (`PST-190`) | Suprimir aviso confuso «Versión más reciente detectada» al guardar versión propia + distinguir Borrador/Congelada | ✅ **Implementado (`V 3.15.42`)** |
 
 ---
 
@@ -491,3 +491,93 @@
   2. Llamar `await ensureOrgChartHeaderFontsLoaded(safe.scale)` en `OrgChartEditor.tsx` justo antes de `composeOrgChartCanvasWithHeader(...)`.
   3. Sumar tests en `tests-client/orgChartExportU9.test.ts` validando las llamadas a `fonts.load`, tolerancia a rechazos y corte por timeout.
 - **Versionado previsto:** PATCH **`3.15.41`** (`V 03.15.41`) · `PST-186`.
+
+---
+
+### 5.11. Diagnóstico Técnico — Ajuste 10: Propiedades del carril sin campos de tareas (`U6` · `PST-187` · `V 3.15.42`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.42`)**.
+- **Archivos involucrados:**
+  - `src/utils/nodePropertiesVisibility.ts` *(nuevo helper puro `getNodePropertyVisibility(nodeType)` para decidir qué bloques se muestran según el tipo de nodo)*
+  - `src/components/layout/PropertiesPanel.tsx` (`L1052–L1072`, `L1722–L3125`)
+  - `tests-client/nodePropertiesVisibilityU6.test.ts` *(nuevo test unitario verificando `PoolLane` vs tareas, controles, subprocesos, eventos y compuertas)*
+- **Causa confirmada en el código:**
+  - En `src/components/layout/PropertiesPanel.tsx:1052–1057`, el panel define únicamente `isGateway`, `isStartEvent`, `isEndEvent`, `isTerminalEvent`, `isCheckpoint` e `isSubProcess`, pero **no distingue `PoolLane`** (`node.type === 'PoolLane' || data.nodeType === 'PoolLane'`).
+  - Por eso, al seleccionar un carril en el lienzo, la pestaña *Contenido & Datos* renderiza bloques propios de actividades:
+    - **Modo Presentación (Secuencia & Tiempo)** (`L1722–L1777`);
+    - **Carril Organizativo (Swimlane)** (`L1890–L2378`: selector para asignarle un carril al propio carril);
+    - **Marco normativo** (`L2552–L2607`) y **Link / Enlace Web** (`L2609–L2708`);
+    - **Plazo de Ejecución (SLA)** (`L2712–L2809`);
+    - **Tiempo de Trabajo (Simulador)** (`L2812–L2852`);
+    - **Matriz SIPOC (Insumos y Entregables)** (`L2888–L2958`);
+    - **Gestión de Riesgos Operativos** (`L2961–L3122`).
+- **Cambio mínimo propuesto (sin borrar ni migrar datos guardados):**
+  1. Crear helper puro `getNodePropertyVisibility(nodeType)` en `src/utils/nodePropertiesVisibility.ts` que mantenga exactamente igual la visibilidad de tareas, controles (`QualityCheckpointEvent`), subprocesos, eventos, compuertas, temporizadores y notas adhesivas, y para **`PoolLane`** muestre únicamente los datos propios del carril (coherentes con `SwimlaneNode.tsx`):
+     - Encabezado `Propiedades del Carril` + código (`standardId`);
+     - `ID` y `Título del Carril` (`title`);
+     - `Descripción` (`description`);
+     - `Rol / Cargo Responsable` (`roleName`) y `Herramienta / Sistema TI` (`itSystem`, que se refleja en el banner del carril);
+     - Botón directo `Gestionar carriles` (abre `ManageLanesModal` sin mostrar el selector «Carril Organizativo (Swimlane)»);
+     - Pestaña `Estilo & Apariencia` intacta (orientación, colores de fondo/borde/encabezado/textos y tipografía).
+  2. Ocultar en `PropertiesPanel.tsx` para `PoolLane`: Modo Presentación, Carril Organizativo, Marco, Link Web, Plazo de Ejecución (SLA), Tiempo de Trabajo (Simulador), Matriz SIPOC y Gestión de Riesgos Operativos. **Sin ejecutar ninguna mutación ni borrado de datos ya cargados.**
+  3. Agregar `tests-client/nodePropertiesVisibilityU6.test.ts` verificando que `PoolLane` oculta los 8 bloques ajenos y que `UserTask`, `ServiceTask`, `ManualTask`, `QualityCheckpointEvent`, `SubProcess`, `StartEvent`, `EndEvent` y `ExclusiveGateway` conservan intacta su visibilidad actual.
+- **Otras pantallas / exportaciones que usan este código:**
+  - Únicamente el panel lateral/inferior `PropertiesPanel` del editor de procesos.
+  - No afecta `SwimlaneNode` (modal inline del carril), `ManageLanesModal`, Organigramas, Manual PDF, Word, Excel, PNG ni proyectos guardados.
+- **Versionado previsto:** PATCH **`3.15.42`** (`V 03.15.42`) · `PST-187` *(en lote consolidado con Ajustes 11, 12 y 13)*.
+
+---
+
+### 5.12. Diagnóstico Técnico — Ajuste 11: Modal «Nuevo Proyecto» desplazable en pantallas bajas (`PST-188` · `V 3.15.42`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.42`)**.
+- **Archivos involucrados:**
+  - `src/components/modals/NewProjectModal.tsx` (`L75–L220`)
+- **Causa confirmada en el código:**
+  - En `NewProjectModal.tsx:76`, `ps-modal-panel` no declara `flex flex-col max-h-[calc(100dvh-2rem)]` (a diferencia de `NewOrgChartModal.tsx:72`), y en `L97` `<form className="ps-modal-body p-6 space-y-4 text-xs">` no tiene `overflow-y-auto` en viewports `>= 768 px` (como `862×535`, donde no aplica el media query móvil `max-width: 767.98px` de `src/styles/index.css:202`). Además el pie (`Cancelar` / `Crear Proyecto`, `L202`) vive dentro del contenido sin quedar fijo abajo.
+  - En `862×535` el modal excede los `535 px`, recorta el encabezado y oculta casi por completo el botón «Crear Proyecto» sin posibilidad de desplazar.
+- **Cambio mínimo propuesto:**
+  - Aplicar exactamente la misma estructura probada de `NewOrgChartModal.tsx:72–255`:
+    1. `ps-modal-panel` con `flex flex-col max-h-[calc(100dvh-2rem)]`.
+    2. `ps-modal-header` con `shrink-0`.
+    3. `<form className="flex flex-col flex-1 min-h-0">` conteniendo un cuerpo desplazable `<div className="p-6 space-y-4 text-xs overflow-y-auto flex-1 min-h-0 ps-modal-body">` y el pie fijo `<div className="px-6 py-4 border-t border-theme-border bg-theme-surface-subtle flex items-center justify-end space-x-3 shrink-0 ps-modal-footer">`.
+- **Otras pantallas afectadas:** únicamente el modal «Nuevo Proyecto» (funciona en escritorio, `862×535` y móvil `390×844`).
+
+---
+
+### 5.13. Diagnóstico Técnico — Ajuste 12: Menú Herramientas por encima del panel inferior en `862 px` (`PST-189` · `V 3.15.42`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.42`)**.
+- **Archivos involucrados:**
+  - `src/components/layout/Header.tsx` (`L371`, `L621`, `L728`)
+- **Causa confirmada en el código:**
+  - En `Header.tsx:371`, `<header>` usa **`z-30`**, creando un *stacking context* de nivel `30` que encierra todos sus menús desplegables (aunque el dropdown de Herramientas en `L728` tenga `z-50`).
+  - En `862 px` (`layoutMode === 'tablet'`), el panel inferior de Propiedades (`BottomSheet.tsx:148`) es `fixed inset-x-0 bottom-0 z-40`.
+  - Como `z-40 > z-30`, el panel inferior cubre y captura los clics sobre las opciones inferiores del menú Herramientas (*Comparar Versiones*, *Navegador de Jerarquías*, *Editar Ficha del Proceso*).
+- **Cambio mínimo propuesto:**
+  1. Elevar `<header>` en `Header.tsx:371` de `z-30` a **`z-[45]`** (por encima de `BottomSheet` `z-40` y `NewerVersionBanner` `z-40`, y por debajo de todos los modales y drawers `z-50`).
+  2. Agregar `max-h-[calc(100dvh-4.5rem)] overflow-y-auto` a los menús desplegables de *Herramientas* (`L728`) y *Vistas* (`L621`) para que en pantallas bajas (`535 px` de alto) todas las opciones sigan siendo accesibles.
+- **Otras pantallas afectadas:** barra superior y sus menús desplegables en escritorio y tableta (`862 px`); modales `z-50` intactos por encima.
+
+---
+
+### 5.14. Diagnóstico Técnico — Ajuste 13: Suprimir aviso confuso «Versión más reciente detectada» al guardar versión propia y distinguir Borrador/Congelada (`PST-190` · `V 3.15.42`)
+
+- **Estado:** ✅ **Implementado (`V 3.15.42`)**.
+- **Archivos involucrados:**
+  - `src/services/processVersionManager.ts` (`L157–L182`: `detectNewerVersionAvailable`, comparación de versión y estado Borrador/Congelada)
+  - `src/store/useProjectStore.ts` (`L345–L418`: sincronizar `updatedAt` real del servidor en `saveAsNewVersion` y registrar `selfSavedVersionFileNames`)
+  - `src/components/canvas/NewerVersionBanner.tsx` (`L1–L68`: reiniciar `isDismissed` al cambiar de proyecto y mostrar explícitamente etiqueta **Borrador** o **Congelada** y CTA clara)
+  - `tests-client/frozenVersionsDiffA5.test.ts` (ampliar pruebas de `detectNewerVersionAvailable`: sin aviso tras guardar versión propia en el borrador, sin ofrecer foto congelada de igual/menor versión al borrador, aviso claro con distinción Borrador/Congelada cuando sí corresponde)
+- **Causas confirmadas en el código:**
+  1. En `useProjectStore.ts:346–415` (`saveAsNewVersion`), se guarda primero la foto congelada (`frozenSnapshot`) y luego el borrador (`updatedDraft`) usando timestamps locales del navegador (`now` y `now + 10 ms`), pero el servidor (`server/routes/projects.ts:230, 584, 617`) sobreescribe `updated_at = NOW()`. Al refrescar `projectList` sin sincronizar `currentProject.documentControl.updatedAt` con el `updatedAt` real del servidor, cualquier desfase > 1 s entre el reloj del navegador y Postgres hace que `frozenSnapshot.updatedAt > currentProject.updatedAt + 1000`.
+  2. `detectNewerVersionAvailable` (`processVersionManager.ts:157–182`) no distingue si el proyecto actual es el **Borrador** y el candidato es una **instantánea congelada** de igual o menor versión (`v1.1` congelada frente al borrador `v1.1`), ni ignora instantáneas recién guardadas por el propio usuario. Así ofrece «Cargar Última Versión» hacia la versión congelada (solo lectura), y al abrirla vuelve a ofrecer volver al borrador.
+  3. `NewerVersionBanner.tsx:38–52` nunca indica si el candidato es **Borrador** o **Congelada**.
+- **Cambio mínimo propuesto:**
+  1. En `processVersionManager.ts` (`detectNewerVersionAvailable`): aceptar parámetro opcional `suppressedFileNames?: ReadonlySet<string>` (para fotos recién guardadas por el propio usuario en esta sesión) y aplicar regla semántica clara:
+     - Si el proyecto abierto es el **Borrador activo** (`!currentProject.isFrozenVersion`), **no** sugerir una instantánea congelada (`candidate.isFrozenVersion`) cuya versión sea igual o menor a la del borrador actual (`compareVersionStrings(candidate.version, currentVersion) <= 0`).
+     - Excluir cualquier `candidate.fileName` contenido en `suppressedFileNames`.
+  2. En `useProjectStore.ts` (`saveAsNewVersion`): usar `StorageService.saveProjectDetailed` para tomar el `updatedAt` real devuelto por el servidor al actualizar `updatedDraft`, y registrar `safeFrozenFileName` en `selfSavedSnapshotFileNames` (que se pasa a `detectNewerVersionAvailable` y se limpia al cambiar de proyecto). El usuario permanece editando en el borrador sin ver el aviso.
+  3. En `NewerVersionBanner.tsx`: resetear `isDismissed` al cambiar `currentProject.fileName` y mostrar explícitamente una etiqueta visual **`Borrador`** o **`Congelada`** junto a `v{version}` (y texto de botón acorde: `Abrir Borrador` vs `Cargar Versión Congelada`).
+  4. Sumar pruebas unitarias en `tests-client/frozenVersionsDiffA5.test.ts`.
+- **Versionado previsto del lote completo (Ajustes 10, 11, 12 y 13):** PATCH **`3.15.42`** (`V 03.15.42`) · `PST-187`, `PST-188`, `PST-189`, `PST-190`.
