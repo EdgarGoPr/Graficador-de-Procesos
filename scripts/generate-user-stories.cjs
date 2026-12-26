@@ -1788,6 +1788,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Router y rutas share-links registran pgCode/mensaje real en consola del servidor enmascarando el token (/public/shared/[redacted] y prefijo de hash), devolviendo 500 genérico sin tapar fallos con listas vacías.\n2. ShareProjectModal separa estados loading/error/ready: ante error muestra "No se pudo cargar la información" con "Reintentar", deshabilita "Crear link" y no afirma ausencia de versiones congeladas ni links.\n3. PublicSharedProjectView mantiene "Este link no está disponible" para 404 y muestra "No se pudo cargar en este momento. Probá de nuevo." con botón "Reintentar" para 500 o error de red.\n4. En vista Lista el menú "⋯" muestra "Compartir link" con title/aria-label "Compartir link de visualización" sin alterar margen ni posición del portal. Validado en tests/share-links.test.ts y tests-client/shareLinkPath.test.ts (V 03.17.01).',
       fechaImplementacion: '2026-12-26',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-200',
+      modulo: 'Compartir Proyecto por Link — Vista Pública (Tema Claro, Fecha Móvil y Confirmación)',
+      titulo: 'Aplicación completa de variables de tema claro/oscuro aisladas en /compartido/<token>, fecha visible en 390 px y confirmación antes de revocar',
+      historiaUsuario: 'Como visitante de un link compartido o administrador de links, quiero poder alternar entre modo claro y oscuro legibles sin afectar el tema de la app principal, ver la fecha del proyecto también en celular (390 px) y confirmar antes de revocar un link para evitar bajas accidentales.',
+      criteriosAceptacion: '1. PublicSharedProjectView aplica todas las variables CSS (--theme-*) con applyThemeToDocument usando PRESET_THEMES[antigravity-light/dark], persiste en ps_public_share_theme (fallback seguro si localStorage falla), se conserva al recargar y nunca modifica procesos_theme_id.\n2. Modo claro y oscuro legibles en encabezado, etiquetas, nodos, panel de detalle, controles y pantallas de error/no disponible.\n3. Fecha visible en 390 px (DD/MM/AA, fecha larga en title) sin scroll horizontal ni recortes.\n4. Revocar solicita confirmación explícita aclarando que el link deja de funcionar y no se puede reactivar. Validado en tests-client/shareLinkPath.test.ts (V 03.17.02).',
+      fechaImplementacion: '2026-12-26',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

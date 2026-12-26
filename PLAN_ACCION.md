@@ -789,3 +789,13 @@
   - `src/components/common/FloatingActionMenu.tsx` y `src/components/dashboard/ProjectListView.tsx`: texto «Compartir link» en el menú «⋯» de lista con `title` y `aria-label` «Compartir link de visualización», sin alterar margen ni posición del portal (`V 03.16.02`).
   - `tests/share-links.test.ts` y `tests-client/shareLinkPath.test.ts`: cobertura de fallo `42P01` sin fuga de token en logs y clasificación de errores `404`/`500`/`0`/`429`.
 - **Versionado previsto:** PATCH **`3.17.1`** (`V 03.17.01`) · `PST-199`.
+
+#### 6.2.2. Modo claro completo en vista pública, fecha móvil y confirmación al revocar (`PST-200` · `V 3.17.2`)
+
+- **Estado:** ✅ **Implementado (`V 3.17.2`)**.
+- **Archivos involucrados:**
+  - `src/services/shareLinkService.ts`: helpers `readPublicShareTheme`, `writePublicShareTheme` (clave independiente `ps_public_share_theme`, nunca toca `procesos_theme_id`, fallback seguro sin `localStorage`) y `getPublicShareThemeColors`.
+  - `src/components/share/PublicSharedProjectView.tsx`: aplica `applyThemeToDocument` con las variables completas del tema en `useLayoutEffect` (encabezado, etiquetas, nodos, panel de detalle, controles y pantallas de carga/404/500), agrega botón de tema en pantallas de error y muestra la fecha `DD/MM/AA` en móvil `390 px` (y `DD/MM/AA HH:mm` en escritorio) sin scroll horizontal ni recortes.
+  - `src/components/modals/ShareProjectModal.tsx`: confirmación inline obligatoria antes de revocar un link, aclarando que deja de funcionar de inmediato y no se puede reactivar.
+  - `tests-client/shareLinkPath.test.ts`: pruebas de persistencia aislada del tema público, fallback sin `localStorage` y paletas completas.
+- **Versionado previsto:** PATCH **`3.17.2`** (`V 03.17.02`) · `PST-200`.

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -26,12 +26,17 @@ import { EDGE_TYPES, NODE_TYPES, sortNodesByHierarchy } from '../canvas/flowType
 import { ExportRenderContext } from '../export/ExportRenderContext';
 import {
   classifyPublicShareError,
+  getPublicShareThemeColors,
+  readPublicShareTheme,
   ShareLinkService,
+  writePublicShareTheme,
   type PublicSharedProject,
-  type PublicShareErrorInfo
+  type PublicShareErrorInfo,
+  type PublicShareThemeMode
 } from '../../services/shareLinkService';
 import type { BpmnNodeData } from '../../types/process';
-import { formatListDateShort } from '../../utils/dashboardListView';
+import { applyThemeToDocument } from '../../types/theme';
+import { formatListDateLong, formatListDateOnly, formatListDateShort } from '../../utils/dashboardListView';
 
 const NODE_TYPE_LABELS_ES: Record<string, string> = {
   StartEvent: 'Evento de Inicio',
@@ -118,10 +123,16 @@ function formatSlaText(data: BpmnNodeData): string | null {
 interface ViewerCanvasProps {
   project: PublicSharedProject;
   isDark: boolean;
+  dotGridColor: string;
   onSelectNode: (node: Node<BpmnNodeData> | null) => void;
 }
 
-const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({ project, isDark, onSelectNode }) => {
+const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
+  project,
+  isDark,
+  dotGridColor,
+  onSelectNode
+}) => {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
 
   const sortedNodes = useMemo(() => {
@@ -175,7 +186,7 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({ project, isDa
             variant={BackgroundVariant.Dots}
             gap={22}
             size={1.2}
-            color={isDark ? '#334155' : '#CBD5E1'}
+            color={dotGridColor}
           />
         </ReactFlow>
       </ExportRenderContext.Provider>
@@ -225,10 +236,15 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
   const [retryTick, setRetryTick] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedNode, setSelectedNode] = useState<Node<BpmnNodeData> | null>(null);
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return true;
-    return !document.documentElement.classList.contains('light');
-  });
+  const [themeMode, setThemeMode] = useState<PublicShareThemeMode>(() => readPublicShareTheme());
+  const isDark = themeMode === 'dark';
+  const themeColors = useMemo(() => getPublicShareThemeColors(themeMode), [themeMode]);
+
+  // Aplica el juego completo de variables CSS (--theme-*) antes del primer pintado sin alterar
+  // las claves de localStorage de la app principal (PST-200).
+  useLayoutEffect(() => {
+    applyThemeToDocument(themeColors);
+  }, [themeColors]);
 
   // Meta tags de privacidad y no indexación (noindex + no-referrer)
   useEffect(() => {
@@ -284,16 +300,9 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
   }, []);
 
   const toggleTheme = () => {
-    const nextDark = !isDark;
-    setIsDark(nextDark);
-    const root = document.documentElement;
-    if (nextDark) {
-      root.classList.remove('light');
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-      root.classList.add('light');
-    }
+    const nextMode: PublicShareThemeMode = isDark ? 'light' : 'dark';
+    setThemeMode(nextMode);
+    writePublicShareTheme(nextMode);
   };
 
   if (isLoading) {
@@ -308,7 +317,16 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
   if (errorInfo || !project) {
     const effective = errorInfo || classifyPublicShareError(404);
     return (
-      <div className="h-dvh w-full bg-theme-bg text-theme-text flex flex-col items-center justify-center px-4 text-center">
+      <div className="h-dvh w-full bg-theme-bg text-theme-text flex flex-col items-center justify-center px-4 text-center relative">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          title={isDark ? 'Modo claro' : 'Modo oscuro'}
+          className="absolute top-4 right-4 min-h-[38px] min-w-[38px] rounded-xl bg-theme-surface hover:bg-theme-surface-hover border border-theme-border text-theme-text flex items-center justify-center cursor-pointer shadow-sm"
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
         <div className="max-w-md w-full p-6 rounded-2xl bg-theme-surface border border-theme-border shadow-xl space-y-3">
           <div className="w-11 h-11 mx-auto rounded-xl bg-theme-surface-subtle border border-theme-border flex items-center justify-center text-theme-text-muted">
             <Eye className="w-5 h-5" />
@@ -339,37 +357,52 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
   const selectedSla = selectedData ? formatSlaText(selectedData) : null;
   const selectedTypeLabel =
     NODE_TYPE_LABELS_ES[String(selectedData?.nodeType || selectedNode?.type || '')] || 'Elemento BPMN';
+  const updatedLong = project.updatedAt ? formatListDateLong(project.updatedAt) : undefined;
+  const updatedShort = project.updatedAt ? formatListDateShort(project.updatedAt) : null;
+  const updatedMobile = project.updatedAt ? formatListDateOnly(project.updatedAt) : null;
 
   return (
     <div className="h-dvh w-full flex flex-col bg-theme-bg text-theme-text overflow-hidden">
-      {/* Encabezado mínimo público: solo metadatos del proyecto compartido + etiqueta Solo visualización */}
-      <header className="shrink-0 px-3 sm:px-5 py-2.5 bg-theme-surface border-b border-theme-border flex items-center justify-between gap-3 z-30">
-        <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-700 dark:text-sky-300 text-[11px] font-bold whitespace-nowrap shrink-0">
-            <Eye className="w-3.5 h-3.5" />
-            <span>Solo visualización</span>
-          </span>
-          {project.code && (
-            <span className="px-2 py-0.5 rounded-md bg-theme-surface-subtle border border-theme-border text-theme-accent text-xs font-mono font-bold whitespace-nowrap shrink-0">
-              {project.code}
-            </span>
-          )}
-          <h1
-            title={project.title}
-            className="text-sm sm:text-base font-bold text-theme-text truncate max-w-[200px] sm:max-w-[420px] md:max-w-[520px]"
-          >
-            {project.title}
-          </h1>
-          <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-mono text-theme-text-muted">
-            <span className="font-bold text-theme-text">v{project.version}</span>
-            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${statusBadge.cls}`}>
-              {statusBadge.label}
-            </span>
-            {project.updatedAt && (
-              <span className="hidden sm:inline whitespace-nowrap">
-                {formatListDateShort(project.updatedAt)}
+      {/* Encabezado mínimo público: 2 líneas compactas en móvil (incluye fecha DD/MM/AA) y 1 línea en escritorio */}
+      <header className="shrink-0 px-3 sm:px-5 py-2 sm:py-2.5 bg-theme-surface border-b border-theme-border flex items-center justify-between gap-2 sm:gap-3 z-30">
+        <div className="min-w-0 flex-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:flex-wrap sm:gap-2.5">
+          {/* Línea 1 móvil / bloque principal escritorio: código + título */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 sm:order-2">
+            {project.code && (
+              <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-theme-surface-subtle border border-theme-border text-theme-accent text-[11px] sm:text-xs font-mono font-bold whitespace-nowrap shrink-0">
+                {project.code}
               </span>
             )}
+            <h1
+              title={project.title}
+              className="text-sm sm:text-base font-bold text-theme-text truncate min-w-0 flex-1 sm:flex-initial sm:max-w-[420px] md:max-w-[520px]"
+            >
+              {project.title}
+            </h1>
+          </div>
+
+          {/* Línea 2 móvil / metadatos escritorio: Solo visualización + versión + estado + fecha visible también a 390 px */}
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap sm:contents">
+            <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-700 dark:text-sky-300 text-[10px] sm:text-[11px] font-bold whitespace-nowrap shrink-0 sm:order-1">
+              <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>Solo visualización</span>
+            </span>
+            <div className="flex items-center gap-1.5 text-[11px] font-mono text-theme-text-muted sm:order-3">
+              <span className="font-bold text-theme-text whitespace-nowrap shrink-0">v{project.version}</span>
+              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap shrink-0 ${statusBadge.cls}`}>
+                {statusBadge.label}
+              </span>
+              {updatedMobile && (
+                <span title={updatedLong} className="sm:hidden whitespace-nowrap shrink-0">
+                  {updatedMobile}
+                </span>
+              )}
+              {updatedShort && (
+                <span title={updatedLong} className="hidden sm:inline whitespace-nowrap shrink-0">
+                  {updatedShort}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -390,6 +423,7 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
           <PublicViewerCanvasInternal
             project={project}
             isDark={isDark}
+            dotGridColor={themeColors.dotGridColor}
             onSelectNode={setSelectedNode}
           />
         </ReactFlowProvider>

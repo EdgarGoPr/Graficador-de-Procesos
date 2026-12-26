@@ -2,6 +2,38 @@ import { api, ApiError, encodeSegment } from './apiClient';
 import type { Edge, Node } from '@xyflow/react';
 import type { BpmnNodeData, PoolDefinition, SequenceFlowData } from '../types/process';
 import type { ProjectEdgeStyle } from '../types/project';
+import { PRESET_THEMES, type ThemeColors } from '../types/theme';
+
+export type PublicShareThemeMode = 'dark' | 'light';
+export const PUBLIC_SHARE_THEME_STORAGE_KEY = 'ps_public_share_theme';
+
+export function readPublicShareTheme(storage?: Pick<Storage, 'getItem'> | null): PublicShareThemeMode {
+  try {
+    const store = storage !== undefined ? storage : typeof window !== 'undefined' ? window.localStorage : null;
+    if (!store) return 'dark';
+    const raw = store.getItem(PUBLIC_SHARE_THEME_STORAGE_KEY);
+    return raw === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+export function writePublicShareTheme(
+  mode: PublicShareThemeMode,
+  storage?: Pick<Storage, 'setItem'> | null
+): void {
+  try {
+    const store = storage !== undefined ? storage : typeof window !== 'undefined' ? window.localStorage : null;
+    if (!store) return;
+    store.setItem(PUBLIC_SHARE_THEME_STORAGE_KEY, mode);
+  } catch {
+    // Silencioso: no fallar si localStorage no está disponible (incógnito / restricciones)
+  }
+}
+
+export function getPublicShareThemeColors(mode: PublicShareThemeMode): ThemeColors {
+  return mode === 'light' ? PRESET_THEMES['antigravity-light'].colors : PRESET_THEMES['antigravity-dark'].colors;
+}
 
 export type ShareMode = 'FROZEN' | 'CURRENT';
 export type ShareLinkStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'UNAVAILABLE';

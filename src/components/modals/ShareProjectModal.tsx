@@ -84,6 +84,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
   const [frozenVersions, setFrozenVersions] = useState<FrozenVersionOption[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [shareMode, setShareMode] = useState<ShareMode>('CURRENT');
@@ -97,6 +98,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
     if (!project) return;
     setLoadState('loading');
     setActionError(null);
+    setPendingRevokeId(null);
     try {
       const res = await ShareLinkService.listLinks(project.fileName);
       const nextLinks = Array.isArray(res.links) ? res.links : [];
@@ -120,6 +122,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
     if (!isOpen || !project) return;
     setCreatedLink(null);
     setCopied(false);
+    setPendingRevokeId(null);
     setExpiresInDays(30);
     setLinks([]);
     setFrozenVersions([]);
@@ -201,6 +204,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
       if (createdLink?.id === linkId) {
         setCreatedLink(null);
       }
+      setPendingRevokeId((curr) => (curr === linkId ? null : curr));
     } catch (err) {
       setActionError(apiErrorMessage(err, 'No se pudo revocar el link.'));
     } finally {
@@ -475,46 +479,82 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
               </div>
             ) : (
               <div className="space-y-2">
-                {links.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3 rounded-xl border border-theme-border bg-theme-surface-subtle/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center flex-wrap gap-1.5">
-                        {renderLinkStatusBadge(item.status)}
-                        <span className="text-xs font-bold text-theme-text">
-                          {item.shareMode === 'FROZEN'
-                            ? `Versión congelada v${item.targetVersion || '?'}`
-                            : 'Siempre el contenido actual'}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-theme-text-muted">
-                        <span>Creado: {item.createdAt ? formatListDateShort(item.createdAt) : '—'}</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          <span>Vence: {formatExpiryLabel(item.expiresAt)}</span>
-                        </span>
-                      </div>
-                    </div>
+                {links.map((item) => {
+                  const isConfirming = pendingRevokeId === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3 rounded-xl border border-theme-border bg-theme-surface-subtle/40 space-y-2.5"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            {renderLinkStatusBadge(item.status)}
+                            <span className="text-xs font-bold text-theme-text">
+                              {item.shareMode === 'FROZEN'
+                                ? `Versión congelada v${item.targetVersion || '?'}`
+                                : 'Siempre el contenido actual'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-theme-text-muted">
+                            <span>Creado: {item.createdAt ? formatListDateShort(item.createdAt) : '—'}</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              <span>Vence: {formatExpiryLabel(item.expiresAt)}</span>
+                            </span>
+                          </div>
+                        </div>
 
-                    {item.status === 'ACTIVE' && (
-                      <button
-                        type="button"
-                        disabled={revokingId === item.id}
-                        onClick={() => void handleRevoke(item.id)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-50"
-                      >
-                        {revokingId === item.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
+                        {item.status === 'ACTIVE' && !isConfirming && (
+                          <button
+                            type="button"
+                            disabled={revokingId === item.id}
+                            onClick={() => setPendingRevokeId(item.id)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Revocar</span>
+                          </button>
                         )}
-                        <span>Revocar</span>
-                      </button>
-                    )}
-                  </div>
-                ))}
+                      </div>
+
+                      {item.status === 'ACTIVE' && isConfirming && (
+                        <div
+                          role="alertdialog"
+                          aria-label="Confirmar revocación de link"
+                          className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        >
+                          <p className="text-[11px] text-rose-700 dark:text-rose-200 leading-snug">
+                            <span className="font-bold">¿Revocar este link?</span> El link dejará de funcionar de inmediato y no se puede reactivar.
+                          </p>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={revokingId === item.id}
+                              onClick={() => setPendingRevokeId(null)}
+                              className="px-2.5 py-1.5 rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-hover text-theme-text text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={revokingId === item.id}
+                              onClick={() => void handleRevoke(item.id)}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                            >
+                              {revokingId === item.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>Sí, revocar</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

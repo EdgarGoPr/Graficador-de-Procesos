@@ -1,5 +1,20 @@
 # CHANGELOG – ProcesStudio
 
+## 3.17.2 – Tema Claro Completo en Vista Pública, Fecha Móvil y Confirmación al Revocar Links (2026-12-26) · `PST-200`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (ajustes visuales y de usabilidad sobre `V 03.17.01`).
+
+**Qué cambió**
+- **Modo claro y oscuro completos en `/compartido/<token>` (`src/components/share/PublicSharedProjectView.tsx`, `src/services/shareLinkService.ts`):**
+  - Causa corregida: `useUiStore` inyectaba variables inline oscuras (`--theme-bg`, `--theme-surface`, `--theme-text`, etc.) en `<html>`, y al alternar en la vista pública solo se cambiaba la clase `.light` sin reaplicar las variables CSS.
+  - Ahora aplica el juego completo de variables del tema mediante `applyThemeToDocument(PRESET_THEMES['antigravity-light' | 'antigravity-dark'].colors)` en `useLayoutEffect` (cubriendo encabezado, etiquetas, nodos, panel de detalle, controles y pantallas de carga, 404 y error 500), con botón de tema también en las pantallas de error/no disponible.
+  - Persiste la elección únicamente en `ps_public_share_theme` (con fallback silencioso si `localStorage` no está disponible), manteniéndose al recargar sin alterar nunca la preferencia de tema de la app principal (`procesos_theme_id`).
+- **Fecha visible en móvil (`390 px`) en el encabezado público (`PublicSharedProjectView.tsx`):**
+  - Muestra la fecha corta `DD/MM/AA` en `< 640 px` (y `DD/MM/AA HH:mm` en escritorio, ambas con la fecha larga en `title`) en un encabezado compacto de 2 líneas sin desplazamiento horizontal ni recortes.
+- **Confirmación explícita antes de revocar (`src/components/modals/ShareProjectModal.tsx`):**
+  - El botón «Revocar» despliega una confirmación inline («¿Revocar este link? El link dejará de funcionar de inmediato y no se puede reactivar.» con botones «Cancelar» y «Sí, revocar») antes de ejecutar el `DELETE`.
+- **Tests (`tests-client/shareLinkPath.test.ts`):** cobertura de persistencia aislada del tema público, no interferencia con `procesos_theme_id`, fallback sin `localStorage` y paletas completas claro/oscuro.
+
 ## 3.17.1 – Correcciones de Manejo de Errores, Logs Sanitizados y Estados de Carga en Links Compartidos (2026-12-26) · `PST-199`
 
 Rama: `main`. **Requiere tener aplicada la migración `db/migrations/010_project_share_links.sql` en Neon (`neondb_owner`).** Incremento **PATCH** (correcciones sobre `V 03.17.00`).
