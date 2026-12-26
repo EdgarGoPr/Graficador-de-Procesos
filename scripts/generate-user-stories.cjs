@@ -1752,6 +1752,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Selector accesible Tarjetas / Lista (aria-label, aria-pressed, teclado) junto al buscador en Proyectos y Organigramas, con Tarjetas por defecto sin cambios y preferencia independiente en localStorage con fallback silencioso.\n2. Proyectos muestra las 10 columnas requeridas en filas <= 56 px con ordenamiento (aria-sort + flecha), historial desplegable "N versiones" con Cargar, Abrir + menú "⋯" con los mismos permisos que la tarjeta, y 1 solo POST /api/locks al abrir.\n3. Organigramas muestra las 7 columnas requeridas en filas <= 56 px con ordenamiento por código/nombre/estado/unidades y las mismas acciones y permisos.\n4. En < 768 px ambas listas muestran filas compactas de 2 líneas sin scroll horizontal, funcionando en modo claro y oscuro y sin volver a pedir datos al servidor al cambiar de vista. Validado en tests-client/dashboardListView.test.ts (V 03.16.00).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-196',
+      modulo: 'Dashboard de Proyectos y Organigramas — Vista de Lista (Pulido Visual)',
+      titulo: 'Menú flotante "⋯" medido dentro del viewport, anchos de 10 columnas sin recortes, fecha corta y filas móviles de 2 líneas con área táctil de 44 px',
+      historiaUsuario: 'Como usuario de la vista de lista en escritorio (1149×714) y móvil (390×844), quiero que el menú "⋯" nunca se salga de la pantalla en las últimas filas, que códigos y fechas se lean completos sin solapamientos y que las filas móviles sean de 2 líneas con botones cómodos de 44 px.',
+      criteriosAceptacion: '1. FloatingActionMenu mide su alto real con useLayoutEffect, abre hacia arriba si no entra abajo, aplica max-height con scroll si no entra en ningún lado y respeta 8 px de margen, cerrándose al desplazar la página o redimensionar.\n2. En Proyectos (1149 px) las 10 columnas entran sin scroll horizontal ni recortes: códigos completos (incluso PRC-001-2026), "N versiones" sin encimarse con "Mi permiso", fecha corta DD/MM/AA HH:mm con fecha larga en title y botón "⋯" completo dentro del borde.\n3. En < 768 px Proyectos usa 2 líneas compactas y Organigramas amplía "Abrir" y "⋯" a 44 px.\n4. Validado en tests-client/dashboardListView.test.ts (V 03.16.01).',
+      fechaImplementacion: '2026-12-24',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

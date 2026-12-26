@@ -1,5 +1,21 @@
 # CHANGELOG – ProcesStudio
 
+## 3.16.1 – Ajustes de Presentación de la Vista de Lista en Proyectos y Organigramas (2026-12-24) · `PST-196`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (ajustes visuales de la Entrega 1 sobre `V 03.16.00`).
+
+**Qué cambió**
+- **Menú flotante «⋯» medido dinámicamente (`src/components/common/FloatingActionMenu.tsx`, `src/utils/dashboardListView.ts`):** elimina `animate-fadeIn`/`translateY(-100%)` (que forzaba la apertura hacia abajo), mide el alto real con `useLayoutEffect`, abre hacia arriba cuando no cabe debajo del botón, aplica `max-height` con scroll interno si no entra completo en ningún lado, respeta `8 px` de margen en todos los bordes y cierra al desplazar la página o redimensionar (sin cerrarse al desplazarse dentro del propio menú). Aplicado en Proyectos y Organigramas (escritorio y móvil).
+- **Redistribución de las 10 columnas de Proyectos a `1149 px` sin scroll horizontal ni recortes (`src/components/dashboard/ProjectListView.tsx`, `src/components/dashboard/ProjectDashboard.tsx`):**
+  - Código completo sin truncado (`w-[116px]`, incluso códigos largos como `PRC-001-2026`).
+  - `Versión y estado` en 2 líneas compactas dentro de los `52 px` de fila (evitando cualquier superposición entre «N versiones» y «Mi permiso»).
+  - Fecha corta `DD/MM/AA HH:mm` completa (`formatListDateShort`) con fecha larga en `title` (`formatListDateLong`).
+  - Botón «⋯» completamente dentro del borde derecho de la tabla (`pr-3`).
+- **Móvil `< 768 px` (`ProjectListView.tsx`, `OrgChartListView.tsx`):**
+  - Proyectos estrictamente en 2 líneas compactas (Línea 1: código + título; Línea 2: versión, estado, fecha corta y `N v.` compacto sin inflar la fila por `.ps-touch`), con «Abrir» y «⋯» a la derecha.
+  - Organigramas con área táctil ampliada a `44 px` en «Abrir» y «⋯».
+- **Tests (`tests-client/dashboardListView.test.ts`):** cobertura de `computeFloatingMenuPosition` (arriba, abajo, clamp `maxHeight` y márgenes de `8 px`) y `formatListDateShort`/`formatListDateLong`.
+
 ## 3.16.0 – Entrega 1: Vista de Lista Compacta y Ordenable en Proyectos y Organigramas (2026-12-24) · `PST-195`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** (nueva funcionalidad retrocompatible `feat`).

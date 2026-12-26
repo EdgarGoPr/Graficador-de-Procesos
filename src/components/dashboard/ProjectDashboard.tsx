@@ -160,7 +160,7 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
   return (
     <div
       className={`ps-touch flex-1 h-full overflow-y-auto bg-theme-bg pb-safe select-none transition-colors ${
-        viewMode === 'list' ? 'p-3 sm:p-5 md:px-8 md:py-5' : 'p-3 sm:p-6 md:p-10'
+        viewMode === 'list' ? 'p-3 sm:p-5 md:px-6 md:py-5' : 'p-3 sm:p-6 md:p-10'
       }`}
     >
       <div className={`max-w-7xl mx-auto ${viewMode === 'list' ? 'space-y-4' : 'space-y-4 sm:space-y-8'}`}>

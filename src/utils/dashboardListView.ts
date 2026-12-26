@@ -161,14 +161,109 @@ export function sortOrgCharts(
   });
 }
 
-export function formatListDateCompact(isoDate: string): string {
+export function formatListDateShort(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return '—';
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yy = String(date.getFullYear()).slice(-2);
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yy} ${hh}:${min}`;
+}
+
+export function formatListDateLong(isoDate: string): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleDateString('es-AR', {
-    day: '2-digit',
-    month: 'short',
-    year: '2-digit',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
     hour: '2-digit',
     minute: '2-digit'
   });
+}
+
+export function formatListDateCompact(isoDate: string): string {
+  return formatListDateShort(isoDate);
+}
+
+export interface FloatingMenuRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+export interface FloatingMenuPlacement {
+  top: number;
+  left: number;
+  maxHeight: number;
+  direction: 'down' | 'up';
+}
+
+/**
+ * Calcula la posición fija exacta de un menú desplegable midiendo su alto real (PST-196):
+ * - Abre hacia abajo si entra con margen de 8 px.
+ * - Si no entra abajo, abre hacia arriba si entra.
+ * - Si no entra completo en ningún lado, elige el lado con mayor espacio y limita maxHeight con scroll interno.
+ */
+export function computeFloatingMenuPosition(params: {
+  anchorRect: FloatingMenuRect;
+  menuWidth: number;
+  menuHeight: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  margin?: number;
+  gap?: number;
+}): FloatingMenuPlacement {
+  const margin = params.margin ?? 8;
+  const gap = params.gap ?? 6;
+  const { anchorRect, menuWidth, menuHeight, viewportWidth, viewportHeight } = params;
+
+  const safeWidth = Math.max(120, Math.min(menuWidth, viewportWidth - margin * 2));
+  const left = Math.min(
+    Math.max(margin, viewportWidth - margin - safeWidth),
+    Math.max(margin, anchorRect.right - safeWidth)
+  );
+
+  const spaceBelow = Math.max(0, viewportHeight - anchorRect.bottom - gap - margin);
+  const spaceAbove = Math.max(0, anchorRect.top - gap - margin);
+
+  if (menuHeight <= spaceBelow) {
+    return {
+      top: Math.round(anchorRect.bottom + gap),
+      left: Math.round(left),
+      maxHeight: Math.floor(spaceBelow),
+      direction: 'down'
+    };
+  }
+
+  if (menuHeight <= spaceAbove) {
+    return {
+      top: Math.round(anchorRect.top - gap - menuHeight),
+      left: Math.round(left),
+      maxHeight: Math.floor(spaceAbove),
+      direction: 'up'
+    };
+  }
+
+  if (spaceAbove > spaceBelow) {
+    const maxHeight = Math.max(80, Math.floor(spaceAbove));
+    const clampedHeight = Math.min(menuHeight, maxHeight);
+    return {
+      top: Math.max(margin, Math.round(anchorRect.top - gap - clampedHeight)),
+      left: Math.round(left),
+      maxHeight,
+      direction: 'up'
+    };
+  }
+
+  const maxHeight = Math.max(80, Math.floor(spaceBelow));
+  return {
+    top: Math.min(Math.max(margin, viewportHeight - margin - maxHeight), Math.round(anchorRect.bottom + gap)),
+    left: Math.round(left),
+    maxHeight,
+    direction: 'down'
+  };
 }

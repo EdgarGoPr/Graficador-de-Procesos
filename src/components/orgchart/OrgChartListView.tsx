@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -21,9 +21,11 @@ import {
   getAriaSortValue,
   sortOrgCharts,
   toggleSortState,
+  type FloatingMenuRect,
   type OrgChartSortKey,
   type SortState
 } from '../../utils/dashboardListView';
+import { FloatingActionMenu, type FloatingActionMenuItem } from '../common/FloatingActionMenu';
 
 interface OrgChartListViewProps {
   items: OrgChartSummary[];
@@ -53,11 +55,9 @@ const ORG_STATUS_BADGE: Record<OrgChartStatus, { label: string; cls: string }> =
   }
 };
 
-interface MenuCoords {
+interface OpenMenuState {
   itemId: string;
-  top: number;
-  right: number;
-  openUp: boolean;
+  anchorRect: FloatingMenuRect;
 }
 
 export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
@@ -70,33 +70,9 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
 }) => {
   const { currentUser } = useAuthStore();
   const [sort, setSort] = useState<SortState<OrgChartSortKey>>({ key: null, direction: 'asc' });
-  const [openMenu, setOpenMenu] = useState<MenuCoords | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [openMenu, setOpenMenu] = useState<OpenMenuState | null>(null);
 
   const sortedItems = useMemo(() => sortOrgCharts(items, sort), [items, sort]);
-
-  useEffect(() => {
-    if (!openMenu) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenu(null);
-    };
-    const onScrollOrResize = () => setOpenMenu(null);
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onScrollOrResize);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onScrollOrResize);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-    };
-  }, [openMenu]);
 
   const handleSort = (col: OrgChartSortKey) => {
     setSort((prev) => toggleSortState(prev, col));
@@ -108,15 +84,10 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
       setOpenMenu(null);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const estimatedMenuHeight = 160;
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const openUp = spaceBelow < estimatedMenuHeight && rect.top > estimatedMenuHeight;
+    const r = e.currentTarget.getBoundingClientRect();
     setOpenMenu({
       itemId,
-      top: openUp ? rect.top - 6 : rect.bottom + 6,
-      right: Math.max(8, window.innerWidth - rect.right),
-      openUp
+      anchorRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
     });
   };
 
@@ -148,6 +119,36 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
 
   const activeMenuItem = openMenu ? sortedItems.find((i) => i.id === openMenu.itemId) || null : null;
 
+  const activeMenuItems: FloatingActionMenuItem[] = useMemo(() => {
+    if (!activeMenuItem) return [];
+    const canDelete = currentUser?.role === 'ADMIN' || activeMenuItem.isOwner;
+    const raw: Array<FloatingActionMenuItem & { show: boolean }> = [
+      {
+        key: 'duplicate',
+        show: canCreate,
+        label: 'Duplicar organigrama',
+        icon: Copy,
+        onSelect: () => onDuplicate(activeMenuItem.id)
+      },
+      {
+        key: 'export',
+        show: true,
+        label: 'Descargar JSON',
+        icon: Download,
+        onSelect: () => onExportJson(activeMenuItem)
+      },
+      {
+        key: 'delete',
+        show: canDelete,
+        label: 'Eliminar organigrama',
+        icon: Trash2,
+        danger: true,
+        onSelect: () => onDelete(activeMenuItem)
+      }
+    ];
+    return raw.filter((a) => a.show);
+  }, [activeMenuItem, canCreate, currentUser, onDuplicate, onExportJson, onDelete]);
+
   return (
     <>
       {/* Escritorio y tablet (>= 768 px): tabla densa de 7 columnas, filas <= 56 px */}
@@ -156,8 +157,8 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
           <table className="w-full border-collapse table-fixed">
             <thead className="bg-theme-surface-subtle border-b border-theme-border">
               <tr>
-                {renderSortableTh('Código', 'code', 'w-[106px]')}
-                {renderSortableTh('Nombre', 'title', 'w-[34%]')}
+                {renderSortableTh('Código', 'code', 'w-[116px]')}
+                {renderSortableTh('Nombre', 'title')}
                 <th
                   scope="col"
                   className="px-3 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[84px]"
@@ -201,17 +202,17 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
                     className="h-[52px] max-h-[56px] cursor-pointer hover:bg-theme-surface-subtle/70 transition-colors"
                   >
                     {/* Código */}
-                    <td className="px-3 py-1.5 align-middle">
+                    <td className="px-3 py-1.5 align-middle overflow-hidden">
                       <span
                         title={item.code}
-                        className="inline-block max-w-full truncate px-2 py-0.5 rounded-md bg-theme-accent/15 border border-theme-accent/30 text-theme-accent font-mono text-[11px] font-bold"
+                        className="inline-block whitespace-nowrap px-2 py-0.5 rounded-md bg-theme-accent/15 border border-theme-accent/30 text-theme-accent font-mono text-[11px] font-bold"
                       >
                         {item.code}
                       </span>
                     </td>
 
                     {/* Nombre + organización y oficina */}
-                    <td className="px-3 py-1.5 align-middle min-w-0">
+                    <td className="px-3 py-1.5 align-middle min-w-0 overflow-hidden">
                       <div className="min-w-0 leading-tight">
                         <div
                           title={item.title}
@@ -234,7 +235,7 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
                     </td>
 
                     {/* Estado */}
-                    <td className="px-3 py-1.5 align-middle">
+                    <td className="px-3 py-1.5 align-middle overflow-hidden">
                       <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold whitespace-nowrap ${badge.cls}`}>
                         {badge.label}
                       </span>
@@ -246,7 +247,7 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
                     </td>
 
                     {/* Mi permiso */}
-                    <td className="px-3 py-1.5 align-middle">
+                    <td className="px-3 py-1.5 align-middle overflow-hidden">
                       <span
                         className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold whitespace-nowrap ${
                           hasOrgEditAccess(item.myPermission)
@@ -270,7 +271,7 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
                             e.stopPropagation();
                             onOpen(item);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-[11px] font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-theme-accent/15 hover:bg-theme-accent/25 text-theme-accent border border-theme-accent/40 text-[11px] font-bold whitespace-nowrap cursor-pointer"
                         >
                           <FolderOpen className="w-3 h-3 shrink-0" />
                           <span>Abrir</span>
@@ -281,9 +282,9 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
                           aria-label={`Más acciones para ${item.title}`}
                           aria-haspopup="menu"
                           aria-expanded={openMenu?.itemId === item.id}
-                          className="p-1.5 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover border border-theme-border text-theme-text-muted hover:text-theme-text cursor-pointer"
+                          className="p-1.5 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover border border-theme-border text-theme-text-muted hover:text-theme-text shrink-0 cursor-pointer"
                         >
-                          <MoreHorizontal className="w-4 h-4" />
+                          <MoreHorizontal className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>
@@ -295,7 +296,7 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
         </div>
       </div>
 
-      {/* Vista móvil (< 768 px): fila compacta de dos líneas sin scroll horizontal */}
+      {/* Vista móvil (< 768 px): fila compacta de dos líneas con área táctil de 44 px */}
       <div className="md:hidden space-y-2">
         {sortedItems.map((item) => {
           const badge = ORG_STATUS_BADGE[item.status] || ORG_STATUS_BADGE.DRAFT;
@@ -303,23 +304,23 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
             <div
               key={item.id}
               onClick={() => onOpen(item)}
-              className="rounded-xl border border-theme-border bg-theme-surface p-3 flex items-center justify-between gap-2 cursor-pointer"
+              className="rounded-xl border border-theme-border bg-theme-surface px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer"
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-[10px] font-mono font-bold text-theme-accent bg-theme-accent/15 border border-theme-accent/30 px-1.5 py-0.5 rounded shrink-0">
+                  <span className="text-[10px] leading-tight font-mono font-bold text-theme-accent bg-theme-accent/15 border border-theme-accent/30 px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap">
                     {item.code}
                   </span>
-                  <span title={item.title} className="text-xs font-bold text-theme-text truncate">
+                  <span title={item.title} className="text-xs font-bold text-theme-text truncate min-w-0 flex-1">
                     {item.title}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] font-mono text-theme-text-muted flex-wrap">
-                  <span>{formatOrgVersion(item.version)}</span>
-                  <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${badge.cls}`}>
+                <div className="flex items-center gap-1.5 text-[11px] font-mono text-theme-text-muted whitespace-nowrap overflow-hidden">
+                  <span className="shrink-0">{formatOrgVersion(item.version)}</span>
+                  <span className={`px-1.5 py-[1px] rounded border text-[10px] leading-tight font-bold shrink-0 ${badge.cls}`}>
                     {badge.label}
                   </span>
-                  <span>
+                  <span className="truncate">
                     {item.nodeCount} {item.nodeCount === 1 ? 'unidad' : 'unidades'}
                   </span>
                 </div>
@@ -335,7 +336,7 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
                     e.stopPropagation();
                     onOpen(item);
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-theme-accent/15 text-theme-accent border border-theme-accent/40 text-xs font-bold"
+                  className="min-h-[44px] px-3 rounded-lg bg-theme-accent/15 text-theme-accent border border-theme-accent/40 text-xs font-bold inline-flex items-center justify-center whitespace-nowrap"
                 >
                   Abrir
                 </button>
@@ -345,7 +346,7 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
                   aria-label={`Más acciones para ${item.title}`}
                   aria-haspopup="menu"
                   aria-expanded={openMenu?.itemId === item.id}
-                  className="p-1.5 rounded-lg bg-theme-surface-subtle border border-theme-border text-theme-text"
+                  className="min-h-[44px] min-w-[44px] rounded-lg bg-theme-surface-subtle border border-theme-border text-theme-text inline-flex items-center justify-center"
                 >
                   <MoreHorizontal className="w-4 h-4" />
                 </button>
@@ -355,73 +356,15 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
         })}
       </div>
 
-      {/* Menú flotante de acciones "⋯" (mismas acciones y permisos que la tarjeta) */}
-      {openMenu && activeMenuItem && (() => {
-        const canDelete = currentUser?.role === 'ADMIN' || activeMenuItem.isOwner;
-        const actions = [
-          {
-            key: 'duplicate',
-            show: canCreate,
-            label: 'Duplicar organigrama',
-            icon: Copy,
-            danger: false,
-            run: () => onDuplicate(activeMenuItem.id)
-          },
-          {
-            key: 'export',
-            show: true,
-            label: 'Descargar JSON',
-            icon: Download,
-            danger: false,
-            run: () => onExportJson(activeMenuItem)
-          },
-          {
-            key: 'delete',
-            show: canDelete,
-            label: 'Eliminar organigrama',
-            icon: Trash2,
-            danger: true,
-            run: () => onDelete(activeMenuItem)
-          }
-        ].filter((a) => a.show);
-
-        return (
-          <div
-            ref={menuRef}
-            role="menu"
-            style={{
-              position: 'fixed',
-              top: openMenu.top,
-              right: openMenu.right,
-              transform: openMenu.openUp ? 'translateY(-100%)' : undefined,
-              backgroundColor: 'var(--theme-surface)'
-            }}
-            className="w-52 z-50 rounded-xl border border-theme-border shadow-2xl p-1.5 animate-fadeIn"
-          >
-            {actions.map((a) => {
-              const Icon = a.icon;
-              return (
-                <button
-                  key={a.key}
-                  role="menuitem"
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOpenMenu(null);
-                    a.run();
-                  }}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold hover:bg-theme-surface-subtle transition-colors cursor-pointer ${
-                    a.danger ? 'text-rose-500 dark:text-rose-400' : 'text-theme-text'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{a.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        );
-      })()}
+      {/* Menú flotante medido dinámicamente (nunca se sale de pantalla) */}
+      {openMenu && activeMenuItems.length > 0 && (
+        <FloatingActionMenu
+          anchorRect={openMenu.anchorRect}
+          items={activeMenuItems}
+          onClose={() => setOpenMenu(null)}
+          widthPx={208}
+        />
+      )}
     </>
   );
 };

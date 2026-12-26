@@ -721,3 +721,15 @@
   - `src/components/dashboard/ProjectDashboard.tsx`: agrega `ViewModeToggle` junto al buscador, conserva `searchTerm` y los mismos handlers (`handleOpen`, `handleDuplicate`, `handleDelete`, modales de participantes y edición) sin recargar datos del servidor al alternar vista, y renderiza `ProjectListView` o la grilla existente de `ProjectCard` (intacta).
   - `src/components/orgchart/OrgChartDashboard.tsx`: agrega `ViewModeToggle` junto al buscador, reutiliza los mismos handlers (`handleOpen`, `duplicateOrgChart`, `handleExportJson`, `handleDelete`) y permisos (`canCreate`, `canDelete`), sin recargar al cambiar de vista, manteniendo intacta la grilla de tarjetas por defecto.
 - **Versionado previsto:** MINOR **`3.16.0`** (`V 03.16.00`) · `PST-195` (nueva funcionalidad retrocompatible `feat`).
+
+#### 6.1.1. Ajustes de presentación de la Vista de Lista (`PST-196` · `V 3.16.1`)
+
+- **Estado:** ✅ **Implementado (`V 3.16.1`)** *(sin empezar la Entrega 2)*.
+- **Archivos involucrados:**
+  - `src/utils/dashboardListView.ts`: helper puro `computeFloatingMenuPosition(...)` (abre hacia arriba si no entra abajo, limita `maxHeight` con scroll interno si no entra en ningún lado, margen `8 px` en los 4 bordes) y `formatListDateShort` (`DD/MM/AA HH:mm`) + `formatListDateLong` (para `title`).
+  - `src/components/common/FloatingActionMenu.tsx`: menú flotante reutilizable que mide su alto real con `useLayoutEffect`, posiciona sin `transform`/`animate-fadeIn` (que antes pisaba `translateY(-100%)`), mantiene margen de `8 px` y cierra al desplazar la página o redimensionar (sin cerrarse al desplazar el propio menú).
+  - `src/components/dashboard/ProjectListView.tsx`: redistribución exacta de anchos para las 10 columnas a `1149 px` sin scroll horizontal (`Código` completo incluso `PRC-001-2026`, `Versión y estado` en 2 líneas compactas sin encimarse con `Mi permiso`, fecha corta `DD/MM/AA HH:mm` con fecha larga en `title`, botón `⋯` completo dentro del borde derecho, filas `<= 56 px`, y fila móvil `< 768 px` estricta de 2 líneas).
+  - `src/components/dashboard/ProjectDashboard.tsx`: ajuste leve de padding horizontal en vista de lista (`md:px-6`) para garantizar las 10 columnas sin scroll horizontal a `1149 px`.
+  - `src/components/orgchart/OrgChartListView.tsx`: adopción de `FloatingActionMenu` y área táctil de `44 px` para `Abrir` y `⋯` en móvil `< 768 px`.
+  - `tests-client/dashboardListView.test.ts`: pruebas de posicionamiento del menú flotante (arriba, abajo, clamp con `maxHeight` y márgenes de `8 px`) y formato de fecha corta/larga.
+- **Versionado previsto:** PATCH **`3.16.1`** (`V 03.16.01`) · `PST-196`.

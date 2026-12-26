@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -20,13 +20,16 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useUiStore } from '../../store/useUiStore';
 import {
   formatLeadTimeCompact,
-  formatListDateCompact,
+  formatListDateLong,
+  formatListDateShort,
   getAriaSortValue,
   sortProcessGroups,
   toggleSortState,
+  type FloatingMenuRect,
   type ProjectSortKey,
   type SortState
 } from '../../utils/dashboardListView';
+import { FloatingActionMenu, type FloatingActionMenuItem } from '../common/FloatingActionMenu';
 
 interface ProjectListViewProps {
   groups: ProcessGroupSummary[];
@@ -38,11 +41,9 @@ interface ProjectListViewProps {
   onEditMetadata?: (group: ProcessGroupSummary) => void;
 }
 
-interface MenuCoords {
+interface OpenMenuState {
   groupKey: string;
-  top: number;
-  right: number;
-  openUp: boolean;
+  anchorRect: FloatingMenuRect;
 }
 
 function renderStatusBadge(summary: ProjectSummary) {
@@ -60,20 +61,20 @@ function renderStatusBadge(summary: ProjectSummary) {
           ? 'Aprobado'
           : 'En Revisión';
     return (
-      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold whitespace-nowrap ${cls}`}>
+      <span className={`px-1.5 py-[1px] rounded border text-[10px] leading-tight font-mono font-bold whitespace-nowrap ${cls}`}>
         {label}
       </span>
     );
   }
   if (summary.isFrozenVersion) {
     return (
-      <span className="px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold whitespace-nowrap text-sky-700 dark:text-sky-300 bg-sky-500/15 border-sky-500/30">
+      <span className="px-1.5 py-[1px] rounded border text-[10px] leading-tight font-mono font-bold whitespace-nowrap text-sky-700 dark:text-sky-300 bg-sky-500/15 border-sky-500/30">
         Congelada
       </span>
     );
   }
   return (
-    <span className="px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold whitespace-nowrap text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/30">
+    <span className="px-1.5 py-[1px] rounded border text-[10px] leading-tight font-mono font-bold whitespace-nowrap text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/30">
       Borrador
     </span>
   );
@@ -90,7 +91,7 @@ function renderPermissionBadge(permission: 'READ_ONLY' | 'COMMENTS' | 'EDITOR' |
   const label =
     permission === 'READ_ONLY' ? 'Solo Lectura' : permission === 'COMMENTS' ? 'Comentarios' : 'Editor';
   return (
-    <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-bold whitespace-nowrap ${cls}`}>
+    <span className={`inline-block px-1.5 py-0.5 rounded-md border text-[10px] leading-tight font-mono font-bold whitespace-nowrap ${cls}`}>
       {label}
     </span>
   );
@@ -109,33 +110,9 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   const { showNotification } = useUiStore();
   const [sort, setSort] = useState<SortState<ProjectSortKey>>({ key: null, direction: 'asc' });
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const [openMenu, setOpenMenu] = useState<MenuCoords | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [openMenu, setOpenMenu] = useState<OpenMenuState | null>(null);
 
   const sortedGroups = useMemo(() => sortProcessGroups(groups, sort), [groups, sort]);
-
-  useEffect(() => {
-    if (!openMenu) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenu(null);
-    };
-    const onScrollOrResize = () => setOpenMenu(null);
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onScrollOrResize);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onScrollOrResize);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-    };
-  }, [openMenu]);
 
   const handleSort = (column: ProjectSortKey) => {
     setSort((prev) => toggleSortState(prev, column));
@@ -161,15 +138,10 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
       setOpenMenu(null);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const estimatedMenuHeight = 220;
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const openUp = spaceBelow < estimatedMenuHeight && rect.top > estimatedMenuHeight;
+    const r = e.currentTarget.getBoundingClientRect();
     setOpenMenu({
       groupKey,
-      top: openUp ? rect.top - 6 : rect.bottom + 6,
-      right: Math.max(8, window.innerWidth - rect.right),
-      openUp
+      anchorRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
     });
   };
 
@@ -186,7 +158,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
     <th
       scope="col"
       aria-sort={getAriaSortValue(sort, col)}
-      className={`px-2.5 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap select-none ${className}`}
+      className={`px-2 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap select-none ${className}`}
     >
       <button
         type="button"
@@ -208,7 +180,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
       {group.versions.map((ver, idx) => {
         const isLatest = idx === 0;
         const isVerActive = activeFileName === ver.fileName;
-        const verDate = formatListDateCompact(ver.updatedAt);
+        const verDateShort = formatListDateShort(ver.updatedAt);
+        const verDateLong = formatListDateLong(ver.updatedAt);
 
         return (
           <div
@@ -248,7 +221,9 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                   MÁS RECIENTE
                 </span>
               ) : null}
-              <span className="text-[10px] font-mono text-theme-text-muted">{verDate}</span>
+              <span title={verDateLong} className="text-[10px] font-mono text-theme-text-muted whitespace-nowrap">
+                {verDateShort}
+              </span>
               <span className="hidden sm:inline text-[10px] font-mono text-theme-text-muted truncate max-w-[260px]" title={ver.fileName}>
                 {ver.fileName}
               </span>
@@ -317,41 +292,100 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
     ? sortedGroups.find((g) => g.groupKey === openMenu.groupKey) || null
     : null;
 
+  const activeMenuItems: FloatingActionMenuItem[] = useMemo(() => {
+    if (!activeMenuGroup) return [];
+    const latest = activeMenuGroup.latestVersion;
+    const permission = PermissionService.getUserPermissionForProject(
+      currentUser,
+      latest.fileName,
+      activeMenuGroup
+    );
+    const canManageParticipants = PermissionService.canUserManageProjectParticipants(
+      currentUser,
+      activeMenuGroup
+    );
+    const canEdit =
+      !currentUser ||
+      currentUser.role === 'ADMIN' ||
+      permission === 'EDITOR' ||
+      canManageParticipants;
+
+    const raw: Array<FloatingActionMenuItem & { show: boolean }> = [
+      {
+        key: 'backup',
+        show: true,
+        label: 'Descargar respaldo JSON',
+        icon: HardDrive,
+        onSelect: (e) => void handleDownloadBackup(e, latest.fileName)
+      },
+      {
+        key: 'duplicate',
+        show: canEdit,
+        label: 'Duplicar proyecto',
+        icon: Copy,
+        onSelect: () => onDuplicate(latest.fileName)
+      },
+      {
+        key: 'edit',
+        show: canManageParticipants && Boolean(onEditMetadata),
+        label: 'Editar ficha del proyecto',
+        icon: Pencil,
+        onSelect: () => onEditMetadata?.(activeMenuGroup)
+      },
+      {
+        key: 'participants',
+        show: canManageParticipants && Boolean(onManageParticipants),
+        label: 'Participantes y permisos',
+        icon: Users,
+        onSelect: () => onManageParticipants?.(activeMenuGroup)
+      },
+      {
+        key: 'delete',
+        show: canEdit,
+        label: 'Eliminar proyecto',
+        icon: Trash2,
+        danger: true,
+        onSelect: () => onDelete(latest.fileName)
+      }
+    ];
+    return raw.filter((a) => a.show);
+  }, [activeMenuGroup, currentUser, onDuplicate, onEditMetadata, onManageParticipants, onDelete]);
+
   return (
     <>
-      {/* Vista escritorio y tablet (>= 768 px): tabla densa con filas <= 56 px */}
+      {/* Vista escritorio y tablet (>= 768 px): 10 columnas sin scroll horizontal a 1149 px y filas <= 56 px */}
       <div className="hidden md:block rounded-2xl border border-theme-border bg-theme-surface shadow-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse table-fixed">
             <thead className="bg-theme-surface-subtle border-b border-theme-border">
               <tr>
-                {renderSortableTh('Código', 'code', 'w-[86px]')}
-                {renderSortableTh('Título', 'title', 'w-[22%]')}
+                {renderSortableTh('Código', 'code', 'w-[116px] pl-3')}
+                {renderSortableTh('Título', 'title')}
                 <th
                   scope="col"
-                  className="px-2.5 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[18%]"
+                  className="px-2 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[124px]"
                 >
                   Versión y estado
                 </th>
                 <th
                   scope="col"
-                  className="px-2.5 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[92px]"
+                  className="px-2 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[96px]"
                 >
                   Mi permiso
                 </th>
-                {renderSortableTh('Autor', 'author', 'w-[10%]')}
+                {renderSortableTh('Autor', 'author', 'w-[90px]')}
                 {renderSortableTh('Nodos', 'nodes', 'w-[62px]')}
-                {renderSortableTh('Lead Time', 'leadTime', 'w-[82px]')}
+                {renderSortableTh('Lead Time', 'leadTime', 'w-[86px]')}
                 <th
                   scope="col"
-                  className="px-2.5 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[88px]"
+                  className="px-2 py-2 text-left text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[88px]"
                 >
                   QC / Riesgos
                 </th>
-                {renderSortableTh('Última modif.', 'updatedAt', 'w-[116px]')}
+                {renderSortableTh('Última modif.', 'updatedAt', 'w-[114px]')}
                 <th
                   scope="col"
-                  className="px-2.5 py-2 text-right text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[104px]"
+                  className="px-2 pr-3 py-2 text-right text-[11px] font-mono font-bold uppercase tracking-wider text-theme-text-muted whitespace-nowrap w-[110px]"
                 >
                   Acciones
                 </th>
@@ -376,7 +410,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                   currentUser.role === 'ADMIN' ||
                   permission === 'EDITOR' ||
                   canManageParticipants;
-                const formattedDate = formatListDateCompact(latest.updatedAt);
+                const shortDate = formatListDateShort(latest.updatedAt);
+                const longDate = formatListDateLong(latest.updatedAt);
 
                 return (
                   <React.Fragment key={group.groupKey}>
@@ -388,18 +423,18 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                           : 'hover:bg-theme-surface-subtle/70'
                       }`}
                     >
-                      {/* Código */}
-                      <td className="px-2.5 py-1.5 align-middle">
+                      {/* Código (siempre completo, incluso PRC-001-2026) */}
+                      <td className="pl-3 pr-2 py-1 align-middle overflow-hidden">
                         <span
                           title={group.documentCode}
-                          className="inline-block max-w-full truncate text-[11px] font-mono font-bold text-theme-accent bg-theme-surface-subtle px-1.5 py-0.5 rounded-md border border-theme-border"
+                          className="inline-block whitespace-nowrap text-[11px] font-mono font-bold text-theme-accent bg-theme-surface-subtle px-1.5 py-0.5 rounded-md border border-theme-border"
                         >
                           {group.documentCode}
                         </span>
                       </td>
 
                       {/* Título + Unidad Organizacional */}
-                      <td className="px-2.5 py-1.5 align-middle min-w-0">
+                      <td className="px-2 py-1 align-middle min-w-0 overflow-hidden">
                         <div className="min-w-0 leading-tight">
                           <div
                             title={group.documentTitle}
@@ -416,69 +451,73 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                         </div>
                       </td>
 
-                      {/* Versión y estado + indicador N versiones */}
-                      <td className="px-2.5 py-1.5 align-middle">
-                        <div className="flex items-center gap-1 flex-nowrap min-w-0">
-                          <span className="text-[11px] font-mono font-bold text-theme-text shrink-0">
-                            v{latest.version}
-                          </span>
-                          {renderStatusBadge(latest)}
+                      {/* Versión y estado + indicador N versiones en 2 líneas compactas sin encimar */}
+                      <td className="px-2 py-1 align-middle overflow-hidden">
+                        <div className="flex flex-col justify-center gap-0.5 min-w-0 leading-tight">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span className="text-[11px] font-mono font-bold text-theme-text shrink-0">
+                              v{latest.version}
+                            </span>
+                            {renderStatusBadge(latest)}
+                          </div>
                           {group.versionCount > 1 && (
-                            <button
-                              type="button"
-                              onClick={(e) => toggleHistory(group.groupKey, e)}
-                              aria-expanded={isExpanded}
-                              aria-label={`Ver ${group.versionCount} versiones de ${group.documentTitle}`}
-                              title={`${group.versionCount} versiones`}
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-theme-border bg-theme-surface-subtle hover:border-theme-accent/50 text-[10px] font-mono text-theme-text-muted hover:text-theme-text shrink-0 whitespace-nowrap cursor-pointer"
-                            >
-                              <span>{group.versionCount} versiones</span>
-                              <ChevronDown
-                                className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                              />
-                            </button>
+                            <div>
+                              <button
+                                type="button"
+                                onClick={(e) => toggleHistory(group.groupKey, e)}
+                                aria-expanded={isExpanded}
+                                aria-label={`Ver ${group.versionCount} versiones de ${group.documentTitle}`}
+                                title={`${group.versionCount} versiones`}
+                                className="!min-h-0 inline-flex items-center gap-0.5 px-1.5 py-0 rounded border border-theme-border bg-theme-surface-subtle hover:border-theme-accent/50 text-[10px] leading-[15px] font-mono text-theme-text-muted hover:text-theme-text whitespace-nowrap cursor-pointer"
+                              >
+                                <span>{group.versionCount} versiones</span>
+                                <ChevronDown
+                                  className={`w-2.5 h-2.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                                />
+                              </button>
+                            </div>
                           )}
                         </div>
                       </td>
 
                       {/* Mi permiso */}
-                      <td className="px-2.5 py-1.5 align-middle">
+                      <td className="px-2 py-1 align-middle overflow-hidden">
                         {renderPermissionBadge(permission)}
                       </td>
 
                       {/* Autor */}
-                      <td className="px-2.5 py-1.5 align-middle">
+                      <td className="px-2 py-1 align-middle overflow-hidden">
                         <div title={group.authorName} className="text-xs text-theme-text-muted truncate">
                           {group.authorName}
                         </div>
                       </td>
 
                       {/* Nodos */}
-                      <td className="px-2.5 py-1.5 align-middle font-mono text-xs font-semibold text-theme-text">
+                      <td className="px-2 py-1 align-middle font-mono text-xs font-semibold text-theme-text whitespace-nowrap">
                         {latest.nodeCount}
                       </td>
 
                       {/* Lead Time */}
-                      <td className="px-2.5 py-1.5 align-middle font-mono text-xs font-semibold text-amber-600 dark:text-[#F59E0B] whitespace-nowrap">
+                      <td className="px-2 py-1 align-middle font-mono text-xs font-semibold text-amber-600 dark:text-[#F59E0B] whitespace-nowrap">
                         {formatLeadTimeCompact(latest)}
                       </td>
 
                       {/* QC / Riesgos */}
-                      <td className="px-2.5 py-1.5 align-middle font-mono text-[11px] font-semibold text-emerald-700 dark:text-[#10B981] whitespace-nowrap">
+                      <td className="px-2 py-1 align-middle font-mono text-[11px] font-semibold text-emerald-700 dark:text-[#10B981] whitespace-nowrap">
                         {latest.checkpointCount} QC / {latest.riskCount} Rsk
                       </td>
 
-                      {/* Última modificación */}
+                      {/* Última modificación (formato corto completo con fecha larga en title) */}
                       <td
-                        title={formattedDate}
-                        className="px-2.5 py-1.5 align-middle font-mono text-[11px] text-theme-text-muted whitespace-nowrap truncate"
+                        title={longDate}
+                        className="px-2 py-1 align-middle font-mono text-[11px] text-theme-text-muted whitespace-nowrap"
                       >
-                        {formattedDate}
+                        {shortDate}
                       </td>
 
-                      {/* Acciones */}
+                      {/* Acciones (completas dentro del borde derecho) */}
                       <td
-                        className="px-2.5 py-1.5 align-middle text-right"
+                        className="pl-2 pr-3 py-1 align-middle text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center justify-end gap-1">
@@ -488,7 +527,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                               e.stopPropagation();
                               onOpen(latest.fileName);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-theme-accent to-blue-600 hover:brightness-110 text-white text-[11px] font-bold shadow-sm cursor-pointer"
+                            className="!min-h-0 inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-gradient-to-r from-theme-accent to-blue-600 hover:brightness-110 text-white text-[11px] font-bold shadow-sm whitespace-nowrap cursor-pointer"
                           >
                             <FolderOpen className="w-3 h-3 shrink-0" />
                             <span>Abrir</span>
@@ -499,9 +538,9 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                             aria-label={`Más acciones para ${group.documentTitle}`}
                             aria-haspopup="menu"
                             aria-expanded={openMenu?.groupKey === group.groupKey}
-                            className="p-1.5 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover border border-theme-border text-theme-text-muted hover:text-theme-text cursor-pointer"
+                            className="!min-h-0 !min-w-0 p-1.5 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover border border-theme-border text-theme-text-muted hover:text-theme-text shrink-0 cursor-pointer"
                           >
-                            <MoreHorizontal className="w-4 h-4" />
+                            <MoreHorizontal className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -522,7 +561,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
         </div>
       </div>
 
-      {/* Vista móvil (< 768 px): fila compacta de dos líneas sin desplazamiento horizontal */}
+      {/* Vista móvil (< 768 px): estrictamente 2 líneas compactas, sin scroll horizontal */}
       <div className="md:hidden space-y-2">
         {sortedGroups.map((group) => {
           const latest = group.latestVersion;
@@ -542,7 +581,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             currentUser.role === 'ADMIN' ||
             permission === 'EDITOR' ||
             canManageParticipants;
-          const formattedDate = formatListDateCompact(latest.updatedAt);
+          const shortDate = formatListDateShort(latest.updatedAt);
+          const longDate = formatListDateLong(latest.updatedAt);
 
           return (
             <div
@@ -553,38 +593,49 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             >
               <div
                 onClick={() => onOpen(latest.fileName)}
-                className="p-3 flex items-center justify-between gap-2 cursor-pointer"
+                className="px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer"
               >
                 <div className="min-w-0 flex-1 space-y-1">
+                  {/* Línea 1: código + título */}
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[10px] font-mono font-bold text-theme-accent bg-theme-surface-subtle px-1.5 py-0.5 rounded border border-theme-border shrink-0">
+                    <span
+                      title={group.documentCode}
+                      className="text-[10px] leading-tight font-mono font-bold text-theme-accent bg-theme-surface-subtle px-1.5 py-0.5 rounded border border-theme-border shrink-0 whitespace-nowrap"
+                    >
                       {group.documentCode}
                     </span>
                     <span
                       title={group.documentTitle}
-                      className="text-xs font-bold text-theme-text truncate"
+                      className="text-xs font-bold text-theme-text truncate min-w-0 flex-1"
                     >
                       {group.documentTitle}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-mono text-theme-text-muted flex-wrap">
-                    <span className="font-bold text-theme-text">v{latest.version}</span>
+
+                  {/* Línea 2: versión, estado, fecha corta y N versiones compacto en una sola línea */}
+                  <div className="flex items-center gap-1 min-w-0 overflow-hidden whitespace-nowrap text-[10px] font-mono text-theme-text-muted">
+                    <span className="font-bold text-theme-text shrink-0">v{latest.version}</span>
                     {renderStatusBadge(latest)}
-                    <span className="truncate">{formattedDate}</span>
+                    <span title={longDate} className="truncate min-w-0">
+                      {shortDate}
+                    </span>
                     {group.versionCount > 1 && (
                       <button
                         type="button"
                         onClick={(e) => toggleHistory(group.groupKey, e)}
                         aria-expanded={isExpanded}
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-theme-border bg-theme-surface-subtle text-[10px] text-theme-text"
+                        aria-label={`Ver ${group.versionCount} versiones`}
+                        title={`${group.versionCount} versiones`}
+                        className="!min-h-0 !min-w-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-theme-border bg-theme-surface-subtle text-[10px] leading-none text-theme-text shrink-0 whitespace-nowrap"
                       >
-                        <span>{group.versionCount} versiones</span>
-                        <ChevronDown className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                        <span>{group.versionCount} v.</span>
+                        <ChevronDown className={`w-2.5 h-2.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                       </button>
                     )}
                   </div>
                 </div>
 
+                {/* Acciones a la derecha (área táctil 44 px) */}
                 <div
                   className="flex items-center gap-1.5 shrink-0"
                   onClick={(e) => e.stopPropagation()}
@@ -595,7 +646,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       e.stopPropagation();
                       onOpen(latest.fileName);
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-theme-accent to-blue-600 text-white text-xs font-bold"
+                    className="min-h-[44px] px-3 rounded-lg bg-gradient-to-r from-theme-accent to-blue-600 text-white text-xs font-bold inline-flex items-center justify-center whitespace-nowrap"
                   >
                     Abrir
                   </button>
@@ -605,7 +656,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                     aria-label={`Más acciones para ${group.documentTitle}`}
                     aria-haspopup="menu"
                     aria-expanded={openMenu?.groupKey === group.groupKey}
-                    className="p-1.5 rounded-lg bg-theme-surface-subtle border border-theme-border text-theme-text"
+                    className="min-h-[44px] min-w-[44px] rounded-lg bg-theme-surface-subtle border border-theme-border text-theme-text inline-flex items-center justify-center"
                   >
                     <MoreHorizontal className="w-4 h-4" />
                   </button>
@@ -622,104 +673,15 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
         })}
       </div>
 
-      {/* Menú flotante de acciones "⋯" (idéntico al de ProjectCard, sin recortarse en ninguna fila) */}
-      {openMenu && activeMenuGroup && (() => {
-        const latest = activeMenuGroup.latestVersion;
-        const permission = PermissionService.getUserPermissionForProject(
-          currentUser,
-          latest.fileName,
-          activeMenuGroup
-        );
-        const canManageParticipants = PermissionService.canUserManageProjectParticipants(
-          currentUser,
-          activeMenuGroup
-        );
-        const canEdit =
-          !currentUser ||
-          currentUser.role === 'ADMIN' ||
-          permission === 'EDITOR' ||
-          canManageParticipants;
-
-        const actions = [
-          {
-            key: 'backup',
-            show: true,
-            label: 'Descargar respaldo JSON',
-            icon: HardDrive,
-            danger: false,
-            run: (e: React.MouseEvent) => void handleDownloadBackup(e, latest.fileName)
-          },
-          {
-            key: 'duplicate',
-            show: canEdit,
-            label: 'Duplicar proyecto',
-            icon: Copy,
-            danger: false,
-            run: () => onDuplicate(latest.fileName)
-          },
-          {
-            key: 'edit',
-            show: canManageParticipants && Boolean(onEditMetadata),
-            label: 'Editar ficha del proyecto',
-            icon: Pencil,
-            danger: false,
-            run: () => onEditMetadata?.(activeMenuGroup)
-          },
-          {
-            key: 'participants',
-            show: canManageParticipants && Boolean(onManageParticipants),
-            label: 'Participantes y permisos',
-            icon: Users,
-            danger: false,
-            run: () => onManageParticipants?.(activeMenuGroup)
-          },
-          {
-            key: 'delete',
-            show: canEdit,
-            label: 'Eliminar proyecto',
-            icon: Trash2,
-            danger: true,
-            run: () => onDelete(latest.fileName)
-          }
-        ].filter((a) => a.show);
-
-        return (
-          <div
-            ref={menuRef}
-            role="menu"
-            style={{
-              position: 'fixed',
-              top: openMenu.top,
-              right: openMenu.right,
-              transform: openMenu.openUp ? 'translateY(-100%)' : undefined,
-              backgroundColor: 'var(--theme-surface)'
-            }}
-            className="w-56 z-50 rounded-xl border border-theme-border shadow-2xl p-1.5 animate-fadeIn"
-          >
-            {actions.map((a) => {
-              const Icon = a.icon;
-              return (
-                <button
-                  key={a.key}
-                  role="menuitem"
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOpenMenu(null);
-                    a.run(e);
-                  }}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold hover:bg-theme-surface-subtle transition-colors cursor-pointer ${
-                    a.danger ? 'text-red-500 dark:text-red-400' : 'text-theme-text'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{a.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        );
-      })()}
+      {/* Menú flotante medido dinámicamente (nunca se sale de pantalla) */}
+      {openMenu && activeMenuItems.length > 0 && (
+        <FloatingActionMenu
+          anchorRect={openMenu.anchorRect}
+          items={activeMenuItems}
+          onClose={() => setOpenMenu(null)}
+          widthPx={224}
+        />
+      )}
     </>
   );
 };

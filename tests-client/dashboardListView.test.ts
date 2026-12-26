@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeFloatingMenuPosition,
   formatLeadTimeCompact,
+  formatListDateLong,
+  formatListDateShort,
   getAriaSortValue,
   ORGCHARTS_VIEW_MODE_STORAGE_KEY,
   PROJECTS_VIEW_MODE_STORAGE_KEY,
@@ -211,5 +214,56 @@ describe('Vista de Lista en Proyectos y Organigramas (Entrega 1 · PST-195)', ()
       'EFFECTIVE'
     ]);
     expect(sortOrgCharts(list, { key: 'units', direction: 'desc' }).map((o) => o.nodeCount)).toEqual([15, 8, 5]);
+  });
+
+  it('PST-196: computeFloatingMenuPosition abre hacia arriba en las últimas filas, limita maxHeight si no entra y respeta 8 px de margen', () => {
+    // 1) Fila superior a 1149x714 -> abre hacia abajo con margen >= 8 px
+    const topRow = computeFloatingMenuPosition({
+      anchorRect: { top: 220, bottom: 250, left: 1080, right: 1110 },
+      menuWidth: 224,
+      menuHeight: 196,
+      viewportWidth: 1149,
+      viewportHeight: 714
+    });
+    expect(topRow.direction).toBe('down');
+    expect(topRow.top).toBe(256);
+    expect(topRow.top + 196).toBeLessThanOrEqual(714 - 8);
+    expect(topRow.left + 224).toBeLessThanOrEqual(1149 - 8);
+
+    // 2) Última fila a 1149x714 (antes terminaba en y=823) -> abre hacia arriba dentro de pantalla
+    const lastRow = computeFloatingMenuPosition({
+      anchorRect: { top: 650, bottom: 680, left: 1090, right: 1120 },
+      menuWidth: 224,
+      menuHeight: 196,
+      viewportWidth: 1149,
+      viewportHeight: 714
+    });
+    expect(lastRow.direction).toBe('up');
+    expect(lastRow.top).toBe(650 - 6 - 196);
+    expect(lastRow.top).toBeGreaterThanOrEqual(8);
+    expect(lastRow.top + 196).toBeLessThanOrEqual(714 - 8);
+    expect(lastRow.left).toBeGreaterThanOrEqual(8);
+    expect(lastRow.left + 224).toBeLessThanOrEqual(1149 - 8);
+
+    // 3) Pantalla muy baja donde no entra completo ni arriba ni abajo -> limita maxHeight con margen 8 px
+    const cramped = computeFloatingMenuPosition({
+      anchorRect: { top: 150, bottom: 180, left: 330, right: 374 },
+      menuWidth: 224,
+      menuHeight: 260,
+      viewportWidth: 390,
+      viewportHeight: 320
+    });
+    expect(cramped.top).toBeGreaterThanOrEqual(8);
+    expect(cramped.top + Math.min(260, cramped.maxHeight)).toBeLessThanOrEqual(320 - 8);
+    expect(cramped.maxHeight).toBeLessThan(260);
+    expect(cramped.left).toBeGreaterThanOrEqual(8);
+    expect(cramped.left + 224).toBeLessThanOrEqual(390 - 8);
+  });
+
+  it('PST-196: formatListDateShort devuelve DD/MM/AA HH:mm completo y formatListDateLong conserva la fecha extensa', () => {
+    const sampleIso = '2026-12-24T18:44:00';
+    expect(formatListDateShort(sampleIso)).toBe('24/12/26 18:44');
+    expect(formatListDateLong(sampleIso)).toContain('2026');
+    expect(formatListDateShort('fecha-invalida')).toBe('—');
   });
 });
