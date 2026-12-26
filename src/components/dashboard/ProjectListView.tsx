@@ -21,6 +21,7 @@ import { useUiStore } from '../../store/useUiStore';
 import {
   formatLeadTimeCompact,
   formatListDateLong,
+  formatListDateOnly,
   formatListDateShort,
   getAriaSortValue,
   sortProcessGroups,
@@ -44,6 +45,7 @@ interface ProjectListViewProps {
 interface OpenMenuState {
   groupKey: string;
   anchorRect: FloatingMenuRect;
+  anchorEl: HTMLButtonElement;
 }
 
 function renderStatusBadge(summary: ProjectSummary) {
@@ -141,7 +143,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
     const r = e.currentTarget.getBoundingClientRect();
     setOpenMenu({
       groupKey,
-      anchorRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+      anchorRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+      anchorEl: e.currentTarget
     });
   };
 
@@ -582,6 +585,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             permission === 'EDITOR' ||
             canManageParticipants;
           const shortDate = formatListDateShort(latest.updatedAt);
+          const mobileDate =
+            group.versionCount > 1 ? formatListDateOnly(latest.updatedAt) : shortDate;
           const longDate = formatListDateLong(latest.updatedAt);
 
           return (
@@ -593,7 +598,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             >
               <div
                 onClick={() => onOpen(latest.fileName)}
-                className="px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer"
+                className="px-2.5 py-2 flex items-center justify-between gap-1.5 cursor-pointer"
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   {/* Línea 1: código + título */}
@@ -612,12 +617,12 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Línea 2: versión, estado, fecha corta y N versiones compacto en una sola línea */}
-                  <div className="flex items-center gap-1 min-w-0 overflow-hidden whitespace-nowrap text-[10px] font-mono text-theme-text-muted">
+                  {/* Línea 2: versión, estado, fecha completa (DD/MM/AA cuando hay varias versiones) y N v. con área táctil ampliada sin aumentar alto de fila */}
+                  <div className="flex items-center gap-1 min-w-0 whitespace-nowrap text-[10px] font-mono text-theme-text-muted">
                     <span className="font-bold text-theme-text shrink-0">v{latest.version}</span>
                     {renderStatusBadge(latest)}
-                    <span title={longDate} className="truncate min-w-0">
-                      {shortDate}
+                    <span title={longDate} className="whitespace-nowrap shrink-0">
+                      {mobileDate}
                     </span>
                     {group.versionCount > 1 && (
                       <button
@@ -626,10 +631,12 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                         aria-expanded={isExpanded}
                         aria-label={`Ver ${group.versionCount} versiones`}
                         title={`${group.versionCount} versiones`}
-                        className="!min-h-0 !min-w-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-theme-border bg-theme-surface-subtle text-[10px] leading-none text-theme-text shrink-0 whitespace-nowrap"
+                        className="!min-h-[40px] !min-w-0 -mt-[13px] -mb-[9px] pt-[13px] pb-[9px] px-0.5 inline-flex items-center shrink-0 whitespace-nowrap cursor-pointer"
                       >
-                        <span>{group.versionCount} v.</span>
-                        <ChevronDown className={`w-2.5 h-2.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-theme-border bg-theme-surface-subtle text-[10px] leading-none text-theme-text">
+                          <span>{group.versionCount} v.</span>
+                          <ChevronDown className={`w-2.5 h-2.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                        </span>
                       </button>
                     )}
                   </div>
@@ -646,7 +653,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       e.stopPropagation();
                       onOpen(latest.fileName);
                     }}
-                    className="min-h-[44px] px-3 rounded-lg bg-gradient-to-r from-theme-accent to-blue-600 text-white text-xs font-bold inline-flex items-center justify-center whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 rounded-lg bg-gradient-to-r from-theme-accent to-blue-600 text-white text-xs font-bold inline-flex items-center justify-center whitespace-nowrap"
                   >
                     Abrir
                   </button>
@@ -673,10 +680,11 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
         })}
       </div>
 
-      {/* Menú flotante medido dinámicamente (nunca se sale de pantalla) */}
+      {/* Menú flotante renderizado por portal en document.body (margin: 0 garantizado) */}
       {openMenu && activeMenuItems.length > 0 && (
         <FloatingActionMenu
           anchorRect={openMenu.anchorRect}
+          anchorEl={openMenu.anchorEl}
           items={activeMenuItems}
           onClose={() => setOpenMenu(null)}
           widthPx={224}

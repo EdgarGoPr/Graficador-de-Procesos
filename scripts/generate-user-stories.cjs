@@ -1761,6 +1761,15 @@ function generateExcel() {
       criteriosAceptacion: '1. FloatingActionMenu mide su alto real con useLayoutEffect, abre hacia arriba si no entra abajo, aplica max-height con scroll si no entra en ningún lado y respeta 8 px de margen, cerrándose al desplazar la página o redimensionar.\n2. En Proyectos (1149 px) las 10 columnas entran sin scroll horizontal ni recortes: códigos completos (incluso PRC-001-2026), "N versiones" sin encimarse con "Mi permiso", fecha corta DD/MM/AA HH:mm con fecha larga en title y botón "⋯" completo dentro del borde.\n3. En < 768 px Proyectos usa 2 líneas compactas y Organigramas amplía "Abrir" y "⋯" a 44 px.\n4. Validado en tests-client/dashboardListView.test.ts (V 03.16.01).',
       fechaImplementacion: '2026-12-24',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-197',
+      modulo: 'Dashboard de Proyectos y Organigramas — Vista de Lista (Portal y Móvil)',
+      titulo: 'Portal sin margen heredado en menú "⋯", fecha móvil completa con varias versiones y área táctil ampliada en "N v."',
+      historiaUsuario: 'Como usuario de la vista de lista en escritorio y móvil, quiero que el menú "⋯" no herede márgenes del contenedor padre (margin-top 0px) en ninguna fila visible, y que en móvil (390 px) las filas con varias versiones muestren la fecha completa y un botón "N v." fácil de tocar sin agrandar la fila ni invadir "Abrir".',
+      criteriosAceptacion: '1. FloatingActionMenu se renderiza mediante createPortal en document.body con margin: 0 (!m-0), midiendo alto real incluidos bordes y conservando cierre con Escape, clic afuera, scroll y resize; margin-top calculado = 0px en Proyectos y Organigramas.\n2. En cualquier fila visible (arriba, medio y abajo) en 1149×714 y 390×844 el menú queda a >= 8 px de los bordes y no tapa su botón.\n3. En Proyectos móvil (< 768 px) las filas con varias versiones muestran DD/MM/AA completo (con fecha larga en title) y el botón "N v." amplía su área táctil a 40 px de alto sin aumentar el alto de la fila ni invadir "Abrir".\n4. Validado en tests-client/dashboardListView.test.ts (V 03.16.02).',
+      fechaImplementacion: '2026-12-26',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

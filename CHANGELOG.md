@@ -1,5 +1,19 @@
 # CHANGELOG – ProcesStudio
 
+## 3.16.2 – Portal sin Margen en Menú «⋯» y Ajustes Móviles de Fecha y Área Táctil «N v.» (2026-12-26) · `PST-197`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (ajustes de presentación sobre `V 03.16.01`).
+
+**Qué cambió**
+- **Menú flotante «⋯» en portal (`createPortal` en `document.body`) y `margin: 0` garantizado (`src/components/common/FloatingActionMenu.tsx`, `src/utils/dashboardListView.ts`, `ProjectListView.tsx`, `OrgChartListView.tsx`):**
+  - Causa corregida: al renderizarse dentro del fragmento de `ProjectListView` y `OrgChartListView`, heredaba `margin-top: 16px` (`space-y-4` en `ProjectDashboard.tsx`) y `24px` (`space-y-6` en `OrgChartDashboard.tsx`), desplazando el menú fuera del borde inferior o tapando su botón al abrir hacia arriba.
+  - Ahora se monta mediante `createPortal(..., document.body)` con `margin: 0` (`!m-0`), mide el alto real incluyendo bordes (`borderTopWidth + borderBottomWidth`), respeta siempre `>= 8 px` de margen contra todos los bordes y `6 px` de separación del botón en cualquier fila visible, y mantiene el cierre con `Escape`, clic afuera, scroll de página, resize y toggle directo en el botón disparador.
+- **Fecha completa en móvil con varias versiones (`src/components/dashboard/ProjectListView.tsx`, `src/utils/dashboardListView.ts`):**
+  - En `< 768 px`, las filas con más de una versión muestran la fecha en formato corto `DD/MM/AA` (`formatListDateOnly`, ej. `24/12/26`) con `whitespace-nowrap` y la fecha larga completa en `title`, evitando recortes a `390 px` sin scroll horizontal y conservando 2 líneas.
+- **Área táctil ampliada de «N v.» en móvil (`src/components/dashboard/ProjectListView.tsx`):**
+  - El botón «N v.» mantiene su píldora visual compacta dentro de un área clickeable/táctil ampliada a `40 px` de alto (`-mt-[13px] -mb-[9px] pt-[13px] pb-[9px]`) sin aumentar la altura de la fila (`60 px`) ni invadir el botón «Abrir».
+- **Tests (`tests-client/dashboardListView.test.ts`):** barrido exhaustivo de `computeFloatingMenuPosition` en todas las posiciones verticales visibles de `1149×714` y `390×844`, más pruebas de `formatListDateOnly`.
+
 ## 3.16.1 – Ajustes de Presentación de la Vista de Lista en Proyectos y Organigramas (2026-12-24) · `PST-196`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (ajustes visuales de la Entrega 1 sobre `V 03.16.00`).

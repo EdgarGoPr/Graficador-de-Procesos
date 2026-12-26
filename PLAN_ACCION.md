@@ -733,3 +733,15 @@
   - `src/components/orgchart/OrgChartListView.tsx`: adopción de `FloatingActionMenu` y área táctil de `44 px` para `Abrir` y `⋯` en móvil `< 768 px`.
   - `tests-client/dashboardListView.test.ts`: pruebas de posicionamiento del menú flotante (arriba, abajo, clamp con `maxHeight` y márgenes de `8 px`) y formato de fecha corta/larga.
 - **Versionado previsto:** PATCH **`3.16.1`** (`V 03.16.01`) · `PST-196`.
+
+#### 6.1.2. Portal sin margen en menú «⋯» y ajustes móviles (`PST-197` · `V 3.16.2`)
+
+- **Estado:** ✅ **Implementado (`V 3.16.2`)** *(sin empezar la Entrega 2)*.
+- **Causa confirmada del punto 1:** `ProjectDashboard.tsx` (`space-y-4`, `margin-top: 16px`) y `OrgChartDashboard.tsx` (`space-y-6`, `margin-top: 24px`) inyectaban `margin-top` al `<FloatingActionMenu />` porque `ProjectListView` y `OrgChartListView` devolvían un fragmento `<>...</>`, haciendo del menú un hijo directo del contenedor con `space-y-*`.
+- **Archivos involucrados:**
+  - `src/components/common/FloatingActionMenu.tsx`: renderizado mediante `createPortal(..., document.body)` con `margin: 0` (`!m-0`), medición de alto incluyendo bordes verticales y preservación de cierre con `Escape`, clic afuera, scroll, resize y toggle del botón disparador (`anchorEl`).
+  - `src/utils/dashboardListView.ts`: helper `formatListDateOnly` (`DD/MM/AA`) y redondeo exacto en `computeFloatingMenuPosition` garantizando `>= 8 px` de margen contra todos los bordes y separación del botón en cualquier fila visible.
+  - `src/components/dashboard/ProjectListView.tsx`: en móvil `< 768 px`, fecha completa `DD/MM/AA` en filas con varias versiones (fecha larga en `title`) y área táctil ampliada del botón `N v.` (`40 px` de alto vía padding+margen negativo vertical) sin aumentar la altura de la fila ni invadir «Abrir». Sin tocar columnas ni anchos de escritorio.
+  - `src/components/orgchart/OrgChartListView.tsx`: pasa `anchorEl` al portal `FloatingActionMenu`.
+  - `tests-client/dashboardListView.test.ts`: barrido completo de todas las filas visibles en `1149×714` y `390×844` más cobertura de `formatListDateOnly`.
+- **Versionado previsto:** PATCH **`3.16.2`** (`V 03.16.02`) · `PST-197`.

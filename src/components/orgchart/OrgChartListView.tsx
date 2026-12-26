@@ -58,6 +58,7 @@ const ORG_STATUS_BADGE: Record<OrgChartStatus, { label: string; cls: string }> =
 interface OpenMenuState {
   itemId: string;
   anchorRect: FloatingMenuRect;
+  anchorEl: HTMLButtonElement;
 }
 
 export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
@@ -87,7 +88,8 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
     const r = e.currentTarget.getBoundingClientRect();
     setOpenMenu({
       itemId,
-      anchorRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+      anchorRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+      anchorEl: e.currentTarget
     });
   };
 
@@ -356,10 +358,11 @@ export const OrgChartListView: React.FC<OrgChartListViewProps> = ({
         })}
       </div>
 
-      {/* Menú flotante medido dinámicamente (nunca se sale de pantalla) */}
+      {/* Menú flotante renderizado por portal en document.body (margin: 0 garantizado) */}
       {openMenu && activeMenuItems.length > 0 && (
         <FloatingActionMenu
           anchorRect={openMenu.anchorRect}
+          anchorEl={openMenu.anchorEl}
           items={activeMenuItems}
           onClose={() => setOpenMenu(null)}
           widthPx={208}

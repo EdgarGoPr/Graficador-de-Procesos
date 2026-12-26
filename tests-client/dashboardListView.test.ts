@@ -3,6 +3,7 @@ import {
   computeFloatingMenuPosition,
   formatLeadTimeCompact,
   formatListDateLong,
+  formatListDateOnly,
   formatListDateShort,
   getAriaSortValue,
   ORGCHARTS_VIEW_MODE_STORAGE_KEY,
@@ -263,7 +264,47 @@ describe('Vista de Lista en Proyectos y Organigramas (Entrega 1 · PST-195)', ()
   it('PST-196: formatListDateShort devuelve DD/MM/AA HH:mm completo y formatListDateLong conserva la fecha extensa', () => {
     const sampleIso = '2026-12-24T18:44:00';
     expect(formatListDateShort(sampleIso)).toBe('24/12/26 18:44');
+    expect(formatListDateOnly(sampleIso)).toBe('24/12/26');
     expect(formatListDateLong(sampleIso)).toContain('2026');
     expect(formatListDateShort('fecha-invalida')).toBe('—');
+    expect(formatListDateOnly('fecha-invalida')).toBe('—');
+  });
+
+  it('PST-197: en CUALQUIER fila visible (arriba, medio y abajo) en 1149x714 y 390x844, el menú queda a >= 8 px de todos los bordes y nunca tapa su botón', () => {
+    const viewports = [
+      { w: 1149, h: 714, btnLeft: 1082, btnRight: 1110, btnHeight: 28, menuWidth: 224, menuHeight: 196 },
+      { w: 390, h: 844, btnLeft: 324, btnRight: 368, btnHeight: 44, menuWidth: 224, menuHeight: 196 }
+    ];
+
+    for (const vp of viewports) {
+      // Barrido exhaustivo cada 17 px desde arriba hasta abajo del viewport (incluyendo y=495..523 de PRC-5353)
+      for (let btnTop = 60; btnTop <= vp.h - vp.btnHeight - 8; btnTop += 17) {
+        const anchorRect = {
+          top: btnTop,
+          bottom: btnTop + vp.btnHeight,
+          left: vp.btnLeft,
+          right: vp.btnRight
+        };
+        const p = computeFloatingMenuPosition({
+          anchorRect,
+          menuWidth: vp.menuWidth,
+          menuHeight: vp.menuHeight,
+          viewportWidth: vp.w,
+          viewportHeight: vp.h
+        });
+        const renderedHeight = Math.min(vp.menuHeight, p.maxHeight);
+        // Margen >= 8 px con todos los bordes
+        expect(p.top).toBeGreaterThanOrEqual(8);
+        expect(p.top + renderedHeight).toBeLessThanOrEqual(vp.h - 8);
+        expect(p.left).toBeGreaterThanOrEqual(8);
+        expect(p.left + vp.menuWidth).toBeLessThanOrEqual(vp.w - 8);
+        // Nunca tapa el botón disparador (respeta separación de 6 px)
+        if (p.direction === 'down') {
+          expect(p.top).toBeGreaterThanOrEqual(anchorRect.bottom + 6);
+        } else {
+          expect(p.top + renderedHeight).toBeLessThanOrEqual(anchorRect.top - 6);
+        }
+      }
+    }
   });
 });

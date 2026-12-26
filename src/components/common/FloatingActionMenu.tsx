@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { computeFloatingMenuPosition, type FloatingMenuPlacement, type FloatingMenuRect } from '../../utils/dashboardListView';
 
 export interface FloatingActionMenuItem {
@@ -11,18 +12,21 @@ export interface FloatingActionMenuItem {
 
 interface FloatingActionMenuProps {
   anchorRect: FloatingMenuRect;
+  anchorEl?: HTMLElement | null;
   items: FloatingActionMenuItem[];
   onClose: () => void;
   widthPx?: number;
 }
 
 /**
- * Menú contextual flotante (position: fixed) que mide su alto real tras montarse,
- * abre hacia arriba cuando no entra debajo del botón y aplica max-height + scroll
- * si no cabe completo en ningún lado, respetando 8 px de margen con los bordes (PST-196).
+ * Menú contextual flotante renderizado por portal en document.body (margin: 0 garantizado,
+ * sin heredar space-y-* del contenedor padre). Mide su alto real (incluidos bordes) con
+ * useLayoutEffect, abre hacia arriba cuando no cabe debajo del botón sin taparlo, aplica
+ * max-height + scroll si no cabe en ningún lado y respeta 8 px de margen (PST-196 / PST-197).
  */
 export const FloatingActionMenu: React.FC<FloatingActionMenuProps> = ({
   anchorRect,
+  anchorEl,
   items,
   onClose,
   widthPx = 224
@@ -41,8 +45,11 @@ export const FloatingActionMenu: React.FC<FloatingActionMenuProps> = ({
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!el) return;
-    const measuredHeight = el.scrollHeight || el.offsetHeight;
-    const measuredWidth = el.offsetWidth || widthPx;
+    const cs = window.getComputedStyle(el);
+    const borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    const rect = el.getBoundingClientRect();
+    const measuredHeight = Math.ceil(Math.max(rect.height, el.scrollHeight + borderY));
+    const measuredWidth = Math.ceil(rect.width || el.offsetWidth || widthPx);
     setPlacement(
       computeFloatingMenuPosition({
         anchorRect,
@@ -56,9 +63,12 @@ export const FloatingActionMenu: React.FC<FloatingActionMenuProps> = ({
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (menuRef.current && menuRef.current.contains(target)) return;
+      // Permitir que el botón disparador haga su propio toggle limpio sin cerrar-y-reabrir
+      if (anchorEl && anchorEl.contains(target)) return;
+      onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -82,22 +92,24 @@ export const FloatingActionMenu: React.FC<FloatingActionMenuProps> = ({
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [onClose]);
+  }, [onClose, anchorEl]);
 
-  return (
+  const menuNode = (
     <div
       ref={menuRef}
       role="menu"
+      onClick={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
         top: placement.top,
         left: placement.left,
+        margin: 0,
         width: widthPx,
         maxWidth: 'calc(100vw - 16px)',
         maxHeight: placement.maxHeight,
         backgroundColor: 'var(--theme-surface)'
       }}
-      className="z-50 overflow-y-auto rounded-xl border border-theme-border shadow-2xl p-1.5"
+      className="!m-0 z-[9999] overflow-y-auto rounded-xl border border-theme-border shadow-2xl p-1.5"
     >
       {items.map((item) => {
         const Icon = item.icon;
@@ -122,4 +134,9 @@ export const FloatingActionMenu: React.FC<FloatingActionMenuProps> = ({
       })}
     </div>
   );
+
+  if (typeof document === 'undefined' || !document.body) {
+    return menuNode;
+  }
+  return createPortal(menuNode, document.body);
 };
