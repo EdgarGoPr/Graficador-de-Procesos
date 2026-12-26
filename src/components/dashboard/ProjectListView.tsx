@@ -348,7 +348,9 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
       {
         key: 'share',
         show: canManageParticipants && Boolean(onShareLink),
-        label: 'Compartir link de visualización',
+        label: 'Compartir link',
+        title: 'Compartir link de visualización',
+        ariaLabel: 'Compartir link de visualización',
         icon: Link2,
         onSelect: () => onShareLink?.(activeMenuGroup)
       },

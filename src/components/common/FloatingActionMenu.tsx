@@ -5,6 +5,8 @@ import { computeFloatingMenuPosition, type FloatingMenuPlacement, type FloatingM
 export interface FloatingActionMenuItem {
   key: string;
   label: string;
+  title?: string;
+  ariaLabel?: string;
   icon: React.ComponentType<{ className?: string }>;
   danger?: boolean;
   onSelect: (e: React.MouseEvent) => void;
@@ -118,6 +120,8 @@ export const FloatingActionMenu: React.FC<FloatingActionMenuProps> = ({
             key={item.key}
             role="menuitem"
             type="button"
+            title={item.title}
+            aria-label={item.ariaLabel}
             onClick={(e) => {
               e.stopPropagation();
               onClose();

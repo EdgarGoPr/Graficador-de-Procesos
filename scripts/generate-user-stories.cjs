@@ -1779,6 +1779,15 @@ function generateExcel() {
       criteriosAceptacion: '1. Acción "Compartir link de visualización" disponible en tarjeta, vista lista y proyecto abierto solo para propietario y ADMIN, validado estrictamente en el servidor.\n2. Tabla independiente project_share_links (migración 010) guardando únicamente hash SHA-256 de token criptográfico de 192 bits (mostrado una única vez) sin alterar proyectos guardados.\n3. Endpoint público GET /api/public/shared/:token con allowlist estricto (sin correos, IDs, participantes, permisos, fileName ni otras versiones), rate limit por IP, Cache-Control: no-store, no-referrer, noindex y mensaje uniforme "Este link no está disponible" ante inexistente, vencido, revocado o eliminado.\n4. Vista pública /compartido/<token> (con rewrite de Vercel) sin llamadas a /api/locks, /api/presence ni /api/projects, con zoom/pan/pinch/ajuste a pantalla, detalle seguro de nodos en texto plano y subprocesos no navegables.\n5. Validado end-to-end en tests/share-links.test.ts (V 03.17.00).',
       fechaImplementacion: '2026-12-26',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-199',
+      modulo: 'Compartir Proyecto por Link — Estabilidad, Logs y Estados de Error',
+      titulo: 'Logs sanitizados de errores en servidor, separación de estados en ShareProjectModal, distinción 404/500 en vista pública y etiqueta sin recorte en lista',
+      historiaUsuario: 'Como administrador y usuario de links compartidos, quiero que el servidor registre errores reales sin exponer tokens, que el modal de compartir no afirme datos vacíos cuando falla la carga, que la vista pública distinga 404 de errores 500/red con botón Reintentar y que el menú "⋯" muestre "Compartir link" sin cortarse.',
+      criteriosAceptacion: '1. Router y rutas share-links registran pgCode/mensaje real en consola del servidor enmascarando el token (/public/shared/[redacted] y prefijo de hash), devolviendo 500 genérico sin tapar fallos con listas vacías.\n2. ShareProjectModal separa estados loading/error/ready: ante error muestra "No se pudo cargar la información" con "Reintentar", deshabilita "Crear link" y no afirma ausencia de versiones congeladas ni links.\n3. PublicSharedProjectView mantiene "Este link no está disponible" para 404 y muestra "No se pudo cargar en este momento. Probá de nuevo." con botón "Reintentar" para 500 o error de red.\n4. En vista Lista el menú "⋯" muestra "Compartir link" con title/aria-label "Compartir link de visualización" sin alterar margen ni posición del portal. Validado en tests/share-links.test.ts y tests-client/shareLinkPath.test.ts (V 03.17.01).',
+      fechaImplementacion: '2026-12-26',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

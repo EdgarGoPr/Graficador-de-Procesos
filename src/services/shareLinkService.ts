@@ -65,6 +65,37 @@ export function extractSharedTokenFromPath(pathname: string): string | null {
   }
 }
 
+export interface PublicShareErrorInfo {
+  kind: 'unavailable' | 'server_error' | 'rate_limited';
+  message: string;
+  canRetry: boolean;
+}
+
+export const PUBLIC_SHARE_UNAVAILABLE_MSG = 'Este link no está disponible';
+export const PUBLIC_SHARE_SERVER_ERROR_MSG = 'No se pudo cargar en este momento. Probá de nuevo.';
+
+export function classifyPublicShareError(status: number, serverMessage?: string): PublicShareErrorInfo {
+  if (status === 404) {
+    return {
+      kind: 'unavailable',
+      message: PUBLIC_SHARE_UNAVAILABLE_MSG,
+      canRetry: false
+    };
+  }
+  if (status === 429) {
+    return {
+      kind: 'rate_limited',
+      message: serverMessage || 'Demasiados intentos desde esta conexión. Esperá unos minutos y volvé a intentarlo.',
+      canRetry: true
+    };
+  }
+  return {
+    kind: 'server_error',
+    message: PUBLIC_SHARE_SERVER_ERROR_MSG,
+    canRetry: true
+  };
+}
+
 export const ShareLinkService = {
   async listLinks(fileName: string): Promise<ListShareLinksResponse> {
     return api<ListShareLinksResponse>('GET', `/projects/${encodeSegment(fileName)}/share-links`);
@@ -104,7 +135,7 @@ export const ShareLinkService = {
       });
     } catch (err: any) {
       if (err?.name === 'AbortError') throw err;
-      throw new ApiError(0, 'Este link no está disponible');
+      throw new ApiError(0, PUBLIC_SHARE_SERVER_ERROR_MSG);
     }
 
     let data: any = null;
@@ -115,7 +146,8 @@ export const ShareLinkService = {
     }
 
     if (!res.ok || !data?.ok || !data?.project) {
-      throw new ApiError(res.status, data?.error || 'Este link no está disponible', data);
+      const classified = classifyPublicShareError(res.status, typeof data?.error === 'string' ? data.error : undefined);
+      throw new ApiError(res.status || 500, classified.message, data);
     }
 
     return data.project as PublicSharedProject;

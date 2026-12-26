@@ -35,6 +35,8 @@ interface ShareProjectModalProps {
   project: ProjectForShare | null;
 }
 
+type ModalLoadState = 'loading' | 'error' | 'ready';
+
 const EXPIRY_OPTIONS: Array<{ value: ShareExpiryDays; label: string }> = [
   { value: 7, label: '7 días' },
   { value: 30, label: '30 días' },
@@ -77,12 +79,12 @@ function renderLinkStatusBadge(status: ShareLinkSummary['status']) {
 }
 
 export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, onClose, project }) => {
+  const [loadState, setLoadState] = useState<ModalLoadState>('loading');
   const [links, setLinks] = useState<ShareLinkSummary[]>([]);
   const [frozenVersions, setFrozenVersions] = useState<FrozenVersionOption[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [shareMode, setShareMode] = useState<ShareMode>('CURRENT');
   const [selectedFrozenFile, setSelectedFrozenFile] = useState<string>('');
@@ -93,12 +95,13 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
 
   const loadLinks = useCallback(async () => {
     if (!project) return;
-    setIsLoading(true);
-    setErrorMsg(null);
+    setLoadState('loading');
+    setActionError(null);
     try {
       const res = await ShareLinkService.listLinks(project.fileName);
-      setLinks(res.links || []);
-      const frozen = res.frozenVersions || [];
+      const nextLinks = Array.isArray(res.links) ? res.links : [];
+      const frozen = Array.isArray(res.frozenVersions) ? res.frozenVersions : [];
+      setLinks(nextLinks);
       setFrozenVersions(frozen);
       if (frozen.length > 0) {
         setShareMode('FROZEN');
@@ -107,10 +110,9 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
         setShareMode('CURRENT');
         setSelectedFrozenFile('');
       }
-    } catch (err) {
-      setErrorMsg(apiErrorMessage(err, 'No se pudieron cargar los links compartidos.'));
-    } finally {
-      setIsLoading(false);
+      setLoadState('ready');
+    } catch {
+      setLoadState('error');
     }
   }, [project]);
 
@@ -119,6 +121,8 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
     setCreatedLink(null);
     setCopied(false);
     setExpiresInDays(30);
+    setLinks([]);
+    setFrozenVersions([]);
     void loadLinks();
   }, [isOpen, project, loadLinks]);
 
@@ -131,17 +135,19 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
     return () => document.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
+  const isReady = loadState === 'ready';
+
   const canCreate = useMemo(() => {
-    if (isCreating || isLoading) return false;
+    if (!isReady || isCreating) return false;
     if (shareMode === 'FROZEN') return Boolean(selectedFrozenFile);
     return true;
-  }, [isCreating, isLoading, shareMode, selectedFrozenFile]);
+  }, [isReady, isCreating, shareMode, selectedFrozenFile]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!project || !canCreate) return;
     setIsCreating(true);
-    setErrorMsg(null);
+    setActionError(null);
     setCopied(false);
     try {
       const res = await ShareLinkService.createLink(project.fileName, {
@@ -153,7 +159,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
       setCreatedLink({ id: res.link.id, url: fullUrl });
       setLinks((prev) => [res.link, ...prev]);
     } catch (err) {
-      setErrorMsg(apiErrorMessage(err, 'No se pudo generar el link de visualización.'));
+      setActionError(apiErrorMessage(err, 'No se pudo generar el link de visualización.'));
     } finally {
       setIsCreating(false);
     }
@@ -177,14 +183,14 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
-      setErrorMsg('No se pudo copiar automáticamente. Seleccioná y copiá el link manualmente.');
+      setActionError('No se pudo copiar automáticamente. Seleccioná y copiá el link manualmente.');
     }
   };
 
   const handleRevoke = async (linkId: string) => {
     if (!project) return;
     setRevokingId(linkId);
-    setErrorMsg(null);
+    setActionError(null);
     try {
       const res = await ShareLinkService.revokeLink(project.fileName, linkId);
       setLinks((prev) =>
@@ -196,7 +202,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
         setCreatedLink(null);
       }
     } catch (err) {
-      setErrorMsg(apiErrorMessage(err, 'No se pudo revocar el link.'));
+      setActionError(apiErrorMessage(err, 'No se pudo revocar el link.'));
     } finally {
       setRevokingId(null);
     }
@@ -245,10 +251,34 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {errorMsg && (
+          {/* Estado de error de carga (separado del estado vacío; nunca afirma ausencia de versiones ni links) */}
+          {loadState === 'error' && (
+            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold">No se pudo cargar la información</div>
+                  <div className="text-[11px] opacity-85 mt-0.5">
+                    Verificá la conexión o volvé a intentarlo antes de crear o administrar links.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadLinks()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reintentar</span>
+              </button>
+            </div>
+          )}
+
+          {/* Error de acción puntual (crear / revocar / copiar) cuando los datos ya cargaron */}
+          {actionError && loadState === 'ready' && (
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300 flex items-start gap-2">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+              <span>{actionError}</span>
             </div>
           )}
 
@@ -294,7 +324,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
               {/* Option A: Frozen version */}
               <label
                 className={`flex items-start gap-2.5 p-3 rounded-xl border transition-colors ${
-                  frozenVersions.length === 0
+                  !isReady || frozenVersions.length === 0
                     ? 'opacity-55 cursor-not-allowed border-theme-border/60 bg-theme-surface/40'
                     : shareMode === 'FROZEN'
                       ? 'border-theme-accent bg-theme-accent/10 cursor-pointer'
@@ -305,8 +335,8 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
                   type="radio"
                   name="shareMode"
                   value="FROZEN"
-                  checked={shareMode === 'FROZEN'}
-                  disabled={frozenVersions.length === 0}
+                  checked={isReady && shareMode === 'FROZEN'}
+                  disabled={!isReady || frozenVersions.length === 0}
                   onChange={() => setShareMode('FROZEN')}
                   className="mt-0.5 accent-sky-500"
                 />
@@ -318,22 +348,22 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
                   <p className="text-[11px] text-theme-text-muted leading-snug">
                     Muestra siempre una foto fija de la versión elegida; no cambia si editás el borrador.
                   </p>
-                  {frozenVersions.length > 0 ? (
-                    shareMode === 'FROZEN' && (
-                      <select
-                        value={selectedFrozenFile}
-                        onChange={(e) => setSelectedFrozenFile(e.target.value)}
-                        aria-label="Seleccionar versión congelada"
-                        className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs font-mono text-theme-text focus:outline-none focus:border-theme-accent"
-                      >
-                        {frozenVersions.map((v) => (
-                          <option key={v.fileName} value={v.fileName}>
-                            v{v.version} — Congelada ({v.updatedAt ? formatListDateShort(v.updatedAt) : '—'})
-                          </option>
-                        ))}
-                      </select>
-                    )
-                  ) : (
+                  {isReady && frozenVersions.length > 0 && shareMode === 'FROZEN' && (
+                    <select
+                      value={selectedFrozenFile}
+                      onChange={(e) => setSelectedFrozenFile(e.target.value)}
+                      aria-label="Seleccionar versión congelada"
+                      className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-xs font-mono text-theme-text focus:outline-none focus:border-theme-accent"
+                    >
+                      {frozenVersions.map((v) => (
+                        <option key={v.fileName} value={v.fileName}>
+                          v{v.version} — Congelada ({v.updatedAt ? formatListDateShort(v.updatedAt) : '—'})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {/* Solo afirmar ausencia de versiones congeladas si el servidor respondió OK */}
+                  {isReady && frozenVersions.length === 0 && (
                     <p className="text-[11px] text-amber-600 dark:text-amber-300">
                       Este proyecto todavía no tiene versiones congeladas guardadas.
                     </p>
@@ -343,17 +373,20 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
 
               {/* Option B: Always current content */}
               <label
-                className={`flex items-start gap-2.5 p-3 rounded-xl border transition-colors cursor-pointer ${
-                  shareMode === 'CURRENT'
-                    ? 'border-theme-accent bg-theme-accent/10'
-                    : 'border-theme-border bg-theme-surface hover:border-theme-accent/40'
+                className={`flex items-start gap-2.5 p-3 rounded-xl border transition-colors ${
+                  !isReady
+                    ? 'opacity-55 cursor-not-allowed border-theme-border/60 bg-theme-surface/40'
+                    : shareMode === 'CURRENT'
+                      ? 'border-theme-accent bg-theme-accent/10 cursor-pointer'
+                      : 'border-theme-border bg-theme-surface hover:border-theme-accent/40 cursor-pointer'
                 }`}
               >
                 <input
                   type="radio"
                   name="shareMode"
                   value="CURRENT"
-                  checked={shareMode === 'CURRENT'}
+                  checked={isReady && shareMode === 'CURRENT'}
+                  disabled={!isReady}
                   onChange={() => setShareMode('CURRENT')}
                   className="mt-0.5 accent-sky-500"
                 />
@@ -379,9 +412,10 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
                     <button
                       key={String(opt.value)}
                       type="button"
+                      disabled={!isReady}
                       onClick={() => setExpiresInDays(opt.value)}
                       aria-pressed={active}
-                      className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                         active
                           ? 'bg-theme-accent text-white border-theme-accent shadow-sm'
                           : 'bg-theme-surface text-theme-text-muted border-theme-border hover:text-theme-text'
@@ -401,7 +435,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
               <button
                 type="submit"
                 disabled={!canCreate}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-theme-accent to-blue-600 hover:brightness-110 disabled:opacity-50 text-white text-xs font-bold shadow-md whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-theme-accent to-blue-600 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md whitespace-nowrap cursor-pointer"
               >
                 {isCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
                 <span>Crear link de visualización</span>
@@ -409,27 +443,31 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
             </div>
           </form>
 
-          {/* Existing Share Links */}
+          {/* Existing Share Links (solo renderiza estado vacío si loadState === 'ready') */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider font-mono text-theme-text-muted">
-                Links creados ({links.length})
+                {isReady ? `Links creados (${links.length})` : 'Links creados'}
               </h3>
               <button
                 type="button"
                 onClick={() => void loadLinks()}
-                disabled={isLoading}
-                className="inline-flex items-center gap-1 text-[11px] text-theme-text-muted hover:text-theme-text cursor-pointer"
+                disabled={loadState === 'loading'}
+                className="inline-flex items-center gap-1 text-[11px] text-theme-text-muted hover:text-theme-text cursor-pointer disabled:opacity-50"
               >
-                <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3 h-3 ${loadState === 'loading' ? 'animate-spin' : ''}`} />
                 <span>Actualizar</span>
               </button>
             </div>
 
-            {isLoading ? (
+            {loadState === 'loading' ? (
               <div className="py-6 flex items-center justify-center gap-2 text-xs text-theme-text-muted">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Cargando links...</span>
+                <span>Cargando información...</span>
+              </div>
+            ) : loadState === 'error' ? (
+              <div className="p-4 rounded-xl border border-theme-border bg-theme-surface-subtle/40 text-center text-xs text-theme-text-muted">
+                No se pudo obtener el listado de links. Usá «Reintentar» arriba para volver a consultar.
               </div>
             ) : links.length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-theme-border text-center text-xs text-theme-text-muted">

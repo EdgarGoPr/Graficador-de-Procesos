@@ -15,6 +15,7 @@ import {
   Layers,
   Maximize2,
   Moon,
+  RefreshCw,
   ShieldCheck,
   Sun,
   X,
@@ -23,7 +24,12 @@ import {
 } from 'lucide-react';
 import { EDGE_TYPES, NODE_TYPES, sortNodesByHierarchy } from '../canvas/flowTypes';
 import { ExportRenderContext } from '../export/ExportRenderContext';
-import { ShareLinkService, type PublicSharedProject } from '../../services/shareLinkService';
+import {
+  classifyPublicShareError,
+  ShareLinkService,
+  type PublicSharedProject,
+  type PublicShareErrorInfo
+} from '../../services/shareLinkService';
 import type { BpmnNodeData } from '../../types/process';
 import { formatListDateShort } from '../../utils/dashboardListView';
 
@@ -215,7 +221,8 @@ interface PublicSharedProjectViewProps {
 
 export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = ({ token }) => {
   const [project, setProject] = useState<PublicSharedProject | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorInfo, setErrorInfo] = useState<PublicShareErrorInfo | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedNode, setSelectedNode] = useState<Node<BpmnNodeData> | null>(null);
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -248,7 +255,7 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
   useEffect(() => {
     const controller = new AbortController();
     setIsLoading(true);
-    setErrorMessage(null);
+    setErrorInfo(null);
     setProject(null);
     setSelectedNode(null);
 
@@ -259,16 +266,14 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
       })
       .catch((err: any) => {
         if (err?.name === 'AbortError') return;
-        const msg =
-          err?.status === 429 && typeof err?.message === 'string' && err.message
-            ? err.message
-            : 'Este link no está disponible';
-        setErrorMessage(msg);
+        const status = typeof err?.status === 'number' ? err.status : 0;
+        const serverMsg = typeof err?.message === 'string' ? err.message : undefined;
+        setErrorInfo(classifyPublicShareError(status, serverMsg));
         setIsLoading(false);
       });
 
     return () => controller.abort();
-  }, [token]);
+  }, [token, retryTick]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -300,17 +305,30 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
     );
   }
 
-  if (errorMessage || !project) {
+  if (errorInfo || !project) {
+    const effective = errorInfo || classifyPublicShareError(404);
     return (
       <div className="h-dvh w-full bg-theme-bg text-theme-text flex flex-col items-center justify-center px-4 text-center">
         <div className="max-w-md w-full p-6 rounded-2xl bg-theme-surface border border-theme-border shadow-xl space-y-3">
           <div className="w-11 h-11 mx-auto rounded-xl bg-theme-surface-subtle border border-theme-border flex items-center justify-center text-theme-text-muted">
             <Eye className="w-5 h-5" />
           </div>
-          <h1 className="text-base font-bold text-theme-text">{errorMessage || 'Este link no está disponible'}</h1>
+          <h1 className="text-base font-bold text-theme-text">{effective.message}</h1>
           <p className="text-xs text-theme-text-muted">
-            El enlace puede haber vencido, sido revocado o ya no existir. Solicitá un nuevo enlace al responsable del proceso.
+            {effective.kind === 'unavailable'
+              ? 'El enlace puede haber vencido, sido revocado o ya no existir. Solicitá un nuevo enlace al responsable del proceso.'
+              : 'Ocurrió un inconveniente temporal al consultar el servidor.'}
           </p>
+          {effective.canRetry && (
+            <button
+              type="button"
+              onClick={() => setRetryTick((t) => t + 1)}
+              className="mt-2 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-theme-accent hover:bg-theme-accent-hover text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Reintentar</span>
+            </button>
+          )}
         </div>
       </div>
     );

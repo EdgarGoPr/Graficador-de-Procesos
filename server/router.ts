@@ -11,6 +11,10 @@ interface Route {
   handler: Handler;
 }
 
+function sanitizePathForLog(path: string): string {
+  return path.replace(/^(\/public\/shared\/)([^/?#]+)/i, '$1[redacted]');
+}
+
 export class Router {
   private routes: Route[] = [];
 
@@ -54,7 +58,15 @@ export class Router {
       if (err instanceof HttpError) {
         return { status: err.status, body: { ok: false, error: err.message, ...err.extra }, cookies: ctx.outCookies };
       }
-      console.error('Error no controlado en la API:', err);
+      const pgCode = typeof (err as any)?.code === 'string' ? (err as any).code : undefined;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const safePath = sanitizePathForLog(path);
+      console.error('Error no controlado en la API:', {
+        method,
+        path: safePath,
+        ...(pgCode ? { pgCode } : {}),
+        message: errMsg
+      });
       return { status: 500, body: { ok: false, error: 'Error interno del servidor.' }, cookies: ctx.outCookies };
     }
   }

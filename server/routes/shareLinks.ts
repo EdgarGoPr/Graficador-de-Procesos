@@ -33,6 +33,24 @@ function generateShareToken(): string {
   return randomBytes(24).toString('base64url');
 }
 
+function logShareLinkServerError(operation: string, err: unknown, extra: Record<string, unknown> = {}): void {
+  const pgCode = typeof (err as any)?.code === 'string' ? (err as any).code : undefined;
+  const message = err instanceof Error ? err.message : String(err);
+  const hint =
+    pgCode === '42P01'
+      ? 'Falta aplicar db/migrations/010_project_share_links.sql en PostgreSQL (neondb_owner).'
+      : pgCode === '42501'
+        ? 'Faltan permisos GRANT sobre project_share_links para el rol processtudio_app.'
+        : undefined;
+  console.error('[share-links] Error de servidor:', {
+    operation,
+    ...(pgCode ? { pgCode } : {}),
+    message,
+    ...(hint ? { hint } : {}),
+    ...extra
+  });
+}
+
 function mapLinkRow(
   r: any,
   nowMs: number,
@@ -81,24 +99,31 @@ export function registerShareLinkRoutes(router: Router): void {
     }
     const projectId = access.projectId as string;
 
-    const [linkRows, versionRows] = await Promise.all([
-      ctx.db.query(
-        `SELECT id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at
-           FROM project_share_links
-          WHERE project_id::text = $1
-          ORDER BY created_at DESC
-          LIMIT 200`,
-        [projectId]
-      ),
-      ctx.db.query(
-        `SELECT file_name, version, status, updated_at,
-                COALESCE((graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen_version
-           FROM process_projects
-          WHERE project_id::text = $1
-          ORDER BY updated_at DESC`,
-        [projectId]
-      )
-    ]);
+    let linkRows: any[];
+    let versionRows: any[];
+    try {
+      [linkRows, versionRows] = await Promise.all([
+        ctx.db.query(
+          `SELECT id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at
+             FROM project_share_links
+            WHERE project_id::text = $1
+            ORDER BY created_at DESC
+            LIMIT 200`,
+          [projectId]
+        ),
+        ctx.db.query(
+          `SELECT file_name, version, status, updated_at,
+                  COALESCE((graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen_version
+             FROM process_projects
+            WHERE project_id::text = $1
+            ORDER BY updated_at DESC`,
+          [projectId]
+        )
+      ]);
+    } catch (err) {
+      logShareLinkServerError('GET /projects/:fileName/share-links', err, { projectId });
+      throw err;
+    }
 
     const frozenVersions = versionRows
       .filter((v: any) => Boolean(v.is_frozen_version))
@@ -172,15 +197,21 @@ export function registerShareLinkRoutes(router: Router): void {
     const expiresAtIso =
       expiresInDays === null ? null : new Date(nowMs + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
 
-    const inserted = await ctx.db.query(
-      `INSERT INTO project_share_links (
-         project_id, share_mode, target_file_name, target_version, token_hash,
-         created_by_user_id, created_at, expires_at
-       )
-       VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, $7::timestamptz, $8::timestamptz)
-       RETURNING id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at`,
-      [projectId, shareMode, targetFileName, targetVersion, tokenHash, user.id, createdAtIso, expiresAtIso]
-    );
+    let inserted: any[];
+    try {
+      inserted = await ctx.db.query(
+        `INSERT INTO project_share_links (
+           project_id, share_mode, target_file_name, target_version, token_hash,
+           created_by_user_id, created_at, expires_at
+         )
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, $7::timestamptz, $8::timestamptz)
+         RETURNING id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at`,
+        [projectId, shareMode, targetFileName, targetVersion, tokenHash, user.id, createdAtIso, expiresAtIso]
+      );
+    } catch (err) {
+      logShareLinkServerError('POST /projects/:fileName/share-links', err, { projectId, shareMode });
+      throw err;
+    }
     const row = inserted[0];
 
     await writeAudit(ctx, actorOf(user), 'PROJECT_SHARE_LINK_CREATED', fileName, {
@@ -215,13 +246,19 @@ export function registerShareLinkRoutes(router: Router): void {
     const projectId = access.projectId as string;
     const nowIso = new Date(ctx.now()).toISOString();
 
-    const updated = await ctx.db.query(
-      `UPDATE project_share_links
-          SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
-        WHERE id::text = $1 AND project_id::text = $2
-        RETURNING id::text AS id, revoked_at`,
-      [linkId, projectId, nowIso]
-    );
+    let updated: any[];
+    try {
+      updated = await ctx.db.query(
+        `UPDATE project_share_links
+            SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+          WHERE id::text = $1 AND project_id::text = $2
+          RETURNING id::text AS id, revoked_at`,
+        [linkId, projectId, nowIso]
+      );
+    } catch (err) {
+      logShareLinkServerError('DELETE /projects/:fileName/share-links/:linkId', err, { projectId, linkId });
+      throw err;
+    }
     if (updated.length === 0) throw notFound('Link compartido no encontrado.');
 
     await writeAudit(ctx, actorOf(user), 'PROJECT_SHARE_LINK_REVOKED', fileName, {
@@ -246,20 +283,27 @@ export function registerShareLinkRoutes(router: Router): void {
     }
 
     const tokenHash = sha256Hex(token);
-    const linkRows = await ctx.db.query<{
+    let linkRows: Array<{
       id: string;
       project_id: string;
       share_mode: ShareMode;
       target_file_name: string | null;
       expires_at: unknown;
       revoked_at: unknown;
-    }>(
-      `SELECT id::text AS id, project_id::text AS project_id, share_mode, target_file_name, expires_at, revoked_at
-         FROM project_share_links
-        WHERE token_hash = $1
-        LIMIT 1`,
-      [tokenHash]
-    );
+    }>;
+    try {
+      linkRows = await ctx.db.query(
+        `SELECT id::text AS id, project_id::text AS project_id, share_mode, target_file_name, expires_at, revoked_at
+           FROM project_share_links
+          WHERE token_hash = $1
+          LIMIT 1`,
+        [tokenHash]
+      );
+    } catch (err) {
+      // Nunca loguear el token completo: solo prefijo del hash SHA-256
+      logShareLinkServerError('GET /public/shared/:token', err, { tokenHashPrefix: tokenHash.slice(0, 12) });
+      throw err;
+    }
 
     const link = linkRows[0];
     if (!link || link.revoked_at !== null) {

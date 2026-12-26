@@ -777,3 +777,15 @@
   - `tests/helpers.ts`: suma `010_project_share_links.sql` al listado `MIGRATIONS`.
 - **Resguardos:** no modifica ni relaja `/api/projects`, `/api/locks` ni `/api/presence`; no altera el formato JSON de proyectos; no toca proyectos reales (`PRC-5354`, `PRC-5355`, `PRC-5356`, `ORG-0003`).
 - **Versionado previsto:** MINOR **`3.17.0`** (`V 03.17.00`) · `PST-198` (nueva funcionalidad retrocompatible `feat`).
+
+#### 6.2.1. Correcciones de diagnóstico, manejo de errores y menú de lista (`PST-199` · `V 3.17.1`)
+
+- **Estado:** ✅ **Implementado (`V 3.17.1`)**.
+- **Causa del 500 en producción:** las 3 rutas nuevas (`GET/POST /api/projects/:fileName/share-links` y `GET /api/public/shared/:token`) consultan la tabla `project_share_links`, que requiere aplicar `db/migrations/010_project_share_links.sql` en Neon con `neondb_owner` (el rol `processtudio_app` no posee permisos DDL).
+- **Archivos involucrados:**
+  - `server/router.ts` y `server/routes/shareLinks.ts`: registro estructurado en logs del servidor (`pgCode`, `message`, pista `42P01`/`42501`) enmascarando el token (`/public/shared/[redacted]` y prefijo de hash SHA-256), sin exponer detalles internos al cliente ni enmascarar errores con listas vacías.
+  - `src/components/modals/ShareProjectModal.tsx`: separación de estados `loading`, `error` y `ready`; ante fallo muestra «No se pudo cargar la información» + «Reintentar», deshabilita «Crear link de visualización» y no afirma ausencia de versiones congeladas ni links.
+  - `src/services/shareLinkService.ts` y `src/components/share/PublicSharedProjectView.tsx`: mantiene «Este link no está disponible» solo para `404`, y para `500`/red muestra «No se pudo cargar en este momento. Probá de nuevo.» con botón «Reintentar» y sin datos del proyecto.
+  - `src/components/common/FloatingActionMenu.tsx` y `src/components/dashboard/ProjectListView.tsx`: texto «Compartir link» en el menú «⋯» de lista con `title` y `aria-label` «Compartir link de visualización», sin alterar margen ni posición del portal (`V 03.16.02`).
+  - `tests/share-links.test.ts` y `tests-client/shareLinkPath.test.ts`: cobertura de fallo `42P01` sin fuga de token en logs y clasificación de errores `404`/`500`/`0`/`429`.
+- **Versionado previsto:** PATCH **`3.17.1`** (`V 03.17.01`) · `PST-199`.

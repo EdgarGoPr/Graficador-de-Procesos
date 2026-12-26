@@ -1,5 +1,22 @@
 # CHANGELOG – ProcesStudio
 
+## 3.17.1 – Correcciones de Manejo de Errores, Logs Sanitizados y Estados de Carga en Links Compartidos (2026-12-26) · `PST-199`
+
+Rama: `main`. **Requiere tener aplicada la migración `db/migrations/010_project_share_links.sql` en Neon (`neondb_owner`).** Incremento **PATCH** (correcciones sobre `V 03.17.00`).
+
+**Qué cambió**
+- **Logs estructurados en servidor sin exponer tokens (`server/router.ts`, `server/routes/shareLinks.ts`):**
+  - Registra el error real de PostgreSQL (`pgCode`, `message` y pista explícita ante `42P01` tabla ausente / `42501` falta de `GRANT`) en el log del servidor, enmascarando `/public/shared/<token>` como `/public/shared/[redacted]` y usando solo prefijo de hash SHA-256 (sin escribir nunca el token completo ni exponer el detalle técnico al cliente). No oculta el error devolviendo listas vacías.
+- **Separación estricta de estados en `ShareProjectModal` (`src/components/modals/ShareProjectModal.tsx`):**
+  - Separa `loading`, `error` y `ready` (vacío vs cargado): si falla la carga muestra `"No se pudo cargar la información"` con botón `"Reintentar"`, deshabilita `"Crear link de visualización"` y no afirma falsamente que faltan versiones congeladas ni links.
+  - Afirma `"Este proyecto todavía no tiene versiones congeladas guardadas."` y `"Todavía no hay links compartidos"` únicamente cuando el servidor respondió OK. Si existen versiones congeladas, selecciona `"Una versión congelada"` por defecto con su selector.
+- **Distinción de `404` vs `500`/red en la vista pública (`src/components/share/PublicSharedProjectView.tsx`, `src/services/shareLinkService.ts`):**
+  - `404` mantiene `"Este link no está disponible"`.
+  - `500` o error de red muestra `"No se pudo cargar en este momento. Probá de nuevo."` con botón `"Reintentar"` y sin datos del proyecto.
+- **Texto del menú `"⋯"` en vista Lista (`src/components/dashboard/ProjectListView.tsx`, `src/components/common/FloatingActionMenu.tsx`):**
+  - Usa `"Compartir link"` visible (sin recorte) conservando `"Compartir link de visualización"` en `title` y `aria-label`, sin modificar margen ni posición del portal (`V 03.16.02`).
+- **Tests (`tests/share-links.test.ts`, `tests-client/shareLinkPath.test.ts`):** prueba de tabla ausente (`42P01`) verificando log sin token completo y `500` seguro, más clasificación de errores `404`/`500`/`0`/`429`.
+
 ## 3.17.0 – Entrega 2: Compartir Proyecto por Link de Solo Visualización (2026-12-26) · `PST-198`
 
 Rama: `main`. **Requiere ejecutar migración SQL `db/migrations/010_project_share_links.sql` una vez en Neon (`neondb_owner`).** Incremento **MINOR** (nueva funcionalidad retrocompatible `feat`).

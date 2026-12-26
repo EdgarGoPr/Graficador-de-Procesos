@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '../server/crypto.js';
 import { LIMITS } from '../server/rateLimit.js';
 import { SHARE_UNAVAILABLE_MESSAGE } from '../server/routes/shareLinks.js';
@@ -312,5 +312,33 @@ describe('Entrega 2 — Links Compartidos de Solo Visualización (PST-198)', () 
 
     const blocked = await app.call('GET', '/public/shared/token-rate-limit-1234567890abcdef', { ip });
     expect(blocked.status).toBe(429);
+  });
+
+  it('PST-199: si falta la tabla project_share_links registra el error real en el log del servidor sin exponerlo al cliente ni escribir el token completo', async () => {
+    app = await createTestApp();
+    const aliceCookie = await app.cookieFor(IDS.alice);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      // Simula una base sin la migración 010 aplicada
+      await app.pg.exec(`DROP TABLE project_share_links`);
+
+      const secretLikeToken = 'TokenSensibleDePrueba1234567890ABCDEF';
+      const pubRes = await app.call('GET', `/public/shared/${secretLikeToken}`);
+      expect(pubRes.status).toBe(500);
+      expect(pubRes.json).toEqual({ ok: false, error: 'Error interno del servidor.' });
+
+      const listRes = await app.call('GET', `/projects/${PROJECT_A}/share-links`, { cookie: aliceCookie });
+      expect(listRes.status).toBe(500);
+      expect(listRes.json).toEqual({ ok: false, error: 'Error interno del servidor.' });
+
+      const loggedText = spy.mock.calls.map((args) => JSON.stringify(args)).join('\n');
+      expect(loggedText).toContain('project_share_links');
+      expect(loggedText).toContain('42P01');
+      // El token completo jamás debe escribirse en los logs del servidor
+      expect(loggedText).not.toContain(secretLikeToken);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
