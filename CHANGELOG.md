@@ -1,5 +1,23 @@
 # CHANGELOG – ProcesStudio
 
+## 3.17.0 – Entrega 2: Compartir Proyecto por Link de Solo Visualización (2026-12-26) · `PST-198`
+
+Rama: `main`. **Requiere ejecutar migración SQL `db/migrations/010_project_share_links.sql` una vez en Neon (`neondb_owner`).** Incremento **MINOR** (nueva funcionalidad retrocompatible `feat`).
+
+**Qué cambió**
+- **Migración independiente (`db/migrations/010_project_share_links.sql`):** nueva tabla `project_share_links` con FK `ON DELETE CASCADE` a `projects`, almacenamiento exclusivo del hash SHA-256 (`token_hash`) y permisos mínimos para `processtudio_app`, sin alterar el formato de los proyectos guardados.
+- **API de administración y endpoint público seguro (`server/routes/shareLinks.ts`, `server/shareAllowlist.ts`, `server/rateLimit.ts`, `server/app.ts`, `server/node-adapter.ts`, `server/routes/projects.ts`):**
+  - `GET /api/projects/:fileName/share-links`, `POST /api/projects/:fileName/share-links` y `DELETE /api/projects/:fileName/share-links/:linkId` restringidos en servidor a propietario del proyecto y `ADMIN` (`canManageProject`), con token criptográfico de **192 bits** (`randomBytes(24).toString('base64url')`) mostrado una única vez y auditoría en `audit_logs`.
+  - `GET /api/public/shared/:token` (solo `GET`, sin sesión): rate limit por IP (`public-shared`), validación en cada pedido de revocación, vencimiento y existencia activa (si se elimina el proyecto o la versión congelada, sus links se invalidan de inmediato), respuesta uniforme `404` `"Este link no está disponible"` para inexistente/vencido/revocado/eliminado, serializador estricto por lista de campos permitidos (sin correos, IDs de usuario, participantes, permisos, `fileName`, `projectId` ni otras versiones) y cabeceras `Cache-Control: no-store`, `Referrer-Policy: no-referrer` y `X-Robots-Tag: noindex, nofollow, noarchive`.
+  - Endpoints existentes (`/api/projects`, `/api/locks`, `/api/presence`) intactos y con sesión obligatoria.
+- **Modal de creación y administración (`src/components/modals/ShareProjectModal.tsx`, `src/services/shareLinkService.ts`):**
+  - Nueva acción «Compartir link de visualización» en `ProjectCard`, `ProjectListView` y `Header` (proyecto abierto), visible únicamente para propietario y `ADMIN`.
+  - Elección entre «Una versión congelada» (por defecto si existe) o «Siempre el contenido actual» con explicación en una línea, vencimiento `7 / 30 (defecto) / 90 días` o sin vencimiento, botón «Copiar link» con aviso de muestra única y leyenda pública, listado y botón «Revocar» con efecto inmediato.
+- **Vista pública `/compartido/<token>` (`src/components/share/PublicSharedProjectView.tsx`, `src/App.tsx`, `vercel.json`):**
+  - Rewrite de Vercel `/compartido/:token -> /index.html` con cabeceras `no-store`, `no-referrer` y `noindex`, más `<meta>` equivalentes y detección temprana en `App.tsx` antes de `initializeAuth` y `PresenceService` (0 llamadas a `/api/locks`, `/api/presence` ni `/api/projects`).
+  - Etiqueta «Solo visualización», metadatos básicos, pan/zoom/pinch/ajustar a pantalla reutilizando `NODE_TYPES`/`EDGE_TYPES` en modo de solo lectura (`ExportRenderContext`), detalle de cada nodo en texto plano seguro y subprocesos bloqueados para no navegar a otros proyectos.
+- **Tests (`tests/share-links.test.ts`):** pruebas end-to-end en `PGlite` de permisos, entropía/hash, allowlist sin fugas, `FROZEN` vs `CURRENT`, revocación, vencimiento, borrado, rate limit por IP y vigencia de `401` en rutas privadas.
+
 ## 3.16.2 – Portal sin Margen en Menú «⋯» y Ajustes Móviles de Fecha y Área Táctil «N v.» (2026-12-26) · `PST-197`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (ajustes de presentación sobre `V 03.16.01`).

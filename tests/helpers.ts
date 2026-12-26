@@ -22,7 +22,8 @@ export const MIGRATIONS = [
   '006_project_identity.sql',
   '007_org_charts.sql',
   '008_org_chart_governance.sql',
-  '009_org_chart_fixes.sql'
+  '009_org_chart_fixes.sql',
+  '010_project_share_links.sql'
 ];
 
 export const IDS = {

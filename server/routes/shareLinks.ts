@@ -1,0 +1,310 @@
+import { randomBytes } from 'node:crypto';
+import { actorOf, writeAudit } from '../audit.js';
+import { canManageProject, requireProjectPermission, requireUser } from '../authz.js';
+import { sha256Hex } from '../crypto.js';
+import {
+  badRequest,
+  forbidden,
+  notFound,
+  oneOf,
+  requireFileName,
+  requireUuid,
+  toIso
+} from '../http.js';
+import { consumePublicShared } from '../rateLimit.js';
+import { Router, withStatus } from '../router.js';
+import { serializePublicSharedProject } from '../shareAllowlist.js';
+
+const SHARE_MODES = ['FROZEN', 'CURRENT'] as const;
+type ShareMode = (typeof SHARE_MODES)[number];
+const ALLOWED_EXPIRY_DAYS = new Set([7, 30, 90]);
+const PUBLIC_TOKEN_REGEX = /^[A-Za-z0-9_-]{20,128}$/;
+
+export const SHARE_UNAVAILABLE_MESSAGE = 'Este link no está disponible';
+
+const PUBLIC_SECURITY_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive'
+};
+
+function generateShareToken(): string {
+  // 24 bytes = 192 bits de entropía criptográfica (supera el mínimo de 128 bits), URL-safe
+  return randomBytes(24).toString('base64url');
+}
+
+function mapLinkRow(
+  r: any,
+  nowMs: number,
+  activeFrozenFiles: Set<string>,
+  hasAnyActiveVersion: boolean
+) {
+  const revokedAt = toIso(r.revoked_at);
+  const expiresAt = toIso(r.expires_at);
+  const isRevoked = Boolean(revokedAt);
+  const isExpired = Boolean(expiresAt && new Date(expiresAt).getTime() <= nowMs);
+  const isMissingTarget =
+    r.share_mode === 'FROZEN'
+      ? !r.target_file_name || !activeFrozenFiles.has(r.target_file_name)
+      : !hasAnyActiveVersion;
+
+  const status = isRevoked
+    ? 'REVOKED'
+    : isExpired
+      ? 'EXPIRED'
+      : isMissingTarget
+        ? 'UNAVAILABLE'
+        : 'ACTIVE';
+
+  return {
+    id: r.id,
+    shareMode: r.share_mode as ShareMode,
+    targetVersion: r.target_version || null,
+    createdAt: toIso(r.created_at),
+    expiresAt,
+    revokedAt,
+    status
+  };
+}
+
+export function registerShareLinkRoutes(router: Router): void {
+  /**
+   * Lista los links compartidos de un proyecto y sus versiones congeladas disponibles.
+   * Restringido al propietario del proyecto y a ADMIN.
+   */
+  router.add('GET', '/projects/:fileName/share-links', async (ctx, p) => {
+    const user = await requireUser(ctx);
+    const fileName = requireFileName(p.fileName);
+    const access = await requireProjectPermission(ctx, user, fileName, 'READ_ONLY');
+    if (!canManageProject(user, access)) {
+      throw forbidden('Solo el propietario del proyecto o un Administrador pueden administrar links compartidos.');
+    }
+    const projectId = access.projectId as string;
+
+    const [linkRows, versionRows] = await Promise.all([
+      ctx.db.query(
+        `SELECT id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at
+           FROM project_share_links
+          WHERE project_id::text = $1
+          ORDER BY created_at DESC
+          LIMIT 200`,
+        [projectId]
+      ),
+      ctx.db.query(
+        `SELECT file_name, version, status, updated_at,
+                COALESCE((graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen_version
+           FROM process_projects
+          WHERE project_id::text = $1
+          ORDER BY updated_at DESC`,
+        [projectId]
+      )
+    ]);
+
+    const frozenVersions = versionRows
+      .filter((v: any) => Boolean(v.is_frozen_version))
+      .map((v: any) => ({
+        fileName: v.file_name,
+        version: v.version,
+        status: v.status || 'DRAFT',
+        updatedAt: toIso(v.updated_at)
+      }));
+
+    const activeFrozenFiles = new Set<string>(frozenVersions.map((v) => v.fileName));
+    const hasAnyActiveVersion = versionRows.length > 0;
+    const nowMs = ctx.now();
+
+    return {
+      ok: true,
+      links: linkRows.map((r: any) => mapLinkRow(r, nowMs, activeFrozenFiles, hasAnyActiveVersion)),
+      frozenVersions
+    };
+  });
+
+  /**
+   * Crea un link compartido de solo visualización.
+   * Restringido al propietario del proyecto y a ADMIN.
+   * Guarda únicamente el hash SHA-256; devuelve el token plano una única vez.
+   */
+  router.add('POST', '/projects/:fileName/share-links', async (ctx, p) => {
+    const user = await requireUser(ctx);
+    const fileName = requireFileName(p.fileName);
+    const access = await requireProjectPermission(ctx, user, fileName, 'READ_ONLY');
+    if (!canManageProject(user, access)) {
+      throw forbidden('Solo el propietario del proyecto o un Administrador pueden crear links de visualización.');
+    }
+    const projectId = access.projectId as string;
+    const body = ctx.req.body || {};
+
+    const shareMode = oneOf(body.shareMode, SHARE_MODES, 'shareMode');
+    let expiresInDays: number | null;
+    if (body.expiresInDays === undefined) {
+      expiresInDays = 30;
+    } else if (body.expiresInDays === null) {
+      expiresInDays = null;
+    } else if (typeof body.expiresInDays === 'number' && ALLOWED_EXPIRY_DAYS.has(body.expiresInDays)) {
+      expiresInDays = body.expiresInDays;
+    } else {
+      throw badRequest('Vencimiento inválido. Elegí 7, 30, 90 días o sin vencimiento.');
+    }
+
+    let targetFileName: string | null = null;
+    let targetVersion: string | null = null;
+
+    if (shareMode === 'FROZEN') {
+      targetFileName = requireFileName(body.targetFileName);
+      const rows = await ctx.db.query<{ version: string; is_frozen: boolean }>(
+        `SELECT version, COALESCE((graph_data ->> 'isFrozenVersion')::boolean, false) AS is_frozen
+           FROM process_projects
+          WHERE project_id::text = $1 AND file_name = $2
+          LIMIT 1`,
+        [projectId, targetFileName]
+      );
+      if (rows.length === 0 || !rows[0].is_frozen) {
+        throw badRequest('La versión congelada seleccionada no existe o no pertenece a este proyecto.');
+      }
+      targetVersion = rows[0].version;
+    }
+
+    const token = generateShareToken();
+    const tokenHash = sha256Hex(token);
+    const nowMs = ctx.now();
+    const createdAtIso = new Date(nowMs).toISOString();
+    const expiresAtIso =
+      expiresInDays === null ? null : new Date(nowMs + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
+
+    const inserted = await ctx.db.query(
+      `INSERT INTO project_share_links (
+         project_id, share_mode, target_file_name, target_version, token_hash,
+         created_by_user_id, created_at, expires_at
+       )
+       VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, $7::timestamptz, $8::timestamptz)
+       RETURNING id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at`,
+      [projectId, shareMode, targetFileName, targetVersion, tokenHash, user.id, createdAtIso, expiresAtIso]
+    );
+    const row = inserted[0];
+
+    await writeAudit(ctx, actorOf(user), 'PROJECT_SHARE_LINK_CREATED', fileName, {
+      projectId,
+      linkId: row.id,
+      shareMode,
+      targetVersion,
+      expiresAt: expiresAtIso
+    });
+
+    const activeFrozenSet = targetFileName ? new Set([targetFileName]) : new Set<string>();
+    return withStatus(201, {
+      ok: true,
+      token,
+      sharePath: `/compartido/${token}`,
+      link: mapLinkRow(row, nowMs, activeFrozenSet, true)
+    });
+  });
+
+  /**
+   * Revoca un link compartido con efecto inmediato.
+   * Restringido al propietario del proyecto y a ADMIN.
+   */
+  router.add('DELETE', '/projects/:fileName/share-links/:linkId', async (ctx, p) => {
+    const user = await requireUser(ctx);
+    const fileName = requireFileName(p.fileName);
+    const linkId = requireUuid(p.linkId, 'linkId');
+    const access = await requireProjectPermission(ctx, user, fileName, 'READ_ONLY');
+    if (!canManageProject(user, access)) {
+      throw forbidden('Solo el propietario del proyecto o un Administrador pueden revocar links compartidos.');
+    }
+    const projectId = access.projectId as string;
+    const nowIso = new Date(ctx.now()).toISOString();
+
+    const updated = await ctx.db.query(
+      `UPDATE project_share_links
+          SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+        WHERE id::text = $1 AND project_id::text = $2
+        RETURNING id::text AS id, revoked_at`,
+      [linkId, projectId, nowIso]
+    );
+    if (updated.length === 0) throw notFound('Link compartido no encontrado.');
+
+    await writeAudit(ctx, actorOf(user), 'PROJECT_SHARE_LINK_REVOKED', fileName, {
+      projectId,
+      linkId
+    });
+
+    return { ok: true, id: linkId, revokedAt: toIso(updated[0].revoked_at) };
+  });
+
+  /**
+   * Endpoint público de solo lectura (SOLO GET, sin sesión).
+   * Valida rate limit por IP, hash del token, revocación, vencimiento y existencia activa
+   * del proyecto/versión. Devuelve estrictamente campos permitidos (allowlist).
+   */
+  router.add('GET', '/public/shared/:token', async (ctx, p) => {
+    await consumePublicShared(ctx);
+
+    const token = typeof p.token === 'string' ? p.token.trim() : '';
+    if (!PUBLIC_TOKEN_REGEX.test(token)) {
+      return withStatus(404, { ok: false, error: SHARE_UNAVAILABLE_MESSAGE }, PUBLIC_SECURITY_HEADERS);
+    }
+
+    const tokenHash = sha256Hex(token);
+    const linkRows = await ctx.db.query<{
+      id: string;
+      project_id: string;
+      share_mode: ShareMode;
+      target_file_name: string | null;
+      expires_at: unknown;
+      revoked_at: unknown;
+    }>(
+      `SELECT id::text AS id, project_id::text AS project_id, share_mode, target_file_name, expires_at, revoked_at
+         FROM project_share_links
+        WHERE token_hash = $1
+        LIMIT 1`,
+      [tokenHash]
+    );
+
+    const link = linkRows[0];
+    if (!link || link.revoked_at !== null) {
+      return withStatus(404, { ok: false, error: SHARE_UNAVAILABLE_MESSAGE }, PUBLIC_SECURITY_HEADERS);
+    }
+
+    if (link.expires_at !== null) {
+      const expIso = toIso(link.expires_at);
+      if (!expIso || new Date(expIso).getTime() <= ctx.now()) {
+        return withStatus(404, { ok: false, error: SHARE_UNAVAILABLE_MESSAGE }, PUBLIC_SECURITY_HEADERS);
+      }
+    }
+
+    const projectRows =
+      link.share_mode === 'FROZEN'
+        ? link.target_file_name
+          ? await ctx.db.query(
+              `SELECT document_code, document_title, version, status, updated_at, graph_data
+                 FROM process_projects
+                WHERE project_id::text = $1 AND file_name = $2
+                LIMIT 1`,
+              [link.project_id, link.target_file_name]
+            )
+          : []
+        : await ctx.db.query(
+            `SELECT document_code, document_title, version, status, updated_at, graph_data
+               FROM process_projects
+              WHERE project_id::text = $1
+              ORDER BY
+                CASE
+                  WHEN COALESCE((graph_data ->> 'isWorkingDraft')::boolean, false) THEN 0
+                  WHEN NOT COALESCE((graph_data ->> 'isFrozenVersion')::boolean, false) THEN 1
+                  ELSE 2
+                END ASC,
+                updated_at DESC
+              LIMIT 1`,
+            [link.project_id]
+          );
+
+    const row = projectRows[0];
+    if (!row) {
+      return withStatus(404, { ok: false, error: SHARE_UNAVAILABLE_MESSAGE }, PUBLIC_SECURITY_HEADERS);
+    }
+
+    const project = serializePublicSharedProject(row);
+    return withStatus(200, { ok: true, project }, PUBLIC_SECURITY_HEADERS);
+  });
+}

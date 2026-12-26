@@ -8,10 +8,12 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerMiscRoutes } from './routes/misc.js';
 import { registerOrgChartRoutes } from './routes/orgCharts.js';
 import { registerProjectRoutes } from './routes/projects.js';
+import { registerShareLinkRoutes } from './routes/shareLinks.js';
 
 const router = new Router();
 registerAuthRoutes(router);
 registerProjectRoutes(router);
+registerShareLinkRoutes(router);
 registerOrgChartRoutes(router);
 registerAdminRoutes(router);
 registerMiscRoutes(router);

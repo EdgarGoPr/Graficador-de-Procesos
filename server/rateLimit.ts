@@ -10,7 +10,9 @@ export const LIMITS = {
   /** Fallos de login, 2FA o cambio de contraseña por IP. */
   authFailures: { bucket: 'auth-fail', max: 30, windowMinutes: 15 },
   /** Formularios públicos (solicitud de acceso o de reseteo) por IP. */
-  publicForms: { bucket: 'public-form', max: 10, windowMinutes: 60 }
+  publicForms: { bucket: 'public-form', max: 10, windowMinutes: 60 },
+  /** Consultas públicas a links compartidos por IP (PST-198). */
+  publicShared: { bucket: 'public-shared', max: 60, windowMinutes: 10 }
 } as const;
 
 type Limit = (typeof LIMITS)[keyof typeof LIMITS];
@@ -56,4 +58,10 @@ export async function recordIpAttempt(ctx: Ctx, limit: Limit): Promise<number> {
 export async function consumePublicForm(ctx: Ctx): Promise<void> {
   const attempts = await recordIpAttempt(ctx, LIMITS.publicForms);
   if (attempts > LIMITS.publicForms.max) throw tooMany();
+}
+
+/** Para links compartidos públicos: limita cantidad de pedidos por IP (PST-198). */
+export async function consumePublicShared(ctx: Ctx): Promise<void> {
+  const attempts = await recordIpAttempt(ctx, LIMITS.publicShared);
+  if (attempts > LIMITS.publicShared.max) throw tooMany();
 }

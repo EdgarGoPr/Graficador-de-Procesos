@@ -745,3 +745,35 @@
   - `src/components/orgchart/OrgChartListView.tsx`: pasa `anchorEl` al portal `FloatingActionMenu`.
   - `tests-client/dashboardListView.test.ts`: barrido completo de todas las filas visibles en `1149×714` y `390×844` más cobertura de `formatListDateOnly`.
 - **Versionado previsto:** PATCH **`3.16.2`** (`V 03.16.02`) · `PST-197`.
+
+---
+
+### 6.2. Entrega 2 — Compartir Proyecto por Link de Solo Visualización (`PST-198` · `V 3.17.0`)
+
+- **Estado:** ✅ **Implementado (`V 3.17.0`)**.
+- **Objetivo:** permitir que el propietario de un proyecto o un `ADMIN` genere y revoque links públicos de solo visualización (`/compartido/<token>`) para que terceros sin cuenta vean un único proyecto sin poder editar, navegar al resto de la app ni bloquear a quien edita.
+- **Migración SQL nueva (sin tocar el formato de proyectos guardados):**
+  - `db/migrations/010_project_share_links.sql`: tabla independiente `project_share_links` (`id`, `project_id` FK con `ON DELETE CASCADE`, `share_mode` `'FROZEN' | 'CURRENT'`, `target_file_name`, `target_version`, `token_hash` `CHAR(64) UNIQUE`, `created_by_user_id`, `created_at`, `expires_at`, `revoked_at`) + `GRANT SELECT, INSERT, UPDATE, DELETE TO processtudio_app`. *(Nota operativa: debe ejecutarse una vez en Neon con `neondb_owner`, ya que `processtudio_app` no posee privilegios DDL por diseño).*
+- **Archivos nuevos:**
+  - `db/migrations/010_project_share_links.sql`: migración idempotente de `project_share_links`.
+  - `server/shareAllowlist.ts`: serializador estricto por lista de campos permitidos para la respuesta pública (excluye correos, IDs de usuario, `fileName`, `projectId`, participantes, permisos, otras versiones, `documentationVault`, `linkedOrgChartId`, enlaces externos/subprocesos vinculados a otros proyectos).
+  - `server/routes/shareLinks.ts`:
+    - `GET /api/projects/:fileName/share-links` (propietario o `ADMIN`)
+    - `POST /api/projects/:fileName/share-links` (propietario o `ADMIN`; token criptográfico de 192 bits con `randomBytes(24).toString('base64url')`, almacenado solo como SHA-256 `token_hash` y devuelto una única vez)
+    - `DELETE /api/projects/:fileName/share-links/:linkId` (propietario o `ADMIN`; revocación inmediata)
+    - `GET /api/public/shared/:token` (público, solo `GET`, rate limit por IP, valida revocación/vencimiento/existencia activa en cada pedido, responde `404` con el mensaje único `"Este link no está disponible"` para inexistente/vencido/revocado/eliminado, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`).
+  - `src/services/shareLinkService.ts`: cliente HTTP para administrar links (reutiliza `apiClient`) y consulta pública aislada (`credentials: 'omit'`, `referrerPolicy: 'no-referrer'`).
+  - `src/components/modals/ShareProjectModal.tsx`: modal de creación/listado/revocación (elige versión congelada —por defecto si existe— o contenido actual con explicación en una línea, vencimiento 7/30/90 días o sin vencimiento, botón «Copiar link», aviso de muestra única y leyenda pública).
+  - `src/components/share/PublicSharedProjectView.tsx`: vista pública `/compartido/<token>` aislada (badge «Solo visualización», metadatos básicos, lienzo React Flow de solo lectura reutilizando `NODE_TYPES`/`EDGE_TYPES` + `ExportRenderContext`, pan/zoom/pinch-to-zoom/ajustar a pantalla, panel de detalle del nodo al hacer clic en texto plano seguro; sin edición, paleta, guardado, exportaciones, listado, organigramas, `Ctrl+K`, navegación, `/api/locks` ni `/api/presence`; subprocesos visibles pero sin abrir otros proyectos).
+  - `tests/share-links.test.ts`: pruebas end-to-end contra Postgres en memoria (`PGlite`) de permisos, entropía/hash del token, allowlist sin fugas, `FROZEN` vs `CURRENT`, revocación, vencimiento, borrado, rate limit por IP y vigencia del `401` en `/api/projects`, `/api/locks` y `/api/presence`.
+- **Archivos existentes a modificar (reutilizando permisos, acciones y componentes existentes):**
+  - `vercel.json`: rewrite `/compartido/:token -> /index.html` y headers `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive` en `/compartido/:path*`.
+  - `server/rateLimit.ts`: agrega bucket `LIMITS.publicShared` por IP.
+  - `server/app.ts` y `server/node-adapter.ts`: registra `registerShareLinkRoutes(router)` y soporta headers de respuesta adicionales (`Referrer-Policy`, `X-Robots-Tag`) en `ApiResponse`.
+  - `server/routes/projects.ts`: al purgar definitivamente un proyecto de la papelera (`DELETE /trash/:fileName`), limpia sus `project_share_links` junto a `project_members`.
+  - `src/App.tsx`: detecta `/compartido/<token>` antes de `initializeAuth` / `initialize` / `PresenceService`, evitando cualquier llamada a `/api/auth`, `/api/projects`, `/api/locks` o `/api/presence`.
+  - `src/components/dashboard/ProjectDashboard.tsx`, `ProjectCard.tsx`, `ProjectListView.tsx` y `src/components/layout/Header.tsx`: agregan la acción «Compartir link de visualización» (solo propietario o `ADMIN`, reutilizando `canManageParticipants` y el mismo `ShareProjectModal`).
+  - `src/components/canvas/custom-nodes/SubProcessNode.tsx` y `StickyNoteNode.tsx`: respetan `useIsExportRender()` para impedir entrar a subprocesos o editar texto dentro de la vista pública y exportaciones.
+  - `tests/helpers.ts`: suma `010_project_share_links.sql` al listado `MIGRATIONS`.
+- **Resguardos:** no modifica ni relaja `/api/projects`, `/api/locks` ni `/api/presence`; no altera el formato JSON de proyectos; no toca proyectos reales (`PRC-5354`, `PRC-5355`, `PRC-5356`, `ORG-0003`).
+- **Versionado previsto:** MINOR **`3.17.0`** (`V 03.17.00`) · `PST-198` (nueva funcionalidad retrocompatible `feat`).

@@ -19,7 +19,8 @@ import {
   ChevronDown,
   Sparkles,
   GitCommit,
-  MoreHorizontal
+  MoreHorizontal,
+  Link2
 } from 'lucide-react';
 
 interface ProjectCardProps {
@@ -30,6 +31,7 @@ interface ProjectCardProps {
   onDelete: (fileName: string) => void;
   onManageParticipants?: (group: ProcessGroupSummary) => void;
   onEditMetadata?: (group: ProcessGroupSummary) => void;
+  onShareLink?: (group: ProcessGroupSummary) => void;
 }
 
 export const ProjectCard: React.FC<ProjectCardProps> = ({
@@ -39,7 +41,8 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
   onDuplicate,
   onDelete,
   onManageParticipants,
-  onEditMetadata
+  onEditMetadata,
+  onShareLink
 }) => {
   const { showNotification } = useUiStore();
   const { currentUser } = useAuthStore();
@@ -353,6 +356,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
                   { key: 'duplicate', show: canEdit, label: 'Duplicar proyecto', icon: Copy, run: () => onDuplicate(latest.fileName) },
                   { key: 'edit', show: canManageParticipants && !!onEditMetadata, label: 'Editar ficha del proyecto', icon: Pencil, run: () => onEditMetadata?.(group) },
                   { key: 'participants', show: canManageParticipants && !!onManageParticipants, label: 'Participantes y permisos', icon: Users, run: () => onManageParticipants?.(group) },
+                  { key: 'share', show: canManageParticipants && !!onShareLink, label: 'Compartir link de visualización', icon: Link2, run: () => onShareLink?.(group) },
                   { key: 'delete', show: canEdit, label: 'Eliminar proyecto', icon: Trash2, danger: true, run: () => onDelete(latest.fileName) }
                 ]
                   .filter((a) => a.show)
@@ -431,6 +435,16 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
               className="p-1.5 rounded-lg bg-theme-surface-subtle hover:bg-theme-accent/20 border border-theme-border text-theme-text-muted hover:text-theme-accent transition-colors"
             >
               <Users className="w-3.5 h-3.5 text-theme-accent" />
+            </button>
+          )}
+          {canManageParticipants && onShareLink && (
+            <button
+              onClick={() => onShareLink(group)}
+              title="Compartir link de visualización"
+              aria-label="Compartir link de visualización"
+              className="p-1.5 rounded-lg bg-theme-surface-subtle hover:bg-sky-500/20 border border-theme-border text-theme-text-muted hover:text-sky-400 transition-colors"
+            >
+              <Link2 className="w-3.5 h-3.5 text-sky-400" />
             </button>
           )}
           <button

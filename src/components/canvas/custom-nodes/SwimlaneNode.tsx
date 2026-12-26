@@ -182,9 +182,11 @@ export const SwimlaneNode = memo(({ id, data, selected }: NodeProps<any>) => {
         <div className="my-1">
           <h3
             style={{ fontSize: titleFontSize, color: resolved.titleColor }}
-            className="text-xs font-bold line-clamp-2 leading-tight cursor-pointer hover:opacity-80 transition-opacity"
-            onClick={() => setIsEditing(true)}
-            title="Clic para editar"
+            className={`text-xs font-bold line-clamp-2 leading-tight ${
+              isExportRender ? '' : 'cursor-pointer hover:opacity-80 transition-opacity'
+            }`}
+            onClick={isExportRender ? undefined : () => setIsEditing(true)}
+            title={isExportRender ? undefined : 'Clic para editar'}
           >
             {nodeData.title || 'Carril Operativo / Funcional'}
           </h3>

@@ -37,9 +37,11 @@ import { PresenceService } from './services/presenceService';
 import { hasUserModuleAccess } from './types/auth';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { VersionBadge } from './components/common/VersionBadge';
+import { PublicSharedProjectView } from './components/share/PublicSharedProjectView';
+import { extractSharedTokenFromPath } from './services/shareLinkService';
 import { CheckCircle2, Info, AlertCircle, AlertTriangle, X } from 'lucide-react';
 
-export const App: React.FC = () => {
+const AuthenticatedApp: React.FC = () => {
   const { initialize, isLoading, currentProject } = useProjectStore();
   const { initializeAuth, currentUser, isLoading: isAuthLoading } = useAuthStore();
   const {
@@ -329,4 +331,18 @@ export const App: React.FC = () => {
     </ErrorBoundary>
   );
 };
+
+export const App: React.FC = () => {
+  const sharedToken =
+    typeof window !== 'undefined' ? extractSharedTokenFromPath(window.location.pathname) : null;
+  if (sharedToken) {
+    return (
+      <ErrorBoundary>
+        <PublicSharedProjectView token={sharedToken} />
+      </ErrorBoundary>
+    );
+  }
+  return <AuthenticatedApp />;
+};
+
 export default App;

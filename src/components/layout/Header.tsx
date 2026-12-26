@@ -15,6 +15,7 @@ import { LogoPS } from '../common/LogoPS';
 import { NewRevisionModal } from '../modals/NewRevisionModal';
 import { ProjectParticipantsModal } from '../modals/ProjectParticipantsModal';
 import { EditProjectModal } from '../modals/EditProjectModal';
+import { ShareProjectModal } from '../modals/ShareProjectModal';
 import { AutoLayoutPromptModal } from '../modals/AutoLayoutPromptModal';
 import { clearProjectCustomEdgeTrajectories, hasCustomEdgeTrajectory } from '../../utils/edgeControlPoints';
 import { UserProfileMenu } from './UserProfileMenu';
@@ -42,7 +43,8 @@ import {
   Wand2,
   Search,
   Menu,
-  Network
+  Network,
+  Link2
 } from 'lucide-react';
 import { MobileNavDrawer, NavSection } from './MobileNavDrawer';
 import { useLayoutMode } from '../../hooks/useBreakpoint';
@@ -108,6 +110,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
   const [isParticipantsModalOpen, setIsParticipantsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   const canManageParticipants = currentProject
     ? PermissionService.canUserManageProjectParticipants(currentUser, currentProject.documentControl)
@@ -332,6 +335,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
         ...(currentProject && canManageParticipants
           ? [
             { key: 'participants', label: 'Permisos y participantes', icon: Users, onClick: () => setIsParticipantsModalOpen(true) },
+            { key: 'share', label: 'Compartir link de visualización', description: 'Enlace público de solo lectura', icon: Link2, iconClass: 'text-sky-400', onClick: () => setIsShareModalOpen(true) },
             { key: 'edit', label: 'Editar ficha del proceso', description: 'Título, código, autor y unidad', icon: Pencil, iconClass: 'text-amber-400', onClick: () => setIsEditModalOpen(true) }
           ]
           : []),
@@ -990,6 +994,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   </button>
                 )}
 
+                {/* Share Public View-Only Link (Admin or Owner) */}
+                {canManageParticipants && (
+                  <button
+                    onClick={() => setIsShareModalOpen(true)}
+                    aria-label="Compartir link de visualización"
+                    className="md:max-lg:h-11 md:max-lg:w-11 md:max-lg:flex md:max-lg:items-center md:max-lg:justify-center p-1.5 rounded-lg text-theme-text hover:text-sky-400 hover:bg-theme-surface transition-all cursor-pointer"
+                    title="Compartir link de visualización"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
                 {/* Export Center */}
                 {canAccessExportCenter && (
                   <button
@@ -1106,6 +1122,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             organizationUnit: currentProject.documentControl.organizationUnit,
             createdByEmail: currentProject.documentControl.createdByEmail,
             createdByUserId: currentProject.documentControl.createdByUserId
+          }}
+        />
+      )}
+
+      {isShareModalOpen && currentProject && (
+        <ShareProjectModal
+          isOpen={isShareModalOpen}
+          onClose={() => setIsShareModalOpen(false)}
+          project={{
+            fileName: currentProject.fileName || 'proyecto.json',
+            documentTitle: currentProject.documentControl.documentTitle,
+            documentCode: currentProject.documentControl.documentCode
           }}
         />
       )}

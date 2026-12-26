@@ -791,6 +791,19 @@ export function registerProjectRoutes(router: Router): void {
     );
     if (moved.length === 0) throw notFound('Proyecto no encontrado.');
     await ctx.db.query(`DELETE FROM canvas_active_locks WHERE project_file_name = $1`, [fileName]);
+    // Si la versión compartida o el último archivo activo del proyecto se elimina, sus links dejan de funcionar (PST-198).
+    await ctx.db
+      .query(
+        `UPDATE project_share_links
+            SET revoked_at = COALESCE(revoked_at, NOW())
+          WHERE project_id::text = $1
+            AND (
+              (share_mode = 'FROZEN' AND target_file_name = $2)
+              OR NOT EXISTS (SELECT 1 FROM process_projects WHERE project_id::text = $1)
+            )`,
+        [access.projectId, fileName]
+      )
+      .catch(() => undefined);
     await writeAudit(ctx, actorOf(user), 'PROJECT_MOVED_TO_TRASH', fileName, { projectId: access.projectId });
     return { ok: true };
   });
@@ -866,6 +879,7 @@ export function registerProjectRoutes(router: Router): void {
         [entry.project_id]
       );
       if (Number(left[0]?.n) === 0) {
+        await ctx.db.query(`DELETE FROM project_share_links WHERE project_id::text = $1`, [entry.project_id]).catch(() => undefined);
         await ctx.db.query(`DELETE FROM project_members WHERE project_id::text = $1`, [entry.project_id]);
         await ctx.db.query(`DELETE FROM projects WHERE project_id::text = $1`, [entry.project_id]);
       }

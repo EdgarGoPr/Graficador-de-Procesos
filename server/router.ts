@@ -1,7 +1,7 @@
 import type { Ctx } from './context.js';
 import { ApiResponse, HttpError, notFound } from './http.js';
 
-export type RouteResult = unknown | { __status: number; body: unknown };
+export type RouteResult = unknown | { __status: number; body: unknown; headers?: Record<string, string> };
 export type Handler = (ctx: Ctx, params: Record<string, string>) => Promise<RouteResult>;
 
 interface Route {
@@ -43,8 +43,8 @@ export class Router {
         });
         const result = await r.handler(ctx, params);
         if (result && typeof result === 'object' && '__status' in (result as any)) {
-          const r2 = result as { __status: number; body: unknown };
-          return { status: r2.__status, body: r2.body, cookies: ctx.outCookies };
+          const r2 = result as { __status: number; body: unknown; headers?: Record<string, string> };
+          return { status: r2.__status, body: r2.body, cookies: ctx.outCookies, headers: r2.headers };
         }
         return { status: 200, body: result ?? { ok: true }, cookies: ctx.outCookies };
       }
@@ -60,4 +60,8 @@ export class Router {
   }
 }
 
-export const withStatus = (status: number, body: unknown) => ({ __status: status, body });
+export const withStatus = (status: number, body: unknown, headers?: Record<string, string>) => ({
+  __status: status,
+  body,
+  ...(headers ? { headers } : {})
+});

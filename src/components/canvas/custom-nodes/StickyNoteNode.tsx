@@ -1,6 +1,7 @@
 import React from 'react';
 import { NodeProps, Handle, Position, NodeResizer, useNodes } from '@xyflow/react';
 import { useCanvasStore } from '../../../store/useCanvasStore';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 import { BpmnNodeData } from '../../../types/process';
 import { Lock, Pin, User, Link2 } from 'lucide-react';
 
@@ -14,6 +15,7 @@ const STICKY_COLORS: Record<string, { bg: string; border: string; text: string; 
 
 export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
   const { updateNodeData } = useCanvasStore();
+  const isExportRender = useIsExportRender();
   const nodes = useNodes();
   const noteData = (data || {}) as BpmnNodeData;
 
@@ -66,7 +68,7 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
     >
       {/* NodeResizer for free interactive resizing */}
       <NodeResizer
-        isVisible={selected && !data?.isLocked}
+        isVisible={!isExportRender && selected && !data?.isLocked}
         minWidth={160}
         minHeight={110}
         lineClassName="!border-sky-500"
@@ -97,21 +99,32 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
 
       {/* Header */}
       <div className="flex items-center justify-between pb-1.5 border-b border-black/10 mb-1.5">
-        <div className="flex items-center space-x-1.5 flex-1 mr-2">
-          <button
-            onClick={cycleColor}
-            className="w-4 h-4 rounded-full border border-black/20 hover:scale-110 transition-transform shrink-0"
-            style={{ backgroundColor: colorScheme.border }}
-            title="Cambiar color del post-it"
-          />
-          <input
-            type="text"
-            value={data?.title || 'Nota / Comentario'}
-            onChange={handleTitleChange}
-            placeholder="Título de la nota..."
-            className="text-xs font-bold bg-transparent border-none focus:outline-none w-full truncate placeholder-black/40"
-            style={{ color: titleColor, fontSize: titleFontSize }}
-          />
+        <div className="flex items-center space-x-1.5 flex-1 mr-2 min-w-0">
+          {!isExportRender && (
+            <button
+              onClick={cycleColor}
+              className="w-4 h-4 rounded-full border border-black/20 hover:scale-110 transition-transform shrink-0"
+              style={{ backgroundColor: colorScheme.border }}
+              title="Cambiar color del post-it"
+            />
+          )}
+          {isExportRender ? (
+            <span
+              className="text-xs font-bold w-full truncate"
+              style={{ color: titleColor, fontSize: titleFontSize }}
+            >
+              {data?.title || 'Nota / Comentario'}
+            </span>
+          ) : (
+            <input
+              type="text"
+              value={data?.title || 'Nota / Comentario'}
+              onChange={handleTitleChange}
+              placeholder="Título de la nota..."
+              className="text-xs font-bold bg-transparent border-none focus:outline-none w-full truncate placeholder-black/40"
+              style={{ color: titleColor, fontSize: titleFontSize }}
+            />
+          )}
         </div>
 
         <div className="flex items-center space-x-1 text-[10px] font-mono opacity-70">
@@ -119,14 +132,23 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
         </div>
       </div>
 
-      {/* Body Textarea */}
-      <textarea
-        value={data?.description || ''}
-        onChange={handleTextChange}
-        placeholder="Escribe un comentario, hallazgo o recordatorio de auditoría..."
-        className="w-full flex-1 bg-transparent text-xs leading-relaxed resize-none focus:outline-none border-none placeholder-black/40"
-        style={{ color: bodyColor, minHeight: '40px' }}
-      />
+      {/* Body Textarea / Read-Only Text */}
+      {isExportRender ? (
+        <div
+          className="w-full flex-1 text-xs leading-relaxed whitespace-pre-wrap break-words overflow-hidden"
+          style={{ color: bodyColor, minHeight: '40px' }}
+        >
+          {data?.description || ''}
+        </div>
+      ) : (
+        <textarea
+          value={data?.description || ''}
+          onChange={handleTextChange}
+          placeholder="Escribe un comentario, hallazgo o recordatorio de auditoría..."
+          className="w-full flex-1 bg-transparent text-xs leading-relaxed resize-none focus:outline-none border-none placeholder-black/40"
+          style={{ color: bodyColor, minHeight: '40px' }}
+        />
+      )}
 
       {/* Footer / Responsible & Standard ID */}
       <div className="pt-1.5 border-t border-black/10 flex items-center justify-between text-[10px] font-mono opacity-80 mt-auto">

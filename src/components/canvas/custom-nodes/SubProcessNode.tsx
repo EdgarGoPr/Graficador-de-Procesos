@@ -6,16 +6,18 @@ import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsDarkTheme } from '../../../store/useUiStore';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 import { Layers, ListOrdered, Plus, ExternalLink } from 'lucide-react';
 
 export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
   const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
   const { enterSubProcess } = useCanvasStore();
+  const isExportRender = useIsExportRender();
 
   const handleOpenLink = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!nodeData.link) return;
+    if (isExportRender || !nodeData.link) return;
     const raw = nodeData.link.trim();
     if (!raw) return;
     const href = raw.startsWith('http://') || raw.startsWith('https://') ? raw : `https://${raw}`;
@@ -24,6 +26,7 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
 
   const handleEnterSubProcess = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isExportRender) return;
     enterSubProcess(id);
   };
 
@@ -52,8 +55,8 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
   return (
     <div
       style={customContainerStyle}
-      onDoubleClick={handleEnterSubProcess}
-      title="Doble clic o clic en [+] para ingresar al subproceso"
+      onDoubleClick={isExportRender ? undefined : handleEnterSubProcess}
+      title={isExportRender ? undefined : 'Doble clic o clic en [+] para ingresar al subproceso'}
       className={`group relative w-full h-full ${
         isTitleOnly
           ? `min-w-[180px] min-h-[75px] ${hasExplicitWidth ? '' : 'max-w-[280px]'}`
@@ -158,14 +161,16 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
       </div>
 
       {/* BPMN 2.0 Standard Collapsed Sub-Process [+] Marker */}
-      <button
-        type="button"
-        onClick={handleEnterSubProcess}
-        className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-6 h-6 rounded bg-slate-900 border-2 border-indigo-400 text-indigo-300 hover:bg-indigo-600 hover:text-white shadow-lg hover:scale-110 active:scale-95 transition-all group-hover:border-indigo-300"
-        title="BPMN 2.0 [+] Entrar al diagrama de este subproceso (o doble clic)"
-      >
-        <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-      </button>
+      {!isExportRender && (
+        <button
+          type="button"
+          onClick={handleEnterSubProcess}
+          className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-6 h-6 rounded bg-slate-900 border-2 border-indigo-400 text-indigo-300 hover:bg-indigo-600 hover:text-white shadow-lg hover:scale-110 active:scale-95 transition-all group-hover:border-indigo-300"
+          title="BPMN 2.0 [+] Entrar al diagrama de este subproceso (o doble clic)"
+        >
+          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+        </button>
+      )}
 
       {/* Source Handle (Right) */}
       <Handle

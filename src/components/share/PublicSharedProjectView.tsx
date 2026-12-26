@@ -1,0 +1,581 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Background,
+  BackgroundVariant,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Node
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import {
+  AlertTriangle,
+  Clock,
+  Eye,
+  Layers,
+  Maximize2,
+  Moon,
+  ShieldCheck,
+  Sun,
+  X,
+  ZoomIn,
+  ZoomOut
+} from 'lucide-react';
+import { EDGE_TYPES, NODE_TYPES, sortNodesByHierarchy } from '../canvas/flowTypes';
+import { ExportRenderContext } from '../export/ExportRenderContext';
+import { ShareLinkService, type PublicSharedProject } from '../../services/shareLinkService';
+import type { BpmnNodeData } from '../../types/process';
+import { formatListDateShort } from '../../utils/dashboardListView';
+
+const NODE_TYPE_LABELS_ES: Record<string, string> = {
+  StartEvent: 'Evento de Inicio',
+  EndEvent: 'Evento de Fin',
+  UserTask: 'Tarea de Usuario',
+  ServiceTask: 'Tarea de Servicio',
+  ManualTask: 'Tarea Manual',
+  ExclusiveGateway: 'Compuerta Exclusiva (XOR)',
+  ParallelGateway: 'Compuerta Paralela (AND)',
+  QualityCheckpointEvent: 'Punto de Control de Calidad',
+  TimerBoundaryEvent: 'Evento de Tiempo / Plazo',
+  SubProcess: 'Subproceso',
+  PoolLane: 'Carril / Área Funcional',
+  StickyNote: 'Nota / Comentario'
+};
+
+const RISK_LEVEL_ES: Record<string, string> = {
+  LOW: 'Baja',
+  MEDIUM: 'Media',
+  HIGH: 'Alta'
+};
+
+const CONTROL_TYPE_ES: Record<string, string> = {
+  PREVENTIVE: 'Preventivo',
+  DETECTIVE: 'Detectivo',
+  CORRECTIVE: 'Correctivo'
+};
+
+const SEVERITY_ES: Record<string, string> = {
+  CRITICAL: 'Crítica',
+  MAJOR: 'Mayor',
+  MINOR: 'Menor'
+};
+
+function formatStatusLabel(project: PublicSharedProject): { label: string; cls: string } {
+  if (project.status === 'EFFECTIVE') {
+    return {
+      label: 'Vigente',
+      cls: 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
+    };
+  }
+  if (project.status === 'APPROVED') {
+    return {
+      label: 'Aprobado',
+      cls: 'text-sky-700 dark:text-sky-300 bg-sky-500/15 border-sky-500/30'
+    };
+  }
+  if (project.status === 'IN_REVIEW') {
+    return {
+      label: 'En Revisión',
+      cls: 'text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/30'
+    };
+  }
+  if (project.isFrozenVersion) {
+    return {
+      label: 'Congelada',
+      cls: 'text-sky-700 dark:text-sky-300 bg-sky-500/15 border-sky-500/30'
+    };
+  }
+  return {
+    label: 'Borrador',
+    cls: 'text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/30'
+  };
+}
+
+function formatSlaText(data: BpmnNodeData): string | null {
+  const sla = data.slaDuration;
+  if (!sla || sla.enabled === false || !sla.value || sla.value <= 0) return null;
+  const unit =
+    sla.unit === 'HOURS'
+      ? sla.value === 1
+        ? 'hora'
+        : 'horas'
+      : sla.unit === 'BUSINESS_DAYS'
+        ? sla.value === 1
+          ? 'día hábil'
+          : 'días hábiles'
+        : sla.value === 1
+          ? 'día corrido'
+          : 'días corridos';
+  return `${sla.value} ${unit}${sla.isPeremptory ? ' (Perentorio)' : ''}`;
+}
+
+interface ViewerCanvasProps {
+  project: PublicSharedProject;
+  isDark: boolean;
+  onSelectNode: (node: Node<BpmnNodeData> | null) => void;
+}
+
+const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({ project, isDark, onSelectNode }) => {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+
+  const sortedNodes = useMemo(() => {
+    const raw = Array.isArray(project.nodes) ? project.nodes : [];
+    return sortNodesByHierarchy(raw).map((n) => ({
+      ...n,
+      draggable: false,
+      selectable: false,
+      connectable: false
+    }));
+  }, [project.nodes]);
+
+  const edges = useMemo(() => {
+    return (Array.isArray(project.edges) ? project.edges : []).map((e) => ({
+      ...e,
+      selectable: false,
+      focusable: false
+    }));
+  }, [project.edges]);
+
+  const handleFitView = useCallback(() => {
+    fitView({ padding: 0.12, duration: 250 });
+  }, [fitView]);
+
+  return (
+    <div className="relative flex-1 h-full w-full overflow-hidden">
+      <ExportRenderContext.Provider value={{ isExport: true, edgeStyle: project.edgeStyle, isDark }}>
+        <ReactFlow
+          nodes={sortedNodes}
+          edges={edges}
+          nodeTypes={NODE_TYPES}
+          edgeTypes={EDGE_TYPES}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          elementsSelectable={false}
+          panOnDrag={true}
+          zoomOnScroll={true}
+          zoomOnPinch={true}
+          zoomOnDoubleClick={false}
+          minZoom={0.1}
+          maxZoom={2.5}
+          fitView
+          fitViewOptions={{ padding: 0.12 }}
+          onNodeClick={(_e, node) => onSelectNode(node as Node<BpmnNodeData>)}
+          onPaneClick={() => onSelectNode(null)}
+          proOptions={{ hideAttribution: true }}
+          className="w-full h-full"
+          style={{ backgroundColor: 'var(--theme-canvas-bg)' }}
+        >
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={22}
+            size={1.2}
+            color={isDark ? '#334155' : '#CBD5E1'}
+          />
+        </ReactFlow>
+      </ExportRenderContext.Provider>
+
+      {/* Controles de zoom y ajuste a pantalla (área táctil 44 px en móvil) */}
+      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-1 p-1 rounded-xl bg-theme-surface/95 border border-theme-border shadow-xl backdrop-blur-sm">
+        <button
+          type="button"
+          onClick={() => zoomIn({ duration: 200 })}
+          aria-label="Acercar diagrama"
+          title="Acercar"
+          className="min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] rounded-lg flex items-center justify-center text-theme-text hover:bg-theme-surface-subtle transition-colors cursor-pointer"
+        >
+          <ZoomIn className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomOut({ duration: 200 })}
+          aria-label="Alejar diagrama"
+          title="Alejar"
+          className="min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] rounded-lg flex items-center justify-center text-theme-text hover:bg-theme-surface-subtle transition-colors cursor-pointer"
+        >
+          <ZoomOut className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={handleFitView}
+          aria-label="Ajustar diagrama a pantalla"
+          title="Ajustar a pantalla"
+          className="min-h-[44px] px-2.5 md:min-h-[34px] md:px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-theme-text hover:bg-theme-surface-subtle transition-colors cursor-pointer"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Ajustar</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface PublicSharedProjectViewProps {
+  token: string;
+}
+
+export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = ({ token }) => {
+  const [project, setProject] = useState<PublicSharedProject | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedNode, setSelectedNode] = useState<Node<BpmnNodeData> | null>(null);
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return true;
+    return !document.documentElement.classList.contains('light');
+  });
+
+  // Meta tags de privacidad y no indexación (noindex + no-referrer)
+  useEffect(() => {
+    const upsertMeta = (name: string, content: string) => {
+      let el = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.name = name;
+        document.head.appendChild(el);
+      }
+      el.content = content;
+    };
+    upsertMeta('robots', 'noindex, nofollow, noarchive');
+    upsertMeta('referrer', 'no-referrer');
+    document.title = 'ProcesStudio | Solo visualización';
+  }, []);
+
+  useEffect(() => {
+    if (project?.title) {
+      document.title = `${project.code ? `${project.code} · ` : ''}${project.title} — Solo visualización`;
+    }
+  }, [project]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(true);
+    setErrorMessage(null);
+    setProject(null);
+    setSelectedNode(null);
+
+    ShareLinkService.fetchPublicSharedProject(token, controller.signal)
+      .then((data) => {
+        setProject(data);
+        setIsLoading(false);
+      })
+      .catch((err: any) => {
+        if (err?.name === 'AbortError') return;
+        const msg =
+          err?.status === 429 && typeof err?.message === 'string' && err.message
+            ? err.message
+            : 'Este link no está disponible';
+        setErrorMessage(msg);
+        setIsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [token]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedNode(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  const toggleTheme = () => {
+    const nextDark = !isDark;
+    setIsDark(nextDark);
+    const root = document.documentElement;
+    if (nextDark) {
+      root.classList.remove('light');
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+      root.classList.add('light');
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="h-dvh w-full bg-theme-bg text-theme-text flex flex-col items-center justify-center px-4 text-center">
+        <div className="w-9 h-9 border-4 border-theme-accent border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs font-mono text-theme-text-muted">Cargando diagrama compartido...</p>
+      </div>
+    );
+  }
+
+  if (errorMessage || !project) {
+    return (
+      <div className="h-dvh w-full bg-theme-bg text-theme-text flex flex-col items-center justify-center px-4 text-center">
+        <div className="max-w-md w-full p-6 rounded-2xl bg-theme-surface border border-theme-border shadow-xl space-y-3">
+          <div className="w-11 h-11 mx-auto rounded-xl bg-theme-surface-subtle border border-theme-border flex items-center justify-center text-theme-text-muted">
+            <Eye className="w-5 h-5" />
+          </div>
+          <h1 className="text-base font-bold text-theme-text">{errorMessage || 'Este link no está disponible'}</h1>
+          <p className="text-xs text-theme-text-muted">
+            El enlace puede haber vencido, sido revocado o ya no existir. Solicitá un nuevo enlace al responsable del proceso.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const statusBadge = formatStatusLabel(project);
+  const selectedData = selectedNode?.data as BpmnNodeData | undefined;
+  const selectedSla = selectedData ? formatSlaText(selectedData) : null;
+  const selectedTypeLabel =
+    NODE_TYPE_LABELS_ES[String(selectedData?.nodeType || selectedNode?.type || '')] || 'Elemento BPMN';
+
+  return (
+    <div className="h-dvh w-full flex flex-col bg-theme-bg text-theme-text overflow-hidden">
+      {/* Encabezado mínimo público: solo metadatos del proyecto compartido + etiqueta Solo visualización */}
+      <header className="shrink-0 px-3 sm:px-5 py-2.5 bg-theme-surface border-b border-theme-border flex items-center justify-between gap-3 z-30">
+        <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-700 dark:text-sky-300 text-[11px] font-bold whitespace-nowrap shrink-0">
+            <Eye className="w-3.5 h-3.5" />
+            <span>Solo visualización</span>
+          </span>
+          {project.code && (
+            <span className="px-2 py-0.5 rounded-md bg-theme-surface-subtle border border-theme-border text-theme-accent text-xs font-mono font-bold whitespace-nowrap shrink-0">
+              {project.code}
+            </span>
+          )}
+          <h1
+            title={project.title}
+            className="text-sm sm:text-base font-bold text-theme-text truncate max-w-[200px] sm:max-w-[420px] md:max-w-[520px]"
+          >
+            {project.title}
+          </h1>
+          <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-mono text-theme-text-muted">
+            <span className="font-bold text-theme-text">v{project.version}</span>
+            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${statusBadge.cls}`}>
+              {statusBadge.label}
+            </span>
+            {project.updatedAt && (
+              <span className="hidden sm:inline whitespace-nowrap">
+                {formatListDateShort(project.updatedAt)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          title={isDark ? 'Modo claro' : 'Modo oscuro'}
+          className="min-h-[38px] min-w-[38px] rounded-xl bg-theme-surface-subtle hover:bg-theme-surface-hover border border-theme-border text-theme-text flex items-center justify-center shrink-0 cursor-pointer"
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+      </header>
+
+      {/* Lienzo + Panel de detalle solo lectura al hacer clic en un nodo */}
+      <div className="flex-1 flex overflow-hidden relative">
+        <ReactFlowProvider>
+          <PublicViewerCanvasInternal
+            project={project}
+            isDark={isDark}
+            onSelectNode={setSelectedNode}
+          />
+        </ReactFlowProvider>
+
+        {/* Detalle de nodo (solo lectura, texto plano seguro) */}
+        {selectedNode && selectedData && (
+          <aside
+            aria-label="Detalle del elemento seleccionado"
+            style={{ backgroundColor: 'var(--theme-surface)' }}
+            className="fixed inset-x-0 bottom-0 max-h-[65dvh] md:static md:inset-auto md:max-h-none md:w-96 shrink-0 z-30 border-t md:border-t-0 md:border-l border-theme-border shadow-2xl flex flex-col overflow-hidden rounded-t-2xl md:rounded-none"
+          >
+            <div className="px-4 py-3 border-b border-theme-border flex items-start justify-between gap-2 bg-theme-surface-subtle/60 shrink-0">
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {selectedData.standardId && (
+                    <span className="px-1.5 py-0.5 rounded bg-theme-accent/15 border border-theme-accent/30 text-theme-accent text-[10px] font-mono font-bold">
+                      {selectedData.standardId}
+                    </span>
+                  )}
+                  <span className="text-[11px] font-mono text-theme-text-muted">{selectedTypeLabel}</span>
+                </div>
+                <h2 className="text-sm font-bold text-theme-text break-words">
+                  {selectedData.title || 'Sin definir'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedNode(null)}
+                aria-label="Cerrar detalle"
+                className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-surface transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs select-text">
+              {selectedData.description && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-text-muted">
+                    Descripción
+                  </div>
+                  <p className="text-theme-text whitespace-pre-wrap leading-relaxed break-words">
+                    {selectedData.description}
+                  </p>
+                </div>
+              )}
+
+              {/* Aviso para subprocesos */}
+              {(selectedData.nodeType === 'SubProcess' || selectedNode.type === 'SubProcess') && (
+                <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-[11px] text-indigo-700 dark:text-indigo-200 flex items-start gap-2">
+                  <Layers className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Los subprocesos vinculados a otros proyectos se muestran como referencia y no pueden abrirse desde este link (acceso limitado a un solo proyecto).
+                  </span>
+                </div>
+              )}
+
+              {/* Metadatos operativos */}
+              <dl className="grid grid-cols-1 gap-2.5">
+                {selectedData.laneName && (
+                  <div className="p-2.5 rounded-lg bg-theme-surface-subtle border border-theme-border">
+                    <dt className="text-[10px] font-mono uppercase text-theme-text-muted">Carril / Área</dt>
+                    <dd className="text-theme-text font-semibold mt-0.5 break-words">{selectedData.laneName}</dd>
+                  </div>
+                )}
+                {(selectedData.roleName || selectedData.responsible) && (
+                  <div className="p-2.5 rounded-lg bg-theme-surface-subtle border border-theme-border">
+                    <dt className="text-[10px] font-mono uppercase text-theme-text-muted">Responsable / Rol</dt>
+                    <dd className="text-theme-text font-semibold mt-0.5 break-words">
+                      {selectedData.responsible || selectedData.roleName}
+                    </dd>
+                  </div>
+                )}
+                {selectedData.itSystem && (
+                  <div className="p-2.5 rounded-lg bg-theme-surface-subtle border border-theme-border">
+                    <dt className="text-[10px] font-mono uppercase text-theme-text-muted">Sistema / Herramienta</dt>
+                    <dd className="text-theme-text font-semibold mt-0.5 break-words">{selectedData.itSystem}</dd>
+                  </div>
+                )}
+                {selectedData.legalFramework && (
+                  <div className="p-2.5 rounded-lg bg-theme-surface-subtle border border-theme-border">
+                    <dt className="text-[10px] font-mono uppercase text-theme-text-muted">Marco normativo</dt>
+                    <dd className="text-theme-text mt-0.5 break-words">{selectedData.legalFramework}</dd>
+                  </div>
+                )}
+                {selectedSla && (
+                  <div className="p-2.5 rounded-lg bg-theme-surface-subtle border border-theme-border flex items-center gap-2">
+                    <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <div>
+                      <dt className="text-[10px] font-mono uppercase text-theme-text-muted">Plazo / SLA</dt>
+                      <dd className="text-theme-text font-mono font-bold mt-0.5">{selectedSla}</dd>
+                    </div>
+                  </div>
+                )}
+              </dl>
+
+              {/* Entradas y salidas */}
+              {Array.isArray(selectedData.inputs) && selectedData.inputs.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-text-muted">
+                    Entradas / Insumos
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-theme-text">
+                    {selectedData.inputs.map((inp, idx) => (
+                      <li key={idx} className="break-words">{inp}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {Array.isArray(selectedData.outputs) && selectedData.outputs.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-text-muted">
+                    Salidas / Entregables
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-theme-text">
+                    {selectedData.outputs.map((out, idx) => (
+                      <li key={idx} className="break-words">{out}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Control de calidad */}
+              {selectedData.qualityCheckpoint && (
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Control de Calidad
+                      {selectedData.qualityCheckpoint.checkpointCode
+                        ? ` (${selectedData.qualityCheckpoint.checkpointCode})`
+                        : ''}
+                    </span>
+                  </div>
+                  {selectedData.qualityCheckpoint.inspectionCriteria && (
+                    <p className="text-theme-text break-words">
+                      {selectedData.qualityCheckpoint.inspectionCriteria}
+                    </p>
+                  )}
+                  <div className="text-[11px] font-mono text-theme-text-muted">
+                    Severidad: {SEVERITY_ES[selectedData.qualityCheckpoint.severity] || selectedData.qualityCheckpoint.severity}
+                    {selectedData.qualityCheckpoint.evidenceRequired
+                      ? ` · Evidencia: ${selectedData.qualityCheckpoint.evidenceRequired}`
+                      : ''}
+                  </div>
+                </div>
+              )}
+
+              {/* Riesgos operativos */}
+              {Array.isArray(selectedData.operationalRisks) && selectedData.operationalRisks.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Riesgos Operativos ({selectedData.operationalRisks.length})</span>
+                  </div>
+                  {selectedData.operationalRisks.map((r, idx) => {
+                    const prob = r.probability ? RISK_LEVEL_ES[r.probability] || r.probability : null;
+                    const imp = r.impact ? RISK_LEVEL_ES[r.impact] || r.impact : null;
+                    const rating = !prob && !imp ? 'Sin definir' : `${prob || 'Sin definir'} / ${imp || 'Sin definir'}`;
+                    return (
+                      <div key={r.riskId || idx} className="p-2.5 rounded-lg bg-theme-surface-subtle border border-theme-border space-y-1">
+                        <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                          <span className="font-bold text-theme-text">{r.riskId || `RSK-${idx + 1}`}</span>
+                          <span className="text-theme-text-muted">{rating}</span>
+                        </div>
+                        <p className="text-theme-text break-words">{r.description}</p>
+                        {r.mitigatingControl && (
+                          <p className="text-[11px] text-theme-text-muted break-words">
+                            Control ({CONTROL_TYPE_ES[r.controlType] || r.controlType}): {r.mitigatingControl}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Etapas internas declaradas del subproceso (solo lectura) */}
+              {Array.isArray(selectedData.subProcessSteps) && selectedData.subProcessSteps.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-text-muted">
+                    Etapas internas ({selectedData.subProcessSteps.length})
+                  </div>
+                  <ol className="space-y-1.5">
+                    {selectedData.subProcessSteps.map((step, idx) => (
+                      <li key={step.id || idx} className="p-2 rounded-lg bg-theme-surface-subtle border border-theme-border">
+                        <div className="font-semibold text-theme-text break-words">
+                          {step.stepNumber || idx + 1}. {step.title || 'Sin definir'}
+                        </div>
+                        {(step.role || step.duration) && (
+                          <div className="text-[10px] font-mono text-theme-text-muted mt-0.5">
+                            {[step.role, step.duration].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+};

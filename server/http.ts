@@ -15,6 +15,7 @@ export interface ApiResponse {
   status: number;
   body: unknown;
   cookies: string[];
+  headers?: Record<string, string>;
 }
 
 export class HttpError extends Error {

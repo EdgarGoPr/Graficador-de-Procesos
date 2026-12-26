@@ -39,10 +39,19 @@ async function readBody(req: NodeLikeRequest): Promise<unknown> {
   }
 }
 
-export function sendJson(res: ServerResponse, status: number, body: unknown, cookies: string[] = []): void {
+export function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  cookies: string[] = [],
+  extraHeaders?: Record<string, string>
+): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) res.setHeader(k, v);
+  }
   if (cookies.length > 0) res.setHeader('Set-Cookie', cookies);
   res.end(JSON.stringify(body));
 }
@@ -69,5 +78,5 @@ export async function handleNodeRequest(req: NodeLikeRequest, res: ServerRespons
 
   const apiReq: ApiRequest = { method: (req.method || 'GET').toUpperCase(), path, query, headers, body, ip };
   const result = await handleApiRequest(apiReq, deps);
-  sendJson(res, result.status, result.body, result.cookies);
+  sendJson(res, result.status, result.body, result.cookies, result.headers);
 }

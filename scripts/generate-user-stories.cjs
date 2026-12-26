@@ -1770,6 +1770,15 @@ function generateExcel() {
       criteriosAceptacion: '1. FloatingActionMenu se renderiza mediante createPortal en document.body con margin: 0 (!m-0), midiendo alto real incluidos bordes y conservando cierre con Escape, clic afuera, scroll y resize; margin-top calculado = 0px en Proyectos y Organigramas.\n2. En cualquier fila visible (arriba, medio y abajo) en 1149×714 y 390×844 el menú queda a >= 8 px de los bordes y no tapa su botón.\n3. En Proyectos móvil (< 768 px) las filas con varias versiones muestran DD/MM/AA completo (con fecha larga en title) y el botón "N v." amplía su área táctil a 40 px de alto sin aumentar el alto de la fila ni invadir "Abrir".\n4. Validado en tests-client/dashboardListView.test.ts (V 03.16.02).',
       fechaImplementacion: '2026-12-26',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-198',
+      modulo: 'Compartir Proyecto por Link — Vista Pública de Solo Visualización',
+      titulo: 'Creación y revocación de links públicos de solo visualización (/compartido/<token>) con hash SHA-256, allowlist y rate limit por IP',
+      historiaUsuario: 'Como propietario de un proyecto o Administrador, quiero generar y revocar links públicos de solo visualización (de una versión congelada o del contenido actual, con vencimiento configurable) para que terceros sin cuenta puedan ver el diagrama y el detalle de sus nodos sin editar ni acceder al resto de la aplicación.',
+      criteriosAceptacion: '1. Acción "Compartir link de visualización" disponible en tarjeta, vista lista y proyecto abierto solo para propietario y ADMIN, validado estrictamente en el servidor.\n2. Tabla independiente project_share_links (migración 010) guardando únicamente hash SHA-256 de token criptográfico de 192 bits (mostrado una única vez) sin alterar proyectos guardados.\n3. Endpoint público GET /api/public/shared/:token con allowlist estricto (sin correos, IDs, participantes, permisos, fileName ni otras versiones), rate limit por IP, Cache-Control: no-store, no-referrer, noindex y mensaje uniforme "Este link no está disponible" ante inexistente, vencido, revocado o eliminado.\n4. Vista pública /compartido/<token> (con rewrite de Vercel) sin llamadas a /api/locks, /api/presence ni /api/projects, con zoom/pan/pinch/ajuste a pantalla, detalle seguro de nodos en texto plano y subprocesos no navegables.\n5. Validado end-to-end en tests/share-links.test.ts (V 03.17.00).',
+      fechaImplementacion: '2026-12-26',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

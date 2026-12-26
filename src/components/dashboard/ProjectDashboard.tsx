@@ -15,6 +15,7 @@ import {
 import { FolderGit2, Plus, Search, RefreshCw, Layers, Upload } from 'lucide-react';
 import { ProjectParticipantsModal } from '../modals/ProjectParticipantsModal';
 import { EditProjectModal } from '../modals/EditProjectModal';
+import { ShareProjectModal } from '../modals/ShareProjectModal';
 import { useAuthStore } from '../../store/useAuthStore';
 import { PermissionService } from '../../services/permissionService';
 import { hasUserModuleAccess } from '../../types/auth';
@@ -49,6 +50,8 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
   const [isParticipantsModalOpen, setIsParticipantsModalOpen] = useState(false);
   const [selectedGroupForEdit, setSelectedGroupForEdit] = useState<ProcessGroupSummary | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedGroupForShare, setSelectedGroupForShare] = useState<ProcessGroupSummary | null>(null);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleChangeViewMode = (nextMode: DashboardViewMode) => {
@@ -291,6 +294,10 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
               setSelectedGroupForEdit(grp);
               setIsEditModalOpen(true);
             }}
+            onShareLink={(grp) => {
+              setSelectedGroupForShare(grp);
+              setIsShareModalOpen(true);
+            }}
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
@@ -309,6 +316,10 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
                 onEditMetadata={(grp) => {
                   setSelectedGroupForEdit(grp);
                   setIsEditModalOpen(true);
+                }}
+                onShareLink={(grp) => {
+                  setSelectedGroupForShare(grp);
+                  setIsShareModalOpen(true);
                 }}
               />
             ))}
@@ -355,6 +366,24 @@ export const ProjectDashboard: React.FC<ProjectDashboardProps> = ({ onOpenNewMod
                   organizationUnit: selectedGroupForEdit.organizationUnit,
                   createdByEmail: selectedGroupForEdit.createdByEmail,
                   createdByUserId: selectedGroupForEdit.createdByUserId
+                }
+              : null
+          }
+        />
+
+        {/* Share Public View-Only Link Modal */}
+        <ShareProjectModal
+          isOpen={isShareModalOpen}
+          onClose={() => {
+            setIsShareModalOpen(false);
+            setSelectedGroupForShare(null);
+          }}
+          project={
+            selectedGroupForShare
+              ? {
+                  fileName: selectedGroupForShare.latestVersion.fileName,
+                  documentTitle: selectedGroupForShare.documentTitle,
+                  documentCode: selectedGroupForShare.documentCode
                 }
               : null
           }

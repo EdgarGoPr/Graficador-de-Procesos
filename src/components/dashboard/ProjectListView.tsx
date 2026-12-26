@@ -8,6 +8,7 @@ import {
   FolderOpen,
   GitCommit,
   HardDrive,
+  Link2,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -40,6 +41,7 @@ interface ProjectListViewProps {
   onDelete: (fileName: string) => void;
   onManageParticipants?: (group: ProcessGroupSummary) => void;
   onEditMetadata?: (group: ProcessGroupSummary) => void;
+  onShareLink?: (group: ProcessGroupSummary) => void;
 }
 
 interface OpenMenuState {
@@ -106,7 +108,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   onDuplicate,
   onDelete,
   onManageParticipants,
-  onEditMetadata
+  onEditMetadata,
+  onShareLink
 }) => {
   const { currentUser } = useAuthStore();
   const { showNotification } = useUiStore();
@@ -343,6 +346,13 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
         onSelect: () => onManageParticipants?.(activeMenuGroup)
       },
       {
+        key: 'share',
+        show: canManageParticipants && Boolean(onShareLink),
+        label: 'Compartir link de visualización',
+        icon: Link2,
+        onSelect: () => onShareLink?.(activeMenuGroup)
+      },
+      {
         key: 'delete',
         show: canEdit,
         label: 'Eliminar proyecto',
@@ -352,7 +362,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
       }
     ];
     return raw.filter((a) => a.show);
-  }, [activeMenuGroup, currentUser, onDuplicate, onEditMetadata, onManageParticipants, onDelete]);
+  }, [activeMenuGroup, currentUser, onDuplicate, onEditMetadata, onManageParticipants, onShareLink, onDelete]);
 
   return (
     <>
