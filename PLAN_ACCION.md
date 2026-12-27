@@ -799,3 +799,12 @@
   - `src/components/modals/ShareProjectModal.tsx`: confirmación inline obligatoria antes de revocar un link, aclarando que deja de funcionar de inmediato y no se puede reactivar.
   - `tests-client/shareLinkPath.test.ts`: pruebas de persistencia aislada del tema público, fallback sin `localStorage` y paletas completas.
 - **Versionado previsto:** PATCH **`3.17.2`** (`V 03.17.02`) · `PST-200`.
+
+#### 6.2.3. Contraste WCAG AA en etiquetas de nodos en modo claro y auto-scroll en revocación (`PST-201` · `V 3.17.3`)
+
+- **Estado:** ✅ **Implementado (`V 3.17.3`)**.
+- **Archivos involucrados:**
+  - `src/components/canvas/custom-nodes/TaskNode.tsx`, `SubProcessNode.tsx`, `QualityCheckpointNode.tsx`, `TimerBoundaryNode.tsx`, `StartEventNode.tsx`, `EndEventNode.tsx`, `GatewayNode.tsx`: tonos `-800` del mismo color en modo claro (`>= 4.5:1` WCAG AA) para User Task, Service Task, Manual Task, Subproceso, CONTROL, TMR/ESTRICTO, INI, FIN, GTW, PAR, QC y RIESGO, preservando exactamente las clases `dark:*` del modo oscuro.
+  - `src/components/modals/ShareProjectModal.tsx`: desplazamiento suave automático del cuerpo del modal (`scrollBodyRef` + `confirmBoxRef`) al pulsar «Revocar» para mostrar completa la confirmación.
+  - `tests-client/shareLinkPath.test.ts`: verificación WCAG 2.1 (`>= 4.5:1`) de los 10 pares color/fondo en modo claro.
+- **Versionado previsto:** PATCH **`3.17.3`** (`V 03.17.03`) · `PST-201`.

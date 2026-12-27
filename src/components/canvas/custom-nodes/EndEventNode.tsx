@@ -43,13 +43,13 @@ export const EndEventNode = memo(({ data, selected }: NodeProps<any>) => {
       />
 
       <div style={customHeaderStyle} className="flex flex-col items-center justify-center p-2 text-center rounded-full overflow-hidden w-full h-full">
-        <div className="w-6 h-6 rounded-full bg-rose-500/15 text-rose-400 flex items-center justify-center mb-0.5 shrink-0">
-          <Square className="w-2.5 h-2.5 fill-rose-400" />
+        <div className="w-6 h-6 rounded-full bg-rose-500/15 text-rose-800 dark:text-rose-400 flex items-center justify-center mb-0.5 shrink-0">
+          <Square className="w-2.5 h-2.5 fill-rose-800 dark:fill-rose-400" />
         </div>
         {!isTitleOnly && (
           <span
             style={resolved.headerIdColor ? { color: resolved.headerIdColor } : undefined}
-            className="text-[9px] font-mono font-bold text-rose-400 tracking-wider truncate max-w-[78px]"
+            className="text-[9px] font-mono font-bold text-rose-800 dark:text-rose-400 tracking-wider truncate max-w-[78px]"
           >
             {nodeData.standardId || 'FIN'}
           </span>

@@ -43,13 +43,13 @@ export const TimerBoundaryNode = memo(({ data, selected }: NodeProps<any>) => {
       />
 
       <div style={customHeaderStyle} className="flex flex-col items-center justify-center p-2 text-center rounded-full overflow-hidden w-full h-full">
-        <div className="w-6 h-6 rounded-full bg-amber-500/15 text-amber-400 flex items-center justify-center mb-0.5 shrink-0">
+        <div className="w-6 h-6 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-400 flex items-center justify-center mb-0.5 shrink-0">
           <Clock className="w-3 h-3" />
         </div>
         {!isTitleOnly && (
           <span
             style={resolved.headerIdColor ? { color: resolved.headerIdColor } : undefined}
-            className="text-[9px] font-mono font-bold text-amber-400 tracking-wider truncate max-w-[78px]"
+            className="text-[9px] font-mono font-bold text-amber-800 dark:text-amber-400 tracking-wider truncate max-w-[78px]"
           >
             {nodeData.standardId || 'TMR'}
           </span>
@@ -63,7 +63,7 @@ export const TimerBoundaryNode = memo(({ data, selected }: NodeProps<any>) => {
         {!isTitleOnly && sla?.isPeremptory && (
           <span
             style={resolved.badgeColor ? { color: resolved.badgeColor } : undefined}
-            className="flex items-center text-[8px] font-bold text-amber-400 mt-0.5 truncate"
+            className="flex items-center text-[8px] font-bold text-amber-800 dark:text-amber-400 mt-0.5 truncate"
           >
             <AlertCircle className="w-2 h-2 mr-0.5 shrink-0" />
             <span>ESTRICTO</span>

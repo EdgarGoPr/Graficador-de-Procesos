@@ -25,10 +25,10 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const isManualTask = nodeData.nodeType === BPMN_NODE_TYPES.MANUAL_TASK;
 
   const typeConfig = isUserTask
-    ? { icon: User, label: 'User Task', color: 'border-sky-500/40', badge: 'bg-sky-500/10 text-sky-400 border border-sky-500/25', headerBg: 'from-sky-500/10' }
+    ? { icon: User, label: 'User Task', color: 'border-sky-500/40', badge: 'bg-sky-500/10 text-sky-800 dark:text-sky-400 border border-sky-600/35 dark:border-sky-500/25', headerBg: 'from-sky-500/10' }
     : isServiceTask
-    ? { icon: Cpu, label: 'Service Task', color: 'border-teal-500/40', badge: 'bg-teal-500/10 text-teal-400 border border-teal-500/25', headerBg: 'from-teal-500/10' }
-    : { icon: Wrench, label: 'Manual Task', color: 'border-orange-500/40', badge: 'bg-orange-500/10 text-orange-400 border border-orange-500/25', headerBg: 'from-orange-500/10' };
+    ? { icon: Cpu, label: 'Service Task', color: 'border-teal-500/40', badge: 'bg-teal-500/10 text-teal-800 dark:text-teal-400 border border-teal-600/35 dark:border-teal-500/25', headerBg: 'from-teal-500/10' }
+    : { icon: Wrench, label: 'Manual Task', color: 'border-orange-500/40', badge: 'bg-orange-500/10 text-orange-800 dark:text-orange-400 border border-orange-600/35 dark:border-orange-500/25', headerBg: 'from-orange-500/10' };
 
   const Icon = typeConfig.icon;
   const hasRisks = nodeData.operationalRisks && nodeData.operationalRisks.length > 0;
@@ -120,7 +120,7 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
                 type="button"
                 onClick={handleOpenLink}
                 title={`Abrir enlace: ${nodeData.link}`}
-                className="p-1 rounded bg-sky-500/15 hover:bg-sky-500/30 text-sky-400 hover:text-sky-300 border border-sky-500/30 transition-all hover:scale-110 shadow-xs cursor-pointer flex items-center justify-center"
+                className="p-1 rounded bg-sky-500/15 hover:bg-sky-500/30 text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 border border-sky-500/30 transition-all hover:scale-110 shadow-xs cursor-pointer flex items-center justify-center"
               >
                 <ExternalLink className="w-2.5 h-2.5" />
               </button>
@@ -191,7 +191,7 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
                   {hasQuality && (
                     <span
                       style={hasCustomMetaColor ? { color: resolved.metaColor } : undefined}
-                      className="flex items-center text-[9px] text-emerald-400 font-mono"
+                      className="flex items-center text-[9px] text-emerald-800 dark:text-emerald-400 font-mono font-semibold"
                     >
                       <ShieldCheck className="w-3 h-3 mr-0.5" /> QC
                     </span>
@@ -199,7 +199,7 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
                   {hasRisks && (
                     <span
                       style={hasCustomMetaColor ? { color: resolved.metaColor } : undefined}
-                      className="flex items-center text-[9px] text-amber-400 font-mono"
+                      className="flex items-center text-[9px] text-amber-800 dark:text-amber-400 font-mono font-semibold"
                     >
                       <AlertTriangle className="w-3 h-3 mr-0.5" /> RIESGO
                     </span>

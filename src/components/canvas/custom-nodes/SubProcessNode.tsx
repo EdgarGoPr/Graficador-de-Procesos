@@ -92,13 +92,13 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
           <div className="flex items-center space-x-1.5 min-w-0">
             <div
               style={resolved.headerIdColor ? { color: resolved.headerIdColor } : undefined}
-              className="p-1 rounded bg-indigo-500/10 text-indigo-400 shrink-0"
+              className="p-1 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 shrink-0"
             >
               <Layers className="w-3 h-3" />
             </div>
             <span
               style={resolved.headerIdColor ? { color: resolved.headerIdColor } : undefined}
-              className="text-[10px] font-mono font-bold tracking-wider text-indigo-400 truncate"
+              className="text-[10px] font-mono font-bold tracking-wider text-indigo-800 dark:text-indigo-400 truncate"
             >
               {nodeData.standardId || 'SUB-01'}
             </span>
@@ -109,14 +109,14 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
                 type="button"
                 onClick={handleOpenLink}
                 title={`Abrir enlace: ${nodeData.link}`}
-                className="p-1 rounded bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 hover:text-indigo-200 border border-indigo-500/30 transition-all hover:scale-110 shadow-xs cursor-pointer flex items-center justify-center"
+                className="p-1 rounded bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-200 border border-indigo-500/30 transition-all hover:scale-110 shadow-xs cursor-pointer flex items-center justify-center"
               >
                 <ExternalLink className="w-2.5 h-2.5" />
               </button>
             )}
             <span
               style={resolved.badgeColor ? { color: resolved.badgeColor, borderColor: resolved.badgeColor } : undefined}
-              className="text-[9px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/25"
+              className="text-[9px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-600/35 dark:border-indigo-500/25"
             >
               Subproceso
             </span>

@@ -67,20 +67,20 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
           <div className="flex items-center space-x-1.5 min-w-0">
             <div
               style={resolved.headerIdColor ? { color: resolved.headerIdColor } : undefined}
-              className="p-1 rounded-md bg-fuchsia-500/10 text-fuchsia-400 shrink-0"
+              className="p-1 rounded-md bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-400 shrink-0"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
             </div>
             <span
               style={resolved.headerIdColor ? { color: resolved.headerIdColor } : undefined}
-              className="text-[10px] font-mono font-bold tracking-wider text-fuchsia-400 truncate"
+              className="text-[10px] font-mono font-bold tracking-wider text-fuchsia-800 dark:text-fuchsia-400 truncate"
             >
               {qc?.checkpointCode || nodeData.standardId || 'QCP-01'}
             </span>
           </div>
           <span
             style={resolved.badgeColor ? { color: resolved.badgeColor, borderColor: resolved.badgeColor } : undefined}
-            className="text-[9px] font-semibold px-2 py-0.5 rounded-full bg-fuchsia-500/10 text-fuchsia-400 border border-fuchsia-500/25 uppercase shrink-0"
+            className="text-[9px] font-semibold px-2 py-0.5 rounded-full bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-400 border border-fuchsia-600/35 dark:border-fuchsia-500/25 uppercase shrink-0"
           >
             CONTROL
           </span>
@@ -108,7 +108,7 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
                 >
                   <div
                     style={nodeData.customDescriptionTextColor || nodeData.customTextColor ? { color: resolved.descriptionColor } : undefined}
-                    className="font-medium text-fuchsia-400 flex items-center mb-0.5 truncate"
+                    className="font-medium text-fuchsia-800 dark:text-fuchsia-400 flex items-center mb-0.5 truncate"
                   >
                     <CheckCircle2 className="w-2.5 h-2.5 mr-1 shrink-0" />
                     <span className="truncate">Criterio de Aceptación:</span>
@@ -121,7 +121,7 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
                 <div style={{ color: resolved.metaColor }} className="mt-1 flex items-center text-[9px] truncate">
                   <AlertOctagon
                     style={nodeData.customMetaTextColor || nodeData.customTextColor ? { color: resolved.metaColor } : undefined}
-                    className="w-2.5 h-2.5 text-fuchsia-400 mr-1 shrink-0"
+                    className="w-2.5 h-2.5 text-fuchsia-800 dark:text-fuchsia-400 mr-1 shrink-0"
                   />
                   <span className="truncate font-mono">Reg: {qc.evidenceRequired}</span>
                 </div>

@@ -1797,6 +1797,15 @@ function generateExcel() {
       criteriosAceptacion: '1. PublicSharedProjectView aplica todas las variables CSS (--theme-*) con applyThemeToDocument usando PRESET_THEMES[antigravity-light/dark], persiste en ps_public_share_theme (fallback seguro si localStorage falla), se conserva al recargar y nunca modifica procesos_theme_id.\n2. Modo claro y oscuro legibles en encabezado, etiquetas, nodos, panel de detalle, controles y pantallas de error/no disponible.\n3. Fecha visible en 390 px (DD/MM/AA, fecha larga en title) sin scroll horizontal ni recortes.\n4. Revocar solicita confirmación explícita aclarando que el link deja de funcionar y no se puede reactivar. Validado en tests-client/shareLinkPath.test.ts (V 03.17.02).',
       fechaImplementacion: '2026-12-26',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-201',
+      modulo: 'Nodos BPMN y Modal de Links Compartidos — Contraste Modo Claro y Auto-Scroll',
+      titulo: 'Contraste WCAG AA (>= 4.5:1) en etiquetas de todos los tipos de nodo en modo claro sin alterar modo oscuro, y desplazamiento automático al confirmar revocación',
+      historiaUsuario: 'Como lector de diagramas en modo claro (incluyendo /compartido/<token>) y administrador de links compartidos, quiero que las etiquetas de todos los tipos de nodo sean plenamente legibles (>= 4.5:1) sin modificar el modo oscuro, y que al pulsar Revocar el modal se desplace para mostrar la confirmación completa.',
+      criteriosAceptacion: '1. User Task, Service Task, Manual Task, Subproceso, CONTROL, TMR/ESTRICTO, INI, FIN, GTW, PAR, QC y RIESGO usan tonos -800 en modo claro (>= 4.5:1 WCAG AA) conservando sin cambios sus clases dark:* en modo oscuro.\n2. En ShareProjectModal, pulsar Revocar desplaza suavemente el cuerpo del modal para mostrar completo el cuadro de confirmación.\n3. Validado matemáticamente con fórmula WCAG 2.1 en tests-client/shareLinkPath.test.ts (V 03.17.03).',
+      fechaImplementacion: '2026-12-27',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

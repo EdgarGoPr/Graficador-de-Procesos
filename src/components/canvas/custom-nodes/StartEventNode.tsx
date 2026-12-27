@@ -36,13 +36,13 @@ export const StartEventNode = memo(({ data, selected }: NodeProps<any>) => {
       }`}
     >
       <div style={customHeaderStyle} className="flex flex-col items-center justify-center p-2 text-center rounded-full overflow-hidden w-full h-full">
-        <div className="w-6 h-6 rounded-full bg-teal-500/15 text-teal-400 flex items-center justify-center mb-0.5 shrink-0">
-          <Play className="w-3 h-3 fill-teal-400 ml-0.5" />
+        <div className="w-6 h-6 rounded-full bg-teal-500/15 text-teal-800 dark:text-teal-400 flex items-center justify-center mb-0.5 shrink-0">
+          <Play className="w-3 h-3 fill-teal-800 dark:fill-teal-400 ml-0.5" />
         </div>
         {!isTitleOnly && (
           <span
             style={resolved.headerIdColor ? { color: resolved.headerIdColor } : undefined}
-            className="text-[9px] font-mono font-bold text-teal-400 tracking-wider truncate max-w-[78px]"
+            className="text-[9px] font-mono font-bold text-teal-800 dark:text-teal-400 tracking-wider truncate max-w-[78px]"
           >
             {nodeData.standardId || 'INI'}
           </span>

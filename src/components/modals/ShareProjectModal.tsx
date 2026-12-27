@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -93,6 +93,8 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
 
   const [createdLink, setCreatedLink] = useState<{ id: string; url: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const confirmBoxRef = useRef<HTMLDivElement>(null);
 
   const loadLinks = useCallback(async () => {
     if (!project) return;
@@ -137,6 +139,37 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
+
+  // Al pulsar "Revocar", desplazar el cuerpo del modal para mostrar la confirmación completa (PST-201)
+  useEffect(() => {
+    if (!pendingRevokeId) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const box = confirmBoxRef.current;
+      const scroller = scrollBodyRef.current;
+      if (!box) return;
+      if (scroller) {
+        const boxRect = box.getBoundingClientRect();
+        const scrollerRect = scroller.getBoundingClientRect();
+        const padding = 16;
+        if (boxRect.bottom + padding > scrollerRect.bottom) {
+          scroller.scrollBy({
+            top: boxRect.bottom + padding - scrollerRect.bottom,
+            behavior: 'smooth'
+          });
+          return;
+        }
+        if (boxRect.top - padding < scrollerRect.top) {
+          scroller.scrollBy({
+            top: boxRect.top - padding - scrollerRect.top,
+            behavior: 'smooth'
+          });
+          return;
+        }
+      }
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [pendingRevokeId]);
 
   const isReady = loadState === 'ready';
 
@@ -254,7 +287,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div ref={scrollBodyRef} className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Estado de error de carga (separado del estado vacío; nunca afirma ausencia de versiones ni links) */}
           {loadState === 'error' && (
             <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -520,6 +553,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
 
                       {item.status === 'ACTIVE' && isConfirming && (
                         <div
+                          ref={confirmBoxRef}
                           role="alertdialog"
                           aria-label="Confirmar revocación de link"
                           className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"

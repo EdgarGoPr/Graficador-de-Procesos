@@ -34,7 +34,7 @@ export const GatewayNode = memo(({ data, selected }: NodeProps<any>) => {
         selectedBorder: '!border-amber-400 !ring-2 !ring-amber-400',
         hoverBorder: 'hover:border-amber-400/80',
         handleBg: '!bg-amber-400',
-        textColor: 'text-amber-400',
+        textColor: 'text-amber-800 dark:text-amber-400',
       }
     : {
         border: 'border-purple-500/50',
@@ -42,7 +42,7 @@ export const GatewayNode = memo(({ data, selected }: NodeProps<any>) => {
         selectedBorder: '!border-purple-400 !ring-2 !ring-purple-400',
         hoverBorder: 'hover:border-purple-400/80',
         handleBg: '!bg-purple-400',
-        textColor: 'text-purple-400',
+        textColor: 'text-purple-800 dark:text-purple-400',
       };
 
   return (

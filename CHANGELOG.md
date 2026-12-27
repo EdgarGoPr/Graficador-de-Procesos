@@ -1,5 +1,20 @@
 # CHANGELOG – ProcesStudio
 
+## 3.17.3 – Contraste WCAG AA (>= 4.5:1) en Etiquetas de Nodos en Modo Claro y Auto-Scroll en Confirmación de Revocación (2026-12-27) · `PST-201`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (mejora de contraste en modo claro y usabilidad sobre `V 03.17.02`).
+
+**Qué cambió**
+- **Contraste >= 4.5:1 en modo claro para todas las etiquetas de tipo e identificadores de nodos BPMN (sin modificar el modo oscuro `dark:*`):**
+  - `TaskNode.tsx`: **User Task** (`text-sky-800 dark:text-sky-400`, ~6.9:1), **Service Task** (`text-teal-800 dark:text-teal-400`, ~7.0:1), **Manual Task** (`text-orange-800 dark:text-orange-400`, ~6.8:1), y etiquetas `QC` (`text-emerald-800 dark:text-emerald-400`) y `RIESGO` (`text-amber-800 dark:text-amber-400`).
+  - `SubProcessNode.tsx`: **Subproceso** (`text-indigo-800 dark:text-indigo-300`, ~8.8:1) e identificador `SUB`.
+  - `QualityCheckpointNode.tsx`: **CONTROL** (`text-fuchsia-800 dark:text-fuchsia-400`, ~7.8:1), código `QCP` y encabezados.
+  - `TimerBoundaryNode.tsx`: identificador `TMR`, ícono y **ESTRICTO** (`text-amber-800 dark:text-amber-400`).
+  - `StartEventNode.tsx` (`INI`, `text-teal-800 dark:text-teal-400`), `EndEventNode.tsx` (`FIN`, `text-rose-800 dark:text-rose-400`) y `GatewayNode.tsx` (`GTW` `text-amber-800 dark:text-amber-400`, `PAR` `text-purple-800 dark:text-purple-400`).
+- **Auto-scroll en confirmación de revocación (`src/components/modals/ShareProjectModal.tsx`):**
+  - Al pulsar «Revocar», el cuerpo desplazable del modal se desplaza suavemente para asegurar que el bloque completo de confirmación (`role="alertdialog"`) quede 100% visible con margen inferior.
+- **Tests (`tests-client/shareLinkPath.test.ts`):** verificación matemática WCAG 2.1 (`>= 4.5:1`) para los 10 pares color/fondo de etiquetas de nodos en modo claro.
+
 ## 3.17.2 – Tema Claro Completo en Vista Pública, Fecha Móvil y Confirmación al Revocar Links (2026-12-26) · `PST-200`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (ajustes visuales y de usabilidad sobre `V 03.17.01`).
