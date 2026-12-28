@@ -960,9 +960,9 @@
 
 ---
 
-### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00` → Cierre QA `V 03.20.01` / `V 03.20.02` / `V 03.20.03`)
+### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00` → `V 03.20.03`)
 
-- **Estado:** ✅ **Implementado (`V 03.20.03`).** *(Puntos 2, 3 y 4 preservados intactos; corregido punto 1 con desplazamiento tras medición DOM, contención estricta de carril/SubProcess y prueba E2E en navegador real).*
+- **Estado:** ✅ **Implementado y Aprobado por QA (`V 03.20.03`).** *(Incluyó cierre completo de `V 03.20.01`, `V 03.20.02` y `V 03.20.03` validado con suite unitaria y E2E Chrome en vivo sobre producción).*
 
 #### Diagnóstico confirmado en código sobre la falla de desplazamiento (`V 03.20.02`)
 
@@ -1045,23 +1045,59 @@
 
 ---
 
-### 7.2. Etapa 2 — Comodidad y Consistencia (`PST-208` · tras verificar Etapa 1)
+### 7.2. Etapa 2 — Comodidad, Consistencia y Ajustes Post-Etapa 1 (`PST-208` · Próximo Desarrollo)
 
-- **Estado:** 🟡 **Planificada en hoja de ruta (se ejecutará luego de desplegar y validar Etapa 1).**
-- **Alcance y archivos previstos:**
-  - **2.1 Base modal accesible unificada (`src/components/common/BaseModal.tsx`):** `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, foco automático al primer elemento interactivo/campo, focus-trap con `Tab`/`Shift+Tab`, retorno de foco al disparador al cerrar, cierre con `Esc` en la ventana superior en **todos** los modales (Nuevo proyecto, Editar ficha, Participantes, Auditor, Simulador, Generador, Bóveda, Comparador, Exportar, Ayuda, Temas, Carriles, Comprimir, Detalle Subproceso, etc.) y confirmación in-app (sin `window.confirm`) si hay cambios sin guardar.
-  - **2.2 Tarjetas de proyectos ([ProjectCard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/dashboard/ProjectCard.tsx), [ProjectDashboard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/dashboard/ProjectDashboard.tsx)):** alinear al diseño de tarjetas de [OrgChartDashboard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/orgchart/OrgChartDashboard.tsx) (código, estado y versión arriba; título; autor y unidad; fecha `DD/MM/AA HH:mm` en 1 línea; botón `Abrir` y menú `⋯` con el resto, `Eliminar` separado al final con confirmación in-app; quitar `fileName`).
-  - **2.3 Tamaño mínimo de letra:** mínimo `12 px` (`text-xs`) en toda la interfaz UI y `14 px` (`text-sm`) en títulos, datos principales e inputs (sin tocar las tarjetas del diagrama ni exportaciones).
-  - **2.4 Contraste >= 4,5:1 por tokens ([theme.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/types/theme.ts), [index.css](file:///d:/Proyectos/Graficador-de-Procesos/src/styles/index.css), clases de badges/acciones en claro/oscuro):** corregir tokens de temas claros (`Nordic Light`, `Warm Sandpaper`) y oscuros (`Slate Pro`, `Midnight`, etc.) más contraste de acentos (`Salud PDF`, badge de rol `Editor`, versión, plazos, códigos, botones activos como `Todos`/`Ampliar` y `Descomprimir Subproceso`) verificando `>= 4,5:1` con utilitario/test automatizado.
-  - **2.5 Búsqueda sin resultados ([ProjectDashboard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/dashboard/ProjectDashboard.tsx)):** mostrar `"No hay resultados para \"texto\""` + botón **«Limpiar búsqueda»**; reservar **«Crear primer proyecto»** únicamente para cuando `visibleProjects.length === 0`.
-  - **2.6 Orden del Auditor ([qualityLinter.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/qualityLinter.ts), [QualityAuditModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/quality/QualityAuditModal.tsx)):** ordenar hallazgos (`CRITICAL` → `WARNING` → `SUGGESTION`) y preseleccionar filtro `CRITICAL` al abrir cuando `report.criticalCount > 0`.
-  - **2.7 Ayuda actualizada ([TutorialCenterModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/tutorial/TutorialCenterModal.tsx), [InteractiveTourOverlay.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/tutorial/InteractiveTourOverlay.tsx)):** auditar pestañas y pasos del tour contra la UI real (corregir referencias a `"Catálogos ABM"`, `"birrete en la barra superior"`, `"Nuevo Proceso"`, `"Documento PDF"`, nuevo menú `"Proyecto"`, etc.).
+- **Estado:** 🟡 **Pendiente — Listo para implementar en la próxima iteración (aprobado por el usuario junto con las 4 definiciones cerradas y los 3 pendientes menores de QA Etapa 1 + mejoras E2E).**
+- **Versión objetivo prevista:** `V 03.21.00` (MINOR `feat`).
+
+#### Alcance completo pendiente para Etapa 2 (`PST-208`)
+
+1. **2.1 Base modal accesible unificada y confirmación al cerrar ([BaseModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/common/BaseModal.tsx) y todos los modales de `src/components/`):**
+   - Componente base único con `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, foco inicial en el primer campo/control, trampa de foco (`Tab`/`Shift+Tab`) y retorno de foco al botón disparador al cerrar.
+   - `Esc` (así como la X, «Cancelar» y clic fuera cuando aplique) cierra siempre la ventana superior en **todos** los modales: `NewProjectModal`, `EditProjectModal`, `ProjectParticipantsModal`, `ShareProjectModal`, `NewRevisionModal`, `QualityAuditModal`, `SimulationModal`, `TextToDiagramModal`, `ProcessDocumentationModal`, `VersionDiffModal`, `TutorialCenterModal`, `ExportCenterModal`, `AutoLayoutPromptModal`, `ApplyEdgeStyleConfirmModal`, `ManageLanesModal`, `CompressSubProcessModal`, `SubProcessDetailModal`, `ThemeCustomizationModal`, `AdminConsoleModal`, `MasterCatalogsModal`, etc.
+   - **Regla confirmada de cambios sin guardar (sin usar `window.confirm`):**
+     - **Con confirmación si hay cambios reales:** formularios de creación/edición (`NewProjectModal`, `EditProjectModal`, `NewRevisionModal`, etc.), **`TextToDiagramModal`** (cuando haya texto escrito o archivo cargado) y **`ProcessDocumentationModal`** (notas de voz cuando haya una grabación sin guardar, además de texto sin agregar).
+     - **Cierre directo sin confirmación:** **`ProjectParticipantsModal`** y **`ShareProjectModal`** (sus cambios se aplican al momento), y modales de consulta/herramientas sin borrador editable (`QualityAuditModal`, `SimulationModal`, `VersionDiffModal`, `TutorialCenterModal`, `ExportCenterModal`).
+     - Abrir un modal o hacer foco en un campo no cuenta como cambio: sin cambios reales, cierra directo.
+     - Diálogo in-app con título **«Tenés cambios sin guardar»** y botones **«Seguir editando»** (foco inicial) y **«Descartar cambios»**.
+
+2. **2.2 Tarjetas de proyectos ([ProjectCard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/dashboard/ProjectCard.tsx), [ProjectDashboard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/dashboard/ProjectDashboard.tsx)):**
+   - Adoptar el diseño liviano de tarjetas de Organigramas ([OrgChartDashboard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/orgchart/OrgChartDashboard.tsx)): código, estado y versión arriba; título; autor y unidad; fecha en una línea (`28/12/26 11:48`); botón **Abrir** y menú **`⋯`** con el resto (**Eliminar** solo dentro del menú, al final y separado, con confirmación in-app).
+   - **Métricas en 1 sola línea de texto** (reemplazar los 3 recuadros actuales): `«17 nodos · 10 días háb. · 2 QC · 2 riesgos»`; si no hay plazo cargado, mostrar **`«Sin plazo»`** en lugar de `0h`.
+   - Junto a la versión, mostrar **`«N versiones»`** como botón pequeño **solo si hay más de una versión**, abriendo el historial.
+   - Quitar el nombre del archivo (`fileName`) de la tarjeta.
+
+3. **2.3 Tamaño de letra mínimo (`>= 12 px` / `14 px`):**
+   - Mínimo **`12 px`** (`text-xs`) en toda la interfaz UI y **`14 px`** (`text-sm`) en títulos, datos principales y campos/inputs (sin aplicar a las tarjetas internas del diagrama ni exportaciones).
+
+4. **2.4 Contraste `>= 4,5:1` en tema claro y oscuro ([theme.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/types/theme.ts), [index.css](file:///d:/Proyectos/Graficador-de-Procesos/src/styles/index.css) y badges/botones):**
+   - Ajustar por tokens de color (no caso por caso) para superar `4,5:1` en tema claro (`Salud PDF`, rol `Editor` del encabezado, versión, plazos, códigos, «Descomprimir Subproceso en el Lienzo», texto de lista) y en tema oscuro (filtro activo `Todos`, `Ampliar`), respaldado por test automático de contraste.
+
+5. **2.5 Búsqueda de proyectos sin resultados ([ProjectDashboard.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/dashboard/ProjectDashboard.tsx)):**
+   - Mostrar `«No hay resultados para "texto"»` junto al botón **`«Limpiar búsqueda»`**. Dejar «Crear primer proyecto» únicamente cuando no exista ningún proyecto en la lista total.
+
+6. **2.6 Orden del Auditor ([qualityLinter.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/services/qualityLinter.ts), [QualityAuditModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/quality/QualityAuditModal.tsx)):**
+   - Ordenar hallazgos: críticos (`CRITICAL`) primero, luego advertencias (`WARNING`) y al final sugerencias (`SUGGESTION`). Si hay críticos, abrir el modal con ese filtro activo.
+
+7. **2.7 Ayuda desactualizada ([TutorialCenterModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/tutorial/TutorialCenterModal.tsx), [InteractiveTourOverlay.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/tutorial/InteractiveTourOverlay.tsx)):**
+   - Auditar y corregir todas las pestañas y el tour guiado contra la UI real (eliminar menciones a «Catálogos ABM» y birrete en la barra superior si ya no están allí, actualizar «Nuevo Proceso» → **«Nuevo Proyecto»**, «Documento PDF» → **«Manual PDF»**, menú **«Proyecto»** / **«Herramientas»**, etc.).
+
+8. **2.8 Tres pendientes menores heredados de QA Etapa 1:**
+   - **Panel Propiedades en blanco al deshacer agregado ([useProjectStore.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/store/useProjectStore.ts), [useCanvasStore.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/store/useCanvasStore.ts)):** en `undo()` y `redo()`, reconciliar `selectedNodeId`, `selectedNodeIds` y `selectedEdgeId` contra los elementos realmente existentes en el grafo activo; si fueron revertidos, limpiar la selección para mostrar «Ningún elemento seleccionado» (nunca dejar el panel en blanco).
+   - **Conectores curvos al buscar lugar libre ([layoutGeometry.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/utils/layoutGeometry.ts), [smartRouting.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/utils/smartRouting.ts)):** en `buildEdgeSegments`, muestrear polilíneas reales del trazo (`getSmartEdgePath` + muestreo de curvas Bézier/Catmull-Rom u ortogonal según `routingMode`/`edgeStyle` del proyecto) en lugar de tramos rectos directos (corrige solapamientos como Evento de Fin sobre la curva `TSK-04 → QCP-01`).
+   - **Ancho sincronizado entre carriles del mismo pool ([useCanvasStore.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/store/useCanvasStore.ts), [ProcessCanvas.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/canvas/ProcessCanvas.tsx)):** si un carril se amplía en ancho al ubicar o medir un nodo en el extremo derecho, igualar el `style.width` de todos los carriles (`PoolLane`) del mismo pool dentro del mismo paso de `Ctrl+Z`.
+
+9. **2.9 Mejoras al script E2E real ([scripts/e2e-stage1-add-nodes.mjs](file:///d:/Proyectos/Graficador-de-Procesos/scripts/e2e-stage1-add-nodes.mjs) y suite E2E Etapa 2):**
+   - Deshacer todo lo agregado y esperar a que termine el guardado automático antes de cerrar (también en bloque `finally` si falla).
+   - Liberar el bloqueo de edición del proyecto (`lock`) al terminar.
+   - En entorno remoto/producción, crear un proyecto temporal propio con `"[PRUEBA]"` en el título, ejecutar allí todas las validaciones (sin tocar `PRC-5401` ni proyectos preexistentes) y eliminar únicamente ese proyecto temporal al finalizar.
+   - Verificar al cerrar que no queden nodos de prueba, proyectos temporales ni links creados por el script; correr E2E en navegador real contra producción y adjuntar la salida antes de avisar a QA.
 
 ---
 
-### 7.3. Etapa 3 — Pulido Final (`PST-209` · tras verificar Etapa 2)
+### 7.3. Etapa 3 — Pulido Final (`PST-209` · Pendiente tras validar Etapa 2)
 
-- **Estado:** 🟡 **Planificada en hoja de ruta (se ejecutará luego de desplegar y validar Etapa 2).**
+- **Estado:** 🟡 **Pendiente en hoja de ruta (se iniciará luego de desplegar y aprobar Etapa 2).**
 - **Alcance y archivos previstos:**
   1. [VersionBadge.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/common/VersionBadge.tsx) / [ProjectListView.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/dashboard/ProjectListView.tsx) / contenedores con padding inferior: evitar que la etiqueta flotante tape `Abrir` de la última fila o controles de pie.
   2. [ProjectParticipantsModal.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/modals/ProjectParticipantsModal.tsx): evitar solapamiento entre correo y nombre del archivo.
@@ -1077,9 +1113,10 @@
 
 ---
 
-### 7.4. Decisiones de Negocio Pendientes de Confirmación (sin asumir)
+### 7.4. Decisiones de Negocio Confirmadas (`2026-12-28`)
 
-1. **Etapa 1.4 — Alcance del Auditor de Calidad:** ¿El Auditor debe evaluar **todo el árbol de subprocesos** (raíz + subprocesos internos, indicando en qué subproceso está cada hallazgo para que «Corregir» navegue directo) o mantener evaluación **solo del nivel activo** en el lienzo?
-2. **Etapa 1.2 / 3.8 — Ubicación de «Editar ficha»:** Al mover *Editar ficha* al nuevo menú **`Proyecto`**, ¿lo quitamos del final del menú **`Herramientas`** para no duplicarlo, o lo conservamos en ambos?
-3. **Etapa 2.1 — Confirmación al cerrar modales con `Esc`:** ¿Mostramos confirmación in-app al pulsar `Esc` **únicamente** en formularios con cambios pendientes (Nuevo Proyecto, Editar Ficha, Guardar Nueva Versión, Bóveda Documental al redactar) y cierre inmediato en visores/acciones (Exportar, Auditor, Simulador, Comparador, Ayuda)?
-4. **Etapa 2.2 — Contenido de tarjetas de proyectos:** Al alinear `ProjectCard` al diseño limpio de organigramas (código/estado/versión, título, autor/unidad, fecha en 1 línea, `Abrir` y `⋯` sin `fileName`), ¿mantenemos debajo la fila resumida de métricas (`Nodos / Lead Time / QC y Riesgos`) y el historial desplegable, o preferís tarjeta compacta igual a organigramas dejando las métricas en la vista Lista?
+Todas las definiciones funcionales pendientes quedaron confirmadas por el usuario y ya están incorporadas en los apartados 7.1 y 7.2:
+1. **Auditor de Calidad multinivel:** evalúa todo el árbol de subprocesos internos (sin seguir externos), con filtro *Todo el proceso / Solo este nivel* y puntaje calculado sobre todo el proceso (`PST-207`, implementado).
+2. **«Editar ficha»:** solo en el menú *Proyecto*, lápiz del encabezado, buscador (`Ctrl+K`) y menú `⋯` de la lista; quitado de *Herramientas* (`PST-207`, implementado).
+3. **Confirmación al cerrar modales (Etapa 2):** in-app con título *«Tenés cambios sin guardar»* (`Seguir editando` con foco inicial / `Descartar cambios`), sumando Generador desde Texto (texto o archivo cargado) y notas de voz de Bóveda Documental IA; cierre directo en Participantes, Compartir y modales sin cambios reales.
+4. **Tarjetas de proyectos (Etapa 2):** livianas estilo Organigramas, métricas en 1 línea (`X nodos · X días háb. · X QC · X riesgos` o `Sin plazo`), botón `N versiones` junto a la versión si hay más de una, fecha en 1 línea y sin `fileName`.
