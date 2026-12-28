@@ -1806,6 +1806,15 @@ function generateExcel() {
       criteriosAceptacion: '1. User Task, Service Task, Manual Task, Subproceso, CONTROL, TMR/ESTRICTO, INI, FIN, GTW, PAR, QC y RIESGO usan tonos -800 en modo claro (>= 4.5:1 WCAG AA) conservando sin cambios sus clases dark:* en modo oscuro.\n2. En ShareProjectModal, pulsar Revocar desplaza suavemente el cuerpo del modal para mostrar completo el cuadro de confirmación.\n3. Validado matemáticamente con fórmula WCAG 2.1 en tests-client/shareLinkPath.test.ts (V 03.17.03).',
       fechaImplementacion: '2026-12-27',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-202',
+      modulo: 'Links Compartidos — Visualización Multinivel de Subprocesos',
+      titulo: 'Navegación por doble clic y migas de pan dentro de subprocesos en la vista pública /compartido/<token>',
+      historiaUsuario: 'Como lector de un link compartido de solo visualización, quiero poder hacer doble clic sobre los subprocesos del proyecto para recorrer su diagrama interno con botón Volver y ruta de niveles manteniendo el aislamiento de solo lectura.',
+      criteriosAceptacion: '1. server/shareAllowlist.ts serializa recursivamente subProcessCanvas y compressedSnapshot (tope 6 niveles) usando el allowlist estricto sin filtrar links externos, correos, IDs ni secretos.\n2. src/utils/sharedSubProcess.ts resuelve nodos y conexiones por nivel (raíz y anidados).\n3. PublicSharedProjectView permite entrar por doble clic en SubProcess (o botón Abrir subproceso en móvil), subir por doble clic en EndEvent o barra de migas con botón Volver y ajusta fitView en cada nivel.\n4. Validado en tests/share-links.test.ts y tests-client/sharedSubProcess.test.ts (V 03.18.00).',
+      fechaImplementacion: '2026-12-28',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

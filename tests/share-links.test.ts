@@ -125,8 +125,8 @@ describe('Entrega 2 — Links Compartidos de Solo Visualización (PST-198)', () 
         position: { x: 250, y: 20 },
         data: {
           standardId: 'SUB-01',
-          title: 'Subproceso Externo',
-          description: 'Referencia vinculada',
+          title: 'Subproceso Interno Navegable',
+          description: 'Contiene subflujo del mismo proyecto',
           nodeType: 'SubProcess',
           laneId: 'lane-1',
           itSystem: '',
@@ -135,7 +135,50 @@ describe('Entrega 2 — Links Compartidos de Solo Visualización (PST-198)', () 
           outputs: [],
           operationalRisks: [],
           tags: [],
-          subProcessCanvas: { nodes: [{ id: 'secret-inner', type: 'UserTask', position: { x: 0, y: 0 }, data: { title: 'Secreto interno' } }], edges: [] }
+          subProcessCanvas: {
+            nodes: [
+              {
+                id: 'inner-task-1',
+                type: 'UserTask',
+                position: { x: 40, y: 60 },
+                data: {
+                  standardId: 'P02-N01-TSK-01',
+                  title: 'Actividad interna permitida',
+                  description: 'Paso navegable dentro del subproceso',
+                  nodeType: 'UserTask',
+                  laneId: 'lane-1',
+                  itSystem: 'Sistemas',
+                  legalFramework: '',
+                  inputs: [],
+                  outputs: [],
+                  operationalRisks: [],
+                  tags: [],
+                  link: 'https://intranet.privada/sub-secreto',
+                  createdByEmail: 'privado@test.gob'
+                }
+              }
+            ],
+            edges: []
+          }
+        }
+      },
+      {
+        id: 'sub2',
+        type: 'SubProcess',
+        position: { x: 520, y: 20 },
+        data: {
+          standardId: 'SUB-02',
+          title: 'Subproceso Externo',
+          description: 'Referencia vinculada fuera del proyecto',
+          nodeType: 'SubProcess',
+          laneId: 'lane-1',
+          itSystem: '',
+          legalFramework: '',
+          inputs: [],
+          outputs: [],
+          operationalRisks: [],
+          tags: [],
+          link: 'https://intranet.privada/otro-proyecto-externo'
         }
       }
     ]);
@@ -179,13 +222,20 @@ describe('Entrega 2 — Links Compartidos de Solo Visualización (PST-198)', () 
     expect(pubRes.headers?.['X-Robots-Tag']).toContain('noindex');
 
     const serialized = JSON.stringify(pubRes.json);
-    // Campos permitidos presentes
+    // Campos permitidos presentes (incluyendo diagrama interno sanitizado del subproceso)
     expect(pubRes.json.project.code).toBe('PRC-1000');
     expect(pubRes.json.project.title).toBe('Proceso Confidencial de Compras');
-    expect(pubRes.json.project.nodes).toHaveLength(2);
+    expect(pubRes.json.project.nodes).toHaveLength(3);
+    const pubSub1 = pubRes.json.project.nodes.find((n: any) => n.id === 'sub1');
+    const pubSub2 = pubRes.json.project.nodes.find((n: any) => n.id === 'sub2');
+    expect(pubSub1?.data?.subProcessCanvas?.nodes?.[0]?.data?.title).toBe('Actividad interna permitida');
+    expect(pubSub1?.data?.hasExternalSubProcessRef).toBeUndefined();
+    expect(pubSub2?.data?.subProcessCanvas).toBeUndefined();
+    expect(pubSub2?.data?.hasExternalSubProcessRef).toBe(true);
 
-    // CERO fugas de campos no permitidos
+    // CERO fugas de campos no permitidos (ni en raíz ni dentro de subprocesos)
     expect(serialized).not.toContain('alice@test.gob');
+    expect(serialized).not.toContain('privado@test.gob');
     expect(serialized).not.toContain('Alice Secreta');
     expect(serialized).not.toContain(IDS.alice);
     expect(serialized).not.toContain(IDS.bob);
@@ -199,7 +249,8 @@ describe('Entrega 2 — Links Compartidos de Solo Visualización (PST-198)', () 
     expect(serialized).not.toContain('secreto@empresa.com');
     expect(serialized).not.toContain('linkedOrgChartId');
     expect(serialized).not.toContain('intranet.privada');
-    expect(serialized).not.toContain('Secreto interno');
+    expect(serialized).not.toContain('sub-secreto');
+    expect(serialized).not.toContain('otro-proyecto-externo');
 
     // Endpoints existentes siguen exigiendo sesión (401 en incógnito)
     expect((await app.call('GET', '/projects')).status).toBe(401);

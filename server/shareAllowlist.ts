@@ -29,6 +29,7 @@ const ALLOWED_NODE_TYPES = new Set([
   'StickyNote'
 ]);
 
+const MAX_SUBPROCESS_DEPTH = 6;
 const COLOR_REGEX = /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,\s%]+\)|[a-z]{3,16})$/;
 
 function cleanText(value: unknown, maxLen = 500): string {
@@ -174,7 +175,61 @@ function serializeNodeStyle(raw: unknown) {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function serializeNodes(rawNodes: unknown) {
+function serializeSubProcessCanvas(rawCanvas: unknown, depth: number) {
+  if (depth >= MAX_SUBPROCESS_DEPTH || !rawCanvas || typeof rawCanvas !== 'object') return undefined;
+  const c = rawCanvas as any;
+  const rawNodes = Array.isArray(c.nodes) ? c.nodes : [];
+  const rawEdges = Array.isArray(c.edges) ? c.edges : [];
+  if (rawNodes.length === 0 && rawEdges.length === 0) return undefined;
+  return {
+    nodes: serializeNodes(rawNodes, depth + 1),
+    edges: serializeEdges(rawEdges)
+  };
+}
+
+function serializeCompressedSnapshot(rawSnapshot: unknown, depth: number) {
+  if (depth >= MAX_SUBPROCESS_DEPTH || !rawSnapshot || typeof rawSnapshot !== 'object') return undefined;
+  const snap = rawSnapshot as any;
+  const rawNodes = Array.isArray(snap.nodes) ? snap.nodes : [];
+  if (rawNodes.length === 0) return undefined;
+
+  // Normaliza los nodos comprimidos al esquema estándar para pasar por el mismo serializeNodes (allowlist único)
+  const tempNodes = rawNodes
+    .filter((sn: any) => sn && typeof sn === 'object' && typeof sn.id === 'string')
+    .map((sn: any) => ({
+      id: sn.id,
+      type: sn.type,
+      position: { x: sn.relativeX, y: sn.relativeY },
+      width: sn.width,
+      height: sn.height,
+      data: sn.data
+    }));
+
+  const sanitizedNodes = serializeNodes(tempNodes, depth + 1).map((n: any) => ({
+    id: n.id,
+    type: n.type,
+    relativeX: n.position?.x ?? 0,
+    relativeY: n.position?.y ?? 0,
+    ...(typeof n.width === 'number' ? { width: n.width } : {}),
+    ...(typeof n.height === 'number' ? { height: n.height } : {}),
+    data: n.data
+  }));
+
+  const rawInternalEdges = Array.isArray(snap.internalEdges) ? snap.internalEdges : [];
+  const sanitizedEdges = serializeEdges(rawInternalEdges).map((e: any) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    data: e.data
+  }));
+
+  return {
+    nodes: sanitizedNodes,
+    internalEdges: sanitizedEdges
+  };
+}
+
+function serializeNodes(rawNodes: unknown, depth = 0): Array<Record<string, unknown>> {
   if (!Array.isArray(rawNodes)) return [];
   return rawNodes
     .filter((n) => n && typeof n === 'object' && typeof n.id === 'string')
@@ -232,12 +287,25 @@ function serializeNodes(rawNodes: unknown) {
         data.orientation = rawData.orientation;
       }
       if (nodeTypeCandidate === 'SubProcess') {
-        const hasLinkedOrNested = Boolean(
-          (Array.isArray(rawData.subProcessCanvas?.nodes) && rawData.subProcessCanvas.nodes.length > 0) ||
-            (Array.isArray(rawData.compressedSnapshot?.nodes) && rawData.compressedSnapshot.nodes.length > 0) ||
-            rawData.link
-        );
-        if (hasLinkedOrNested) data.hasExternalSubProcessRef = true;
+        const subCanvas = serializeSubProcessCanvas(rawData.subProcessCanvas, depth);
+        if (subCanvas) {
+          data.subProcessCanvas = subCanvas;
+        } else {
+          const compressed = serializeCompressedSnapshot(rawData.compressedSnapshot, depth);
+          if (compressed) {
+            data.compressedSnapshot = compressed;
+          }
+        }
+        const hasExternalLink = typeof rawData.link === 'string' && rawData.link.trim().length > 0;
+        const truncatedByDepth =
+          depth >= MAX_SUBPROCESS_DEPTH &&
+          Boolean(
+            (Array.isArray(rawData.subProcessCanvas?.nodes) && rawData.subProcessCanvas.nodes.length > 0) ||
+              (Array.isArray(rawData.compressedSnapshot?.nodes) && rawData.compressedSnapshot.nodes.length > 0)
+          );
+        if (hasExternalLink || truncatedByDepth) {
+          data.hasExternalSubProcessRef = true;
+        }
       }
 
       const colorFields = [

@@ -1,5 +1,21 @@
 # CHANGELOG – ProcesStudio
 
+## 3.18.0 – Visualización Multinivel de Subprocesos por Doble Clic en Links Compartidos (2026-12-28) · `PST-202`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** retrocompatible (`feat`: nueva capacidad en vista pública de links compartidos `/compartido/<token>`).
+
+**Qué cambió**
+- **Allowlist recursivo para subprocesos internos (`server/shareAllowlist.ts`):**
+  - `serializeNodes` ahora incluye recursivamente `subProcessCanvas` (`nodes` y `edges`) y `compressedSnapshot` (`nodes` e `internalEdges`) en nodos `SubProcess` del mismo proyecto hasta un tope seguro de profundidad (`MAX_SUBPROCESS_DEPTH = 6`), pasando todos los subniveles por el mismo allowlist estricto (sin `link`, correos, IDs de usuario, `fileName`, `projectId`, `documentationVault` ni `linkedOrgChartId`).
+  - Los subprocesos con enlace externo omitido siguen marcándose con `hasExternalSubProcessRef: true`.
+- **Navegación pura multinivel (`src/utils/sharedSubProcess.ts`):**
+  - Agrega `resolveSharedGraphForPath`, `canOpenSharedSubProcess` y `countSharedSubProcessNodes` para navegar raíz y subniveles anidados en solo lectura, soportando tanto `subProcessCanvas` como `compressedSnapshot`.
+- **Doble clic, migas de pan y acceso táctil en vista pública (`src/components/share/PublicSharedProjectView.tsx`):**
+  - Permite entrar a un subproceso con diagrama interno haciendo **doble clic** sobre su tarjeta (`onNodeDoubleClick`) o mediante el botón **«Abrir subproceso»** en el panel lateral (adaptado a móvil/táctil).
+  - Hacer doble clic sobre un **Evento de Fin** estando dentro de un subproceso sube un nivel (igual que en el editor principal).
+  - Muestra barra de migas de pan solo lectura (`Volver`, inicio y ruta de niveles clickables con ajuste automático de vista `fitView`), conservando tema claro/oscuro y aislamiento total sin llamadas autenticadas.
+- **Pruebas (`tests/share-links.test.ts`, `tests-client/sharedSubProcess.test.ts`):** validación de sanitización recursiva sin fugas en subprocesos, referencias externas bloqueadas y resolución de rutas multinivel y comprimidas.
+
 ## 3.17.3 – Contraste WCAG AA (>= 4.5:1) en Etiquetas de Nodos en Modo Claro y Auto-Scroll en Confirmación de Revocación (2026-12-27) · `PST-201`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (mejora de contraste en modo claro y usabilidad sobre `V 03.17.02`).

@@ -808,3 +808,40 @@
   - `src/components/modals/ShareProjectModal.tsx`: desplazamiento suave automático del cuerpo del modal (`scrollBodyRef` + `confirmBoxRef`) al pulsar «Revocar» para mostrar completa la confirmación.
   - `tests-client/shareLinkPath.test.ts`: verificación WCAG 2.1 (`>= 4.5:1`) de los 10 pares color/fondo en modo claro.
 - **Versionado previsto:** PATCH **`3.17.3`** (`V 03.17.03`) · `PST-201`.
+
+---
+
+#### 6.2.4. Visualización de Subprocesos por Doble Clic en Links Compartidos (`PST-202` · `V 3.18.0`)
+
+- **Estado:** ✅ **Implementado (`V 3.18.0`)**.
+- **Objetivo:** permitir que quien abre un link compartido de solo visualización (`/compartido/<token>`) pueda hacer **doble clic sobre un nodo `Subproceso`** (y también abrirlo con un botón táctil en el panel lateral en móvil) para navegar su diagrama interno con la misma estética y barra de migas de pan (`Volver` + ruta de niveles) que en el lienzo principal, sin salir del proyecto compartido ni habilitar edición.
+- **Diagnóstico actual en el código:**
+  1. En `server/shareAllowlist.ts`, `serializeNodes` descarta `subProcessCanvas` y `compressedSnapshot`, enviando al endpoint público únicamente el nivel raíz del proyecto.
+  2. En `src/components/share/PublicSharedProjectView.tsx`, `PublicViewerCanvasInternal` solo muestra `project.nodes` / `project.edges`, no maneja `onNodeDoubleClick` ni pila `subProcessPath`, y el panel lateral muestra un aviso fijo indicando que ningún subproceso puede abrirse.
+  3. Por diseño, los subprocesos embebidos (`subProcessCanvas` y `compressedSnapshot`) pertenecen al **mismo proyecto** ya compartido por el link; lo que debe seguir bloqueado en la vista pública son los enlaces externos (`node.data.link` hacia otros sistemas/proyectos) y los campos privados/sensibles filtrados por el allowlist.
+- **Hoja de ruta técnica (cambios mínimos propuestos):**
+  1. **Backend — serialización recursiva segura en `server/shareAllowlist.ts`:**
+     - Serializar `subProcessCanvas` (`nodes` y `edges`) y `compressedSnapshot` (`nodes` e `internalEdges`) en nodos `SubProcess` pasando **recursivamente** por `serializeNodes` y `serializeEdges` con un tope máximo de profundidad (`MAX_SUBPROCESS_DEPTH = 6`) para evitar recursión malformada.
+     - Mantener la misma lista blanca estricta en todos los niveles (nunca exponer `link`, `createdByEmail`, IDs de usuarios, `fileName`, `projectId`, `documentationVault` ni `linkedOrgChartId`).
+     - Diferenciar explícitamente en `PublicSharedProject`: un `SubProcess` con diagrama interno (`hasInternalDiagram: true` o `subProcessCanvas`/`compressedSnapshot` poblado) vs un `SubProcess` sin lienzo interno que solo referenciaba un enlace externo (`hasExternalSubProcessRef: true`).
+  2. **Lógica pura de navegación multinivel (`src/utils/sharedSubProcess.ts`):**
+     - Función pura `resolveSharedGraphForPath(project, path)` que resuelve `{ nodes, edges }` para el nivel raíz o cualquier subnivel en `path`, convirtiendo también `compressedSnapshot` si el proyecto guardado usaba formato comprimido (mismo criterio que `getGraphForPath` en `useCanvasStore.ts`).
+     - Helper puro `canOpenSharedSubProcess(nodeData)` que indica si un nodo `SubProcess` posee diagrama interno navegable.
+  3. **Frontend público (`src/services/shareLinkService.ts` y `src/components/share/PublicSharedProjectView.tsx`):**
+     - Extender `PublicSharedProject` / tipos cliente sin alterar el formato guardado de proyectos.
+     - Agregar estado local aislado `subProcessPath: SharedSubProcessPathItem[]` dentro de `PublicSharedProjectView`.
+     - Capturar `onNodeDoubleClick` en `<ReactFlow>` dentro de `PublicViewerCanvasInternal`:
+       - Al hacer doble clic en un `SubProcess` con diagrama interno: entra al subnivel (`subProcessPath.concat(...)`), cierra selección y ejecuta `fitView({ padding: 0.12, duration: 220 })` sobre el nuevo nivel.
+       - Al hacer doble clic en un `SubProcess` sin lienzo interno: abre el panel lateral con el detalle (pasos declarados si los tiene y aclaración clara si es solo referencia externa).
+       - Al hacer doble clic en un `EndEvent` estando dentro de un subproceso: sube un nivel (`leaveSubProcess`), igual que `ProcessCanvas.tsx`.
+     - Renderizar barra flotante de **migas de pan solo lectura** arriba a la izquierda cuando `subProcessPath.length > 0` (al estilo de `SubProcessBreadcrumbs.tsx`: botón **«Volver»**, raíz del proceso `P01`, separadores y clic en cada nivel para saltar hacia atrás), adaptada a tema claro/oscuro y móvil `390 px`.
+     - En el panel de detalle lateral al seleccionar un `SubProcess` navegable (por un clic): mostrar botón **«Abrir subproceso»** (facilitando el acceso en celulares/tablets donde el doble clic no es natural) junto con la nota de que sigue en modo solo visualización.
+     - Tecla `Escape`: si hay un nodo seleccionado cierra primero el panel; si no hay panel abierto y está dentro de un subproceso, opcionalmente mantiene o vuelve vía botón **«Volver»** para no sorprender al usuario.
+  4. **Pruebas automatizadas:**
+     - `tests/share-links.test.ts`: verificar que el endpoint público `/api/public/shared/:token` devuelve nodos/conexiones internas de `subProcessCanvas` sanitizadas por allowlist, mientras sigue bloqueando campos privados (`link` externo, emails, `authorName`, `documentationVault`, `projectId`) dentro del subproceso y en niveles anidados, y corta por profundidad máxima.
+     - `tests-client/sharedSubProcess.test.ts`: pruebas unitarias de `resolveSharedGraphForPath` (raíz, 1 nivel, 2 niveles anidados, `compressedSnapshot` y retroceso por breadcrumb) y `canOpenSharedSubProcess`.
+- **Resguardos:**
+  - **Sin migraciones SQL** y **sin cambios en el formato JSON de proyectos** (`03.15.00`).
+  - No altera `ProcessCanvas.tsx`, `useCanvasStore.ts` ni exportaciones PNG/SVG/PDF (`ExportRenderContext` sigue ocultando el botón `[+]` editable en `SubProcessNode.tsx`).
+  - Mantiene 100 % el aislamiento del link público (cero llamadas a `/api/projects`, `/api/locks` o `/api/presence`).
+- **Versionado previsto al implementar:** MINOR **`3.18.0`** (`V 03.18.00`) · `PST-202` (`feat` retrocompatible) + actualización de `CHANGELOG.md`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx` y push automático tras `npm run build` y `npm test`.

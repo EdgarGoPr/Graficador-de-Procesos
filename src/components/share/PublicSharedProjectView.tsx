@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -10,8 +10,11 @@ import {
 import '@xyflow/react/dist/style.css';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ChevronRight,
   Clock,
   Eye,
+  Home,
   Layers,
   Maximize2,
   Moon,
@@ -37,6 +40,12 @@ import {
 import type { BpmnNodeData } from '../../types/process';
 import { applyThemeToDocument } from '../../types/theme';
 import { formatListDateLong, formatListDateOnly, formatListDateShort } from '../../utils/dashboardListView';
+import {
+  canOpenSharedSubProcess,
+  countSharedSubProcessNodes,
+  resolveSharedGraphForPath,
+  type SharedSubProcessPathItem
+} from '../../utils/sharedSubProcess';
 
 const NODE_TYPE_LABELS_ES: Record<string, string> = {
   StartEvent: 'Evento de Inicio',
@@ -122,36 +131,77 @@ function formatSlaText(data: BpmnNodeData): string | null {
 
 interface ViewerCanvasProps {
   project: PublicSharedProject;
+  subProcessPath: SharedSubProcessPathItem[];
   isDark: boolean;
   dotGridColor: string;
   onSelectNode: (node: Node<BpmnNodeData> | null) => void;
+  onEnterSubProcess: (node: Node<BpmnNodeData>) => void;
+  onLeaveSubProcess: () => void;
+  onJumpToPathIndex: (index: number) => void;
 }
 
 const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
   project,
+  subProcessPath,
   isDark,
   dotGridColor,
-  onSelectNode
+  onSelectNode,
+  onEnterSubProcess,
+  onLeaveSubProcess,
+  onJumpToPathIndex
 }) => {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
 
+  const activeGraph = useMemo(
+    () => resolveSharedGraphForPath(project, subProcessPath),
+    [project, subProcessPath]
+  );
+
   const sortedNodes = useMemo(() => {
-    const raw = Array.isArray(project.nodes) ? project.nodes : [];
+    const raw = Array.isArray(activeGraph.nodes) ? activeGraph.nodes : [];
     return sortNodesByHierarchy(raw).map((n) => ({
       ...n,
       draggable: false,
       selectable: false,
       connectable: false
     }));
-  }, [project.nodes]);
+  }, [activeGraph.nodes]);
 
   const edges = useMemo(() => {
-    return (Array.isArray(project.edges) ? project.edges : []).map((e) => ({
+    return (Array.isArray(activeGraph.edges) ? activeGraph.edges : []).map((e) => ({
       ...e,
       selectable: false,
       focusable: false
     }));
-  }, [project.edges]);
+  }, [activeGraph.edges]);
+
+  const levelKey = useMemo(
+    () => `${project.code || ''}:${subProcessPath.map((p) => p.id).join('>')}`,
+    [project.code, subProcessPath]
+  );
+  const prevLevelKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevLevelKeyRef.current === levelKey) return;
+    prevLevelKeyRef.current = levelKey;
+    const t = setTimeout(() => {
+      fitView({ padding: 0.12, duration: 220 });
+    }, 45);
+    return () => clearTimeout(t);
+  }, [levelKey, fitView]);
+
+  const handleNodeDoubleClick = useCallback(
+    (_e: React.MouseEvent, rawNode: Node) => {
+      const node = rawNode as Node<BpmnNodeData>;
+      const nodeType = node.data?.nodeType || node.type;
+      if (nodeType === 'SubProcess') {
+        onEnterSubProcess(node);
+      } else if (nodeType === 'EndEvent' && subProcessPath.length > 0) {
+        onLeaveSubProcess();
+      }
+    },
+    [onEnterSubProcess, onLeaveSubProcess, subProcessPath.length]
+  );
 
   const handleFitView = useCallback(() => {
     fitView({ padding: 0.12, duration: 250 });
@@ -177,6 +227,7 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
           fitView
           fitViewOptions={{ padding: 0.12 }}
           onNodeClick={(_e, node) => onSelectNode(node as Node<BpmnNodeData>)}
+          onNodeDoubleClick={handleNodeDoubleClick}
           onPaneClick={() => onSelectNode(null)}
           proOptions={{ hideAttribution: true }}
           className="w-full h-full"
@@ -190,6 +241,59 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
           />
         </ReactFlow>
       </ExportRenderContext.Provider>
+
+      {/* Migas de pan solo lectura al navegar dentro de subprocesos */}
+      {subProcessPath.length > 0 && (
+        <nav
+          aria-label="Ruta de subprocesos"
+          className="absolute top-3 left-3 right-3 sm:right-auto z-20 flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-xl gap-1.5 text-xs select-none max-w-[calc(100%-24px)] lg:max-w-[640px] overflow-x-auto"
+        >
+          <button
+            type="button"
+            onClick={onLeaveSubProcess}
+            className="flex items-center gap-1 px-2.5 py-1 min-h-[34px] rounded-md border border-theme-border bg-theme-surface-subtle hover:bg-theme-surface-hover text-theme-text hover:text-indigo-500 dark:hover:text-indigo-300 text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
+            title="Volver al nivel anterior"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Volver</span>
+          </button>
+          <div className="w-[1px] h-4 bg-theme-border/80 mx-0.5 shrink-0" />
+          <button
+            type="button"
+            onClick={() => onJumpToPathIndex(-1)}
+            className="flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-md text-[11px] font-semibold text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-subtle transition-colors shrink-0 cursor-pointer"
+            title={`Volver al proceso principal: ${project.title}`}
+          >
+            <Home className="w-3 h-3 text-theme-accent shrink-0" />
+            <span className="truncate max-w-[140px]">{project.code || 'Inicio'}</span>
+          </button>
+          {subProcessPath.map((step, idx) => {
+            const isLast = idx === subProcessPath.length - 1;
+            return (
+              <React.Fragment key={step.id}>
+                <ChevronRight className="w-3.5 h-3.5 text-theme-text-muted/60 shrink-0" />
+                <button
+                  type="button"
+                  disabled={isLast}
+                  onClick={() => {
+                    if (!isLast) onJumpToPathIndex(idx);
+                  }}
+                  title={step.title}
+                  className={`flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-md text-[11px] font-semibold max-w-[190px] shrink-0 transition-colors ${
+                    isLast
+                      ? 'bg-indigo-500/15 border border-indigo-500/35 text-indigo-800 dark:text-indigo-300 font-bold cursor-default'
+                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-subtle cursor-pointer'
+                  }`}
+                >
+                  <Layers className="w-3 h-3 shrink-0" />
+                  <span className="font-mono text-[10px] shrink-0">{step.standardId}</span>
+                  <span className="truncate">{step.title}</span>
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Controles de zoom y ajuste a pantalla (área táctil 44 px en móvil) */}
       <div className="absolute bottom-4 left-4 z-20 flex items-center gap-1 p-1 rounded-xl bg-theme-surface/95 border border-theme-border shadow-xl backdrop-blur-sm">
@@ -236,6 +340,7 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
   const [retryTick, setRetryTick] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedNode, setSelectedNode] = useState<Node<BpmnNodeData> | null>(null);
+  const [subProcessPath, setSubProcessPath] = useState<SharedSubProcessPathItem[]>([]);
   const [themeMode, setThemeMode] = useState<PublicShareThemeMode>(() => readPublicShareTheme());
   const isDark = themeMode === 'dark';
   const themeColors = useMemo(() => getPublicShareThemeColors(themeMode), [themeMode]);
@@ -274,6 +379,7 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
     setErrorInfo(null);
     setProject(null);
     setSelectedNode(null);
+    setSubProcessPath([]);
 
     ShareLinkService.fetchPublicSharedProject(token, controller.signal)
       .then((data) => {
@@ -297,6 +403,32 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  const handleEnterSubProcess = useCallback((node: Node<BpmnNodeData>) => {
+    if (!canOpenSharedSubProcess(node)) {
+      setSelectedNode(node);
+      return;
+    }
+    setSubProcessPath((prev) => [
+      ...prev,
+      {
+        id: node.id,
+        standardId: node.data?.standardId || 'SUB',
+        title: node.data?.title || 'Subproceso'
+      }
+    ]);
+    setSelectedNode(null);
+  }, []);
+
+  const handleLeaveSubProcess = useCallback(() => {
+    setSubProcessPath((prev) => (prev.length === 0 ? prev : prev.slice(0, -1)));
+    setSelectedNode(null);
+  }, []);
+
+  const handleJumpToPathIndex = useCallback((index: number) => {
+    setSubProcessPath((prev) => (index < 0 ? [] : prev.slice(0, index + 1)));
+    setSelectedNode(null);
   }, []);
 
   const toggleTheme = () => {
@@ -422,9 +554,13 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
         <ReactFlowProvider>
           <PublicViewerCanvasInternal
             project={project}
+            subProcessPath={subProcessPath}
             isDark={isDark}
             dotGridColor={themeColors.dotGridColor}
             onSelectNode={setSelectedNode}
+            onEnterSubProcess={handleEnterSubProcess}
+            onLeaveSubProcess={handleLeaveSubProcess}
+            onJumpToPathIndex={handleJumpToPathIndex}
           />
         </ReactFlowProvider>
 
@@ -471,14 +607,34 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
                 </div>
               )}
 
-              {/* Aviso para subprocesos */}
+              {/* Subproceso: acceso al diagrama interno (o aviso si solo es referencia externa) */}
               {(selectedData.nodeType === 'SubProcess' || selectedNode.type === 'SubProcess') && (
-                <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-[11px] text-indigo-700 dark:text-indigo-200 flex items-start gap-2">
-                  <Layers className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    Los subprocesos vinculados a otros proyectos se muestran como referencia y no pueden abrirse desde este link (acceso limitado a un solo proyecto).
-                  </span>
-                </div>
+                canOpenSharedSubProcess(selectedNode) ? (
+                  <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => handleEnterSubProcess(selectedNode)}
+                      className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                      <Layers className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Abrir subproceso ({countSharedSubProcessNodes(selectedNode)} elementos)
+                      </span>
+                    </button>
+                    <p className="text-[11px] text-indigo-800 dark:text-indigo-200 leading-snug">
+                      También podés hacer doble clic sobre la tarjeta del subproceso para navegar su diagrama interno en solo visualización.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-[11px] text-indigo-800 dark:text-indigo-200 flex items-start gap-2">
+                    <Layers className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      {selectedData.hasExternalSubProcessRef
+                        ? 'Los subprocesos vinculados a otros proyectos se muestran como referencia y no pueden abrirse desde este link (acceso limitado a un solo proyecto).'
+                        : 'Este subproceso no posee un diagrama interno modelado en este nivel.'}
+                    </span>
+                  </div>
+                )
               )}
 
               {/* Metadatos operativos */}
