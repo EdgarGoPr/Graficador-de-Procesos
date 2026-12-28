@@ -2,7 +2,7 @@
     "name": "proces-studio",
     "productName": "ProcesStudio",
     "private": true,
-    "version": "3.20.2",
+    "version": "3.20.3",
     "description": "BPMN 2.0 (ISO 19510) and ISO 9001:2015 Quality Process Studio (Web)",
     "type": "module",
     "scripts": {
@@ -12,6 +12,7 @@
         "build:ci": "tsc && tsc -p tsconfig.server.json && vite build && node scripts/check-bundle.cjs",
         "check:bundle": "node scripts/check-bundle.cjs",
         "test": "vitest run",
+        "test:e2e:stage1": "node scripts/e2e-stage1-add-nodes.mjs",
         "preview": "vite preview"
     },
     "dependencies": {
@@ -39,6 +40,7 @@
         "@types/react-dom": "^18.3.5",
         "@vitejs/plugin-react": "^4.3.4",
         "autoprefixer": "^10.4.20",
+        "playwright-core": "^1.66.1",
         "postcss": "^8.5.2",
         "tailwindcss": "^3.4.17",
         "typescript": "^5.7.3",

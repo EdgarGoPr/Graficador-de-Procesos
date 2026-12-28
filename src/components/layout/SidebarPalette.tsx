@@ -251,6 +251,7 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
                 return (
                   <div
                     key={item.type}
+                    data-palette-item={item.type}
                     draggable={enabled}
                     onDragStart={(e) => handleDragStart(e, item.type)}
                     onClick={() => handleItemClick(item.type)}

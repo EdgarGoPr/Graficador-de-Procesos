@@ -1,5 +1,14 @@
 # CHANGELOG – ProcesStudio
 
+## 3.20.3 – Cierre QA Etapa 1: Desplazamiento Determinista al Agregar Nodos, Contención Estricto en Carril (`SubProcess [+]`) y Prueba E2E Real (`PST-207`)
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (`fix`).
+
+**Qué cambió**
+- **1. Desplazamiento efectivo al agregar desde paleta y móvil (`ProcessCanvas.tsx`):** corregida la condición de carrera en el efecto `lastCreatedNodeId` (antes llamaba `clearLastCreatedNodeId()` síncronamente fuera del `setTimeout`, cancelando su propio temporizador en el re-render siguiente). Ahora usa el mismo patrón diferido de «Corregir», espera medición DOM real del nodo (`[data-id]` / `node.measured`) y apertura del panel derecho, verifica contención dentro del carril padre y ejecuta `setViewport` conservando exactamente el zoom actual.
+- **2. Área útil completa y contención en `PoolLane` (`canvasViewport.ts`, `layoutGeometry.ts`, `useCanvasStore.ts`, `MobileCanvasToolbar.tsx`, `MobilePaletteFab.tsx`):** `readCanvasUiOverlays()` descuenta ahora también `.react-flow__controls` y la barra móvil (`[data-canvas-mobile-toolbar="true"]`); `placeNodeWithoutOverlap` contempla `getNodeBottomClearance('SubProcess') = 14 px` por el marcador `[+]` y acota contra el extremo derecho del carril, expandiendo `PoolLane` dentro del mismo paso de `Ctrl+Z` si el carril queda lleno al extremo derecho.
+- **3. Prueba automática E2E en navegador real (`scripts/e2e-stage1-add-nodes.mjs`, `tests-client/stage1Usability.test.ts`):** agregada verificación E2E con `playwright-core` + Chrome real a `1205×768`, `1366×768` y `390×844` agregando 6 elementos seguidos y validando por DOM `getBoundingClientRect()` visibilidad 100 %, contención en carril (incluido `SubProcess [+]`), ausencia de superposiciones, zoom constante, foco en Título y `Ctrl+Z` en 1 paso.
+
 ## 3.20.2 – Cierre QA Etapa 1: Área Visible Predictiva al Insertar, Agrupación de Escritura en Deshacer y Recalculo de Fuentes en `/compartido` (`PST-207`)
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (`fix`).

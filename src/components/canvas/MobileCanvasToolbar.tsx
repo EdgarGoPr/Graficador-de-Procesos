@@ -82,6 +82,7 @@ export const MobileCanvasToolbar: React.FC<{ mode: LayoutMode; rightOffset?: num
 
   return (
     <div
+      data-canvas-mobile-toolbar="true"
       className="absolute top-3 z-30 flex flex-col gap-2 [@media(max-height:520px)]:flex-row"
       style={{ right: rightOffset + 12 }}
       role="toolbar"

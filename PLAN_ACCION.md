@@ -960,9 +960,45 @@
 
 ---
 
-### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00` → Cierre QA `V 03.20.01` / `V 03.20.02`)
+### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00` → Cierre QA `V 03.20.01` / `V 03.20.02` / `V 03.20.03`)
 
-- **Estado:** ✅ **Implementado (`V 03.20.02`).** *(Nota: `calculateProcessReadinessScore` / «Salud PDF» conserva sin cambios su evaluación sobre la raíz).*
+- **Estado:** ✅ **Implementado (`V 03.20.03`).** *(Puntos 2, 3 y 4 preservados intactos; corregido punto 1 con desplazamiento tras medición DOM, contención estricta de carril/SubProcess y prueba E2E en navegador real).*
+
+#### Diagnóstico confirmado en código sobre la falla de desplazamiento (`V 03.20.02`)
+
+1. **Causa raíz principal — `clearLastCreatedNodeId()` cancela su propio `setTimeout` (`ProcessCanvas.tsx` L562–591):**
+   - El `useEffect` que observa `lastCreatedNodeId` llama a `clearLastCreatedNodeId()` **de forma síncrona fuera del `setTimeout`**, poniendo `lastCreatedNodeId = null` antes de que transcurran los `100 ms`.
+   - En el re-render inmediato (~1–2 ms después), como `lastCreatedNodeId` está en el arreglo de dependencias, React ejecuta `() => clearTimeout(timer)` y **aborta el desplazamiento antes de ejecutarse nunca** (por eso el `MutationObserver` sobre `.react-flow__viewport` registró `0` cambios).
+   - En cambio, el efecto de «Corregir» (`pendingFocusNodeId`, `L538–558`) limpia `setPendingFocusNodeId(null, null)` **adentro** del callback diferido, motivo por el cual sí funciona.
+2. **Overlays omitidos y medición DOM posterior (`canvasViewport.ts`, `MobilePaletteFab.tsx`, `ProcessCanvas.tsx`):**
+   - `readCanvasUiOverlays()` no descontaba `.react-flow__controls` (zoom inferior izquierdo) ni la barra superior compacta en móvil (`MobileCanvasToolbar` / toggle minimapa).
+   - `MobilePaletteFab.tsx` asumía `isRightPanelOpen: false` fijo incluso cuando la hoja de Propiedades (`RightPanelSheet`) ya estaba abierta.
+   - Al agregar el nodo, el desplazamiento debe esperar a que el nodo nuevo esté **medido en DOM** (tamaño real de `[data-id="<id>"]` / `node.measured`) y el panel derecho abierto/montado, manteniendo **siempre el zoom actual**.
+3. **`SubProcess` fuera del borde derecho o inferior del carril en `390 px` (`layoutGeometry.ts`, `useCanvasStore.ts`, `SubProcessNode.tsx`):**
+   - `SubProcessNode` proyecta el marcador `[+]` (`-bottom-3 h-6`, `12 px` por debajo de la tarjeta), margen inferior no reservado al validar altura útil dentro del `PoolLane`.
+   - `placeNodeWithoutOverlap` (`L404`) y `findFreePosition` (`L285–299`) no acotaban contra `bounds.maxX`, pudiendo empujar un nodo por fuera del extremo derecho del carril cuando hay nodos cerca del borde derecho. Si la tarjeta medida excede el ancho actual del carril o no cabe antes de `maxX`, se debe ajustar o ampliar `style.width` del `PoolLane` dentro del mismo paso de Undo.
+
+#### Plan de implementación `V 03.20.03` (sin tocar puntos 2, 3 ni 4)
+
+1. **Unificar revelación de nodo recién creado sobre el patrón de «Corregir» conservando zoom ([ProcessCanvas.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/canvas/ProcessCanvas.tsx), [canvasViewport.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/utils/canvasViewport.ts)):**
+   - Mover `clearLastCreatedNodeId()` **dentro** de la ejecución resuelta (igual que `setPendingFocusNodeId(null, null)` en «Corregir») usando `ref` de seguimiento para que la limpieza de `useEffect` no aborte el desplazamiento en curso.
+   - Esperar por `requestAnimationFrame` + polling corto (hasta ~250 ms) a que el nodo nuevo exista en DOM medido (`[data-id="<id>"]` / `getInternalNode(id)?.measured`) **y** que el panel derecho (`RightSidebar` / `RightPanelSheet`) haya aplicado su layout.
+   - Incluir `.react-flow__controls` y controles móviles (`MobileCanvasToolbar` / indicador inferior) en `readCanvasUiOverlays()`, además de migas, minimapa, panel derecho y avisos.
+   - Aplicar `computeViewportPanToRevealBox` (usando el ancho/alto real medido + reserva `[+]` de `SubProcess`) invocando `setViewport(..., { duration: 240 })` **con exactamente el mismo `zoom`** tanto para desktop (`SidebarPalette` clic y drag `onDrop`) como para móvil (`MobilePaletteFab`). En móvil, comprobar también que tras cerrar la hoja de Propiedades el nodo siga visible.
+2. **Garantizar contención total dentro del carril (`PoolLane`), incluido `SubProcess` y extremo derecho ([layoutGeometry.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/utils/layoutGeometry.ts), [useCanvasStore.ts](file:///d:/Proyectos/Graficador-de-Procesos/src/store/useCanvasStore.ts), [MobilePaletteFab.tsx](file:///d:/Proyectos/Graficador-de-Procesos/src/components/layout/MobilePaletteFab.tsx)):**
+   - Contemplar `+14 px` de margen inferior para `SubProcess` (marcador `[+]`) dentro de `placeNodeWithoutOverlap`.
+   - Acotar `desired.x` y el fallback de `findFreePosition` contra `laneBounds.maxX - size.width`; si el carril queda lleno al extremo derecho, recorrer toda la banda útil libre del carril y, si se coloca más allá del borde actual, expandir automáticamente `style.width` del `PoolLane` en `addNode` (deshacible con 1 `Ctrl+Z`).
+   - Pasar el estado real de `isPropertiesPanelOpen` en `MobilePaletteFab.tsx`.
+3. **Prueba E2E obligatoria en navegador real (`tests-e2e` / Playwright):**
+   - Agregar script E2E ejecutable con Chromium/Chrome/Edge real (via `playwright`) contra URL objetivo (`--url=https://graficador-de-procesos.vercel.app` o dev/preview local) que:
+     1. Abra un proyecto con carriles (ej. `PRC-5401`) a **`1205×768`**, **`1366×768`** y **`390×844`**.
+     2. Agregue **6 elementos seguidos** (incluyendo `SubProcess`) con clics reales en la paleta de escritorio y en el FAB móvil.
+     3. Tras cada clic, mida `getBoundingClientRect()` real en DOM del nodo seleccionado, carril padre, contenedor `.react-flow`, panel derecho/hoja, migas, minimapa, controles `.react-flow__controls` y avisos `[role="status"]`, validando: **100 % visible**, **100 % dentro de su carril** (también en `390 px` y al cerrar la hoja en móvil), **sin superposiciones** cuando haya lugar, **mismo zoom** (`zoom` constante), **foco en Título** y **1 solo `Ctrl+Z`**.
+4. **Entrega `V 03.20.03`:**
+   - Mantener sin cambios puntos 2, 3 y 4 ya validados por QA (`historyManager` typing merge, `useAdaptiveNodeTextClamp` font loading, encabezado, mini-dock, Auditor/Corregir).
+   - Actualizar versión `3.20.3` (`V 03.20.03`), `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx` (`PST-207`), `CHANGELOG.md`, correr `npm run build` + `npm test`, publicar en `origin/main` y ejecutar la prueba E2E real contra la URL desplegada adjuntando los resultados antes de avisar a QA.
+
+---
 
 #### Cierre de observaciones QA (`V 03.20.02`)
 1. **Elementos nuevos dentro del carril y siempre visibles sin cambiar el zoom (`canvasViewport.ts`, `layoutGeometry.ts`, `useCanvasStore.ts`, `SidebarPalette.tsx`, `MobilePaletteFab.tsx`, `ProcessCanvas.tsx`, `SubProcessBreadcrumbs.tsx`, `PublicSharedProjectView.tsx`):** `computeProjectedInsertionArea` calcula el rectángulo visible **predictivo** descontando el panel derecho aunque aún esté cerrado (`DESKTOP_RIGHT_PANEL_WIDTH - DESKTOP_RIGHT_DOCK_WIDTH = 312 px` en escritorio), migas, minimapa y avisos; prioriza hueco en carril dentro del área segura y luego el más cercano del mismo carril. Si la tarjeta quedó fuera de vista o tapada por algún overlay tras el layout, `computeViewportPanToRevealBox` panea con animación corta conservando el zoom.

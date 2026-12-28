@@ -37,7 +37,7 @@ import {
   getFocusCenterWithPanelOpen,
   readCanvasUiOverlays
 } from '../../utils/canvasViewport';
-import { estimateNodeSize } from '../../utils/layoutGeometry';
+import { estimateNodeSize, getNodeBottomClearance } from '../../utils/layoutGeometry';
 
 const ProcessCanvasInternal: React.FC = () => {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
@@ -68,8 +68,7 @@ const ProcessCanvasInternal: React.FC = () => {
     pendingFocusNodeId,
     pendingFocusZoom,
     setPendingFocusNodeId,
-    lastCreatedNodeId,
-    clearLastCreatedNodeId
+    lastCreatedNodeId
   } = useCanvasStore();
 
   const {
@@ -559,40 +558,129 @@ const ProcessCanvasInternal: React.FC = () => {
     return () => clearTimeout(timer);
   }, [pendingFocusNodeId, pendingFocusZoom, subProcessPath, setPendingFocusNodeId, getViewport, setCenter, selectNode]);
 
-  // U1 / PST-207: al agregar una figura, conservar el zoom actual y desplazar si no entra completa
-  // en el área visible segura (descontando panel derecho ya abierto, migas, minimapa y aviso)
+  // U1 / PST-207: al agregar una figura, esperar medición real DOM + panel derecho abierto,
+  // validar contención dentro del carril y desplazar conservando el zoom actual (mismo patrón que «Corregir»).
   useEffect(() => {
     if (!lastCreatedNodeId) return;
-    const node = activeGraph?.nodes.find((n) => n.id === lastCreatedNodeId);
-    clearLastCreatedNodeId();
-    if (!node || !reactFlowWrapper.current) return;
+    const targetId = lastCreatedNodeId;
+    let cancelled = false;
+    let timerId: number | null = null;
+    let rafId: number | null = null;
+    let attempts = 0;
 
-    const timer = setTimeout(() => {
+    const runRevealWhenReady = () => {
+      if (cancelled) return;
+      attempts += 1;
+
+      const canvasState = useCanvasStore.getState();
+      const projectState = useProjectStore.getState();
+      const graph = getGraphForPath(projectState.currentProject, canvasState.subProcessPath);
+      const createdNode = (graph?.nodes || []).find((n) => n.id === targetId);
+      if (!createdNode || !reactFlowWrapper.current) {
+        if (canvasState.lastCreatedNodeId === targetId) canvasState.clearLastCreatedNodeId();
+        return;
+      }
+
+      const internal = getInternalNode(targetId);
+      const nodeEl = reactFlowWrapper.current.querySelector(`[data-id="${targetId}"]`) as HTMLElement | null;
+      const measuredW = internal?.measured?.width ?? createdNode.measured?.width;
+      const measuredH = internal?.measured?.height ?? createdNode.measured?.height;
+      const isMeasured = Boolean(nodeEl && measuredW && measuredW > 0 && measuredH && measuredH > 0);
+
+      const uiState = useUiStore.getState();
+      const expectsRightPanel = createdNode.type !== 'PoolLane' && uiState.isPropertiesPanelOpen;
+      const mode = getLayoutMode();
+      const canvasRectNow = getCanvasScreenRect();
+      const rightPanelReady =
+        !expectsRightPanel ||
+        (mode === 'desktop'
+          ? canvasRectNow.right < window.innerWidth - 100
+          : Boolean(document.querySelector('[data-canvas-obstruction]')));
+
+      if ((!isMeasured || !rightPanelReady) && attempts < 14) {
+        timerId = window.setTimeout(() => {
+          rafId = window.requestAnimationFrame(runRevealWhenReady);
+        }, 25);
+        return;
+      }
+
+      if (canvasState.lastCreatedNodeId === targetId) {
+        canvasState.clearLastCreatedNodeId();
+      }
+
+      const size = estimateNodeSize(
+        measuredW && measuredH
+          ? { ...createdNode, measured: { width: measuredW, height: measuredH } }
+          : createdNode,
+        canvasState.measuredNodeSizes
+      );
+      const extraBottom = getNodeBottomClearance(createdNode.type);
+
+      // Si al medirse en DOM el nodo (ej. SubProcess [+] o ancho real) rebasó el borde del carril padre, ajustar carril sin paso extra en Undo
+      let revealX = createdNode.position.x;
+      let revealY = createdNode.position.y;
+      if (createdNode.type !== 'PoolLane' && createdNode.data?.laneId) {
+        const laneNode = (graph?.nodes || []).find(
+          (n) => n.type === 'PoolLane' && (n.data?.laneId === createdNode.data.laneId || n.id === createdNode.data.laneId)
+        );
+        if (laneNode) {
+          const laneX = laneNode.position?.x ?? 0;
+          const laneY = laneNode.position?.y ?? 0;
+          const laneW = Number(laneNode.style?.width ?? laneNode.measured?.width ?? laneNode.width ?? 2200);
+          const laneH = Number(laneNode.style?.height ?? laneNode.measured?.height ?? laneNode.height ?? 250);
+          const neededW = Math.ceil(revealX + size.width + 20 - laneX);
+          const neededH = Math.ceil(revealY + size.height + extraBottom + 12 - laneY);
+          if (neededW > laneW || neededH > laneH) {
+            const patchedNodes = (graph?.nodes || []).map((n) =>
+              n.id === laneNode.id
+                ? {
+                    ...n,
+                    style: {
+                      ...n.style,
+                      width: Math.max(laneW, neededW),
+                      height: Math.max(laneH, neededH)
+                    }
+                  }
+                : n
+            );
+            canvasState.setActiveGraph(patchedNodes, graph?.edges || []);
+          }
+        }
+      }
+
+      if (canvasRectNow.right - canvasRectNow.left <= 0 || canvasRectNow.bottom - canvasRectNow.top <= 0) {
+        return;
+      }
+
       const vp = getViewport();
-      const canvasRect = getCanvasScreenRect();
-      if (canvasRect.right - canvasRect.left <= 0 || canvasRect.bottom - canvasRect.top <= 0) return;
-
-      const size = estimateNodeSize(node, useCanvasStore.getState().measuredNodeSizes);
       const panViewport = computeViewportPanToRevealBox({
         box: {
-          x: node.position.x,
-          y: node.position.y,
+          x: revealX,
+          y: revealY,
           width: size.width,
-          height: size.height
+          height: size.height + extraBottom
         },
-        canvasRect,
+        canvasRect: canvasRectNow,
         viewport: vp,
         overlays: readCanvasUiOverlays(),
         paddingPx: 20
       });
 
       if (panViewport) {
-        setViewport(panViewport, { duration: 260 });
+        setViewport(panViewport, { duration: 200 });
       }
-    }, 100);
+    };
 
-    return () => clearTimeout(timer);
-  }, [lastCreatedNodeId, activeGraph?.nodes, clearLastCreatedNodeId, getViewport, setViewport]);
+    timerId = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(runRevealWhenReady);
+    }, 30);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [lastCreatedNodeId, getInternalNode, getViewport, setViewport]);
 
   // Stable hierarchical sorting so sections/lanes are rendered in background (first in array),
   // and tasks, gateways, and events are rendered on top (foreground).

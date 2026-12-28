@@ -277,6 +277,45 @@ function buildEdgeSegments(
   return segs;
 }
 
+/** Margen inferior adicional que proyecta el marcador `[+]` en nodos `SubProcess` (-bottom-3 h-6). */
+export function getNodeBottomClearance(nodeType?: string): number {
+  return nodeType === 'SubProcess' ? 14 : 0;
+}
+
+function scanBoundsForFreePosition(
+  desired: { x: number; y: number },
+  size: Size,
+  obstacles: Box[],
+  bounds?: FreeBounds,
+  edgeSegments?: PolySegment[]
+): { x: number; y: number } | null {
+  if (!bounds || bounds.minX === undefined || bounds.maxX === undefined || bounds.minY === undefined || bounds.maxY === undefined) {
+    return null;
+  }
+  const usableMaxX = bounds.maxX - size.width;
+  const usableMaxY = bounds.maxY - size.height;
+  if (usableMaxX < bounds.minX || usableMaxY < bounds.minY) return null;
+
+  let best: { x: number; y: number } | null = null;
+  let bestDistSq = Infinity;
+  const stepX = 40;
+  const stepY = 30;
+
+  for (let x = bounds.minX; x <= usableMaxX; x += stepX) {
+    for (let y = bounds.minY; y <= usableMaxY; y += stepY) {
+      const candidate: Box = { x, y, ...size };
+      if (obstacles.some((o) => boxesOverlap(candidate, o, NODE_MARGIN))) continue;
+      if (edgeSegments && edgeSegments.some((seg) => segmentIntersectsBox(seg.a, seg.b, candidate, 12))) continue;
+      const distSq = (x - desired.x) ** 2 + (y - desired.y) ** 2;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        best = { x: Math.round(x), y: Math.round(y) };
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Posición libre más cercana a la deseada, sin superponerse con ninguno de los obstáculos ni conectores.
  * Si se indican límites (carril o área visible), el nodo intenta mantenerse dentro de ellos.
@@ -285,12 +324,17 @@ export function findFreePosition(
   desired: { x: number; y: number },
   size: Size,
   obstacles: Box[],
-  bounds?: FreeBounds
+  bounds?: FreeBounds,
+  edgeSegments?: PolySegment[]
 ): { x: number; y: number } {
-  const found = findFreePositionStrict(desired, size, obstacles, bounds);
+  const found = findFreePositionStrict(desired, size, obstacles, bounds, edgeSegments);
   if (found) return found;
 
-  // Sin lugar cerca (lienzo muy lleno): se ubica a la derecha de todo, dentro de los límites verticales del carril.
+  const scanned = scanBoundsForFreePosition(desired, size, obstacles, bounds, edgeSegments)
+    || scanBoundsForFreePosition(desired, size, obstacles, bounds);
+  if (scanned) return scanned;
+
+  // Sin lugar libre dentro del área actual del carril: expandir a la derecha de los obstáculos del mismo carril.
   const rightmost = obstacles.reduce((max, o) => Math.max(max, o.x + o.width), desired.x);
   const clampedY =
     bounds?.minY !== undefined && bounds?.maxY !== undefined && bounds.maxY - bounds.minY >= size.height
@@ -370,7 +414,9 @@ export function placeNodeWithoutOverlap(
 ): { x: number; y: number } {
   if (nodeType === 'PoolLane') return desired;
 
-  const size = estimateNodeSize({ type: nodeType });
+  const baseSize = estimateNodeSize({ type: nodeType });
+  const bottomReserve = getNodeBottomClearance(nodeType);
+  const size: Size = { width: baseSize.width, height: baseSize.height + bottomReserve };
   const nodeObstacles = existingNodes.filter((n) => n.type !== 'PoolLane').map((n) => boxOf(n, measuredSizes));
   const obstaclesInVisible = extraObstacles && extraObstacles.length > 0
     ? [...nodeObstacles, ...extraObstacles]
@@ -396,17 +442,23 @@ export function placeNodeWithoutOverlap(
     const contentMinX = isVerticalLane ? laneX + 16 : laneX + LANE_HEADER_WIDTH_HORIZONTAL + 36;
     const contentMaxX = laneX + laneW - 12;
     const topReserved = isVerticalLane ? LANE_HEADER_HEIGHT_VERTICAL + 20 : 12;
+    const bottomPadding = 12;
+    const clampXInLane = (x: number) => {
+      const upperX = contentMaxX > contentMinX + size.width ? contentMaxX - size.width : Infinity;
+      return Math.min(Math.max(x, contentMinX), upperX);
+    };
 
-    if (laneH - topReserved >= size.height + 12) {
+    if (laneH - topReserved >= size.height + bottomPadding) {
       laneBounds = {
         minX: contentMinX,
         maxX: contentMaxX > contentMinX + size.width ? contentMaxX : undefined,
         minY: laneY + topReserved,
-        maxY: laneY + laneH - 12
+        maxY: laneY + laneH - bottomPadding
       };
-      const clampedX = Math.max(desired.x, contentMinX);
-      const clampedY = Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height);
-      start = { x: clampedX, y: clampedY };
+      start = {
+        x: clampXInLane(desired.x),
+        y: Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height)
+      };
     } else if (laneH >= size.height + 8) {
       laneBounds = {
         minX: contentMinX,
@@ -414,16 +466,17 @@ export function placeNodeWithoutOverlap(
         minY: laneY + 4,
         maxY: laneY + laneH - 4
       };
-      const clampedX = Math.max(desired.x, contentMinX);
-      const clampedY = Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height);
-      start = { x: clampedX, y: clampedY };
+      start = {
+        x: clampXInLane(desired.x),
+        y: Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height)
+      };
     } else {
       laneBounds = {
         minX: contentMinX,
         maxX: contentMaxX > contentMinX + size.width ? contentMaxX : undefined,
         minY: laneY + 4
       };
-      start = { x: Math.max(desired.x, contentMinX), y: Math.max(desired.y, laneY + 4) };
+      start = { x: clampXInLane(desired.x), y: Math.max(desired.y, laneY + 4) };
     }
   }
 

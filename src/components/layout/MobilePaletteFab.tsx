@@ -48,7 +48,7 @@ export const MobilePaletteFab: React.FC = () => {
       canvasRect,
       viewport,
       layoutMode: getLayoutMode(),
-      isRightPanelOpen: false,
+      isRightPanelOpen: isPropertiesPanelOpen,
       viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
       overlays: readCanvasUiOverlays()
     });
@@ -135,6 +135,7 @@ export const MobilePaletteFab: React.FC = () => {
                     <button
                       key={item.type}
                       type="button"
+                      data-palette-item={item.type}
                       disabled={!enabled}
                       onClick={() => handleAdd(item.type)}
                       className={`flex flex-col items-center gap-1.5 p-2 rounded-xl border min-h-[88px] text-center transition-colors ${

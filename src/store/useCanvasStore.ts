@@ -35,6 +35,7 @@ import {
   Box,
   detectLaneIdAtY,
   estimateNodeSize,
+  getNodeBottomClearance,
   placeNodeWithoutOverlap,
   Size
 } from '../utils/layoutGeometry';
@@ -1321,7 +1322,31 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       }
     };
 
-    get().setActiveGraph([...active.nodes, newNode], active.edges);
+    // Asegurar que el carril padre contenga siempre al 100 % el nodo nuevo (también extremo derecho o SubProcess [+])
+    const baseNodes = active.nodes.map((node) => {
+      if (isLane || node.type !== 'PoolLane') return node;
+      const nodeLaneId = node.data?.laneId || node.id;
+      if (nodeLaneId !== targetLaneId) return node;
+      const est = estimateNodeSize({ type: nodeType });
+      const extraBottom = getNodeBottomClearance(nodeType);
+      const laneX = node.position?.x ?? 0;
+      const laneY = node.position?.y ?? 0;
+      const laneW = Number(node.style?.width ?? node.measured?.width ?? node.width ?? 2200);
+      const laneH = Number(node.style?.height ?? node.measured?.height ?? node.height ?? 250);
+      const requiredW = Math.ceil(finalPosition.x + est.width + 24 - laneX);
+      const requiredH = Math.ceil(finalPosition.y + est.height + extraBottom + 12 - laneY);
+      if (requiredW <= laneW && requiredH <= laneH) return node;
+      return {
+        ...node,
+        style: {
+          ...node.style,
+          width: Math.max(laneW, requiredW),
+          height: Math.max(laneH, requiredH)
+        }
+      };
+    });
+
+    get().setActiveGraph([...baseNodes, newNode], active.edges);
     set({
       selectedNodeId: newNodeId,
       selectedNodeIds: [newNodeId],

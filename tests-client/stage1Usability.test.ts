@@ -11,7 +11,13 @@ import {
   computeVisibleFlowRect
 } from '../src/utils/canvasViewport';
 import { createSnapshot, pushToHistory } from '../src/services/historyManager';
-import { boxOf, estimateNodeSize, findOverlaps, placeNodeWithoutOverlap } from '../src/utils/layoutGeometry';
+import {
+  boxOf,
+  estimateNodeSize,
+  findOverlaps,
+  getNodeBottomClearance,
+  placeNodeWithoutOverlap
+} from '../src/utils/layoutGeometry';
 import { getPanelPreferencesStorageKey, readPanelPreferences, writePanelPreferences } from '../src/utils/panelPreferences';
 import { resolveAuditFocusField, runProjectQualityAudit } from '../src/services/qualityLinter';
 import { calculateProcessReadinessScore } from '../src/services/autoLayoutAndGeneratorService';
@@ -560,5 +566,72 @@ describe('Etapa 1 — Cierre QA V 03.20.02 (área visible predictiva, paneo sin 
     sAfterPause.timestamp = 4000;
     history = pushToHistory(history, sAfterPause);
     expect(history).toHaveLength(3);
+  });
+
+  it('1 (V 03.20.03): SubProcess reserva el margen inferior [+] dentro del carril, evita controles/barra móvil y se mantiene completo a 390 px', () => {
+    const lane: Node<BpmnNodeData> = {
+      id: 'lane_mobile',
+      type: 'PoolLane',
+      position: { x: 0, y: 0 },
+      style: { width: 1200, height: 220 },
+      data: { standardId: 'CAR-01', title: 'Operación', description: '', nodeType: 'PoolLane', laneId: 'lane_mobile' }
+    };
+    const subSize = estimateNodeSize({ type: 'SubProcess' });
+    const subExtraBottom = getNodeBottomClearance('SubProcess');
+    expect(subExtraBottom).toBeGreaterThanOrEqual(14);
+
+    // En 390x844 con hoja peek (40 % inferior => y>=506), controles abajo-izq y barra móvil arriba-der
+    const canvasRect = { left: 0, top: 56, right: 390, bottom: 844 };
+    const viewport = { x: 20, y: 120, zoom: 0.6 };
+    const overlays = {
+      breadcrumbsRect: { left: 0, top: 56, right: 390, bottom: 96 },
+      controlsRect: { left: 10, top: 690, right: 44, bottom: 830 },
+      mobileToolbarRect: { left: 334, top: 68, right: 378, bottom: 320 }
+    };
+    const projected = computeProjectedInsertionArea({
+      canvasRect,
+      viewport,
+      layoutMode: 'mobile',
+      isRightPanelOpen: false,
+      viewportHeight: 844,
+      overlays
+    });
+
+    const pos = placeNodeWithoutOverlap(
+      { x: 1100, y: 90 }, // cerca del extremo derecho del carril (width 1200)
+      'SubProcess',
+      [lane],
+      'lane_mobile',
+      undefined,
+      projected.visibleFlowArea,
+      [],
+      projected.uiObstaclesFlow
+    );
+
+    // No sale del extremo derecho (1200 - 12) ni inferior con marcador [+] (220 - 12)
+    expect(pos.x + subSize.width).toBeLessThanOrEqual(1200 - 12);
+    expect(pos.y + subSize.height + subExtraBottom).toBeLessThanOrEqual(220 - 12);
+
+    // Y computeViewportPanToRevealBox esquiva tanto mobileToolbarRect como controlsRect sin cambiar zoom
+    const pan = computeViewportPanToRevealBox({
+      box: { x: pos.x, y: pos.y, width: subSize.width, height: subSize.height + subExtraBottom },
+      canvasRect,
+      viewport,
+      overlays: {
+        ...overlays,
+        obstructions: { bottomTops: [506], rightLefts: [] }
+      }
+    });
+    if (pan) {
+      expect(pan.zoom).toBe(0.6);
+      const sx = canvasRect.left + pan.x + pos.x * pan.zoom;
+      const sy = canvasRect.top + pan.y + pos.y * pan.zoom;
+      const sr = sx + subSize.width * pan.zoom;
+      const sb = sy + (subSize.height + subExtraBottom) * pan.zoom;
+      expect(sx).toBeGreaterThanOrEqual(0);
+      expect(sr).toBeLessThanOrEqual(390);
+      expect(sy).toBeGreaterThanOrEqual(96);
+      expect(sb).toBeLessThanOrEqual(506); // visible incluso antes de cerrar la hoja peek, y obvio al cerrarla
+    }
   });
 });
