@@ -6,7 +6,8 @@ import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsDarkTheme } from '../../../store/useUiStore';
-import { useIsExportRender } from '../../export/ExportRenderContext';
+import { useAdaptiveNodeTextClamp, getLineClampStyle } from '../../../hooks/useAdaptiveNodeTextClamp';
+import { useExportOpenSubProcess, useIsExportRender } from '../../export/ExportRenderContext';
 import { Layers, ListOrdered, Plus, ExternalLink } from 'lucide-react';
 
 export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
@@ -14,6 +15,13 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
   const { enterSubProcess } = useCanvasStore();
   const isExportRender = useIsExportRender();
+  const exportOpenSubProcess = useExportOpenSubProcess();
+
+  const hasNavigableInternalGraph = Boolean(
+    (nodeData.subProcessCanvas?.nodes?.length ?? 0) > 0 ||
+      (nodeData.compressedSnapshot?.nodes?.length ?? 0) > 0
+  );
+  const canShowPlusMarker = !isExportRender || (Boolean(exportOpenSubProcess) && hasNavigableInternalGraph);
 
   const handleOpenLink = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -26,12 +34,24 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
 
   const handleEnterSubProcess = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (exportOpenSubProcess) {
+      if (hasNavigableInternalGraph) exportOpenSubProcess(id);
+      return;
+    }
     if (isExportRender) return;
     enterSubProcess(id);
   };
 
   const stepsCount = nodeData.subProcessSteps?.length || 0;
   const isTitleOnly = nodeData.displayMode === 'title_only';
+
+  const { containerRef, titleRef, descRef, clamps } = useAdaptiveNodeTextClamp([
+    nodeData.title,
+    nodeData.description,
+    nodeData.customFontSize,
+    isTitleOnly,
+    stepsCount
+  ]);
 
   const opacity = nodeData.customBgOpacity ?? 95;
   const isDarkTheme = useIsDarkTheme();
@@ -124,20 +144,28 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
         </div>
 
         {/* Body */}
-        <div className="p-2.5 flex-1 flex flex-col justify-between overflow-hidden">
-          <div className="overflow-hidden">
+        <div className="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
+          <div ref={containerRef} className="flex-1 min-h-0 overflow-hidden">
             <h4
-              style={{ fontSize: titleFontSize, color: resolved.titleColor }}
-              className={`text-xs font-semibold leading-snug mb-1 group-hover:text-indigo-300 transition-colors whitespace-normal break-words cursor-pointer ${
-                isTitleOnly ? 'line-clamp-3 overflow-hidden text-ellipsis' : ''
-              }`}
+              ref={titleRef}
+              title={nodeData.title || undefined}
+              style={getLineClampStyle(
+                isTitleOnly ? Math.min(3, clamps.titleMaxLines ?? 3) : clamps.titleMaxLines,
+                { fontSize: titleFontSize, color: resolved.titleColor }
+              )}
+              className="text-xs font-semibold leading-snug mb-1 group-hover:text-indigo-300 transition-colors whitespace-normal break-words cursor-pointer"
             >
               {nodeData.title}
             </h4>
             {!isTitleOnly && nodeData.description && (
               <p
-                style={{ fontSize: descFontSize, color: resolved.descriptionColor }}
-                className="text-[11px] leading-relaxed mb-2 whitespace-normal break-words"
+                ref={descRef}
+                title={nodeData.description}
+                style={getLineClampStyle(clamps.descMaxLines, {
+                  fontSize: descFontSize,
+                  color: resolved.descriptionColor
+                })}
+                className="text-[11px] leading-relaxed whitespace-normal break-words"
               >
                 {nodeData.description}
               </p>
@@ -147,7 +175,7 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
           {/* Steps indicator */}
           <div
             style={{ borderColor: contrast.borderColor }}
-            className="flex items-center justify-between pt-1.5 border-t text-[10px] overflow-hidden"
+            className="flex items-center justify-between pt-1.5 border-t text-[10px] overflow-hidden shrink-0"
           >
             <div style={{ color: resolved.metaColor }} className="flex items-center truncate">
               <ListOrdered
@@ -161,12 +189,15 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
       </div>
 
       {/* BPMN 2.0 Standard Collapsed Sub-Process [+] Marker */}
-      {!isExportRender && (
+      {canShowPlusMarker && (
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={handleEnterSubProcess}
-          className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-6 h-6 rounded bg-slate-900 border-2 border-indigo-400 text-indigo-300 hover:bg-indigo-600 hover:text-white shadow-lg hover:scale-110 active:scale-95 transition-all group-hover:border-indigo-300"
+          className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-6 h-6 rounded bg-slate-900 border-2 border-indigo-400 text-indigo-300 hover:bg-indigo-600 hover:text-white shadow-lg hover:scale-110 active:scale-95 transition-all group-hover:border-indigo-300 cursor-pointer"
           title="BPMN 2.0 [+] Entrar al diagrama de este subproceso (o doble clic)"
+          aria-label={`Abrir diagrama interno de ${nodeData.title || 'subproceso'}`}
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
         </button>

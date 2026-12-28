@@ -203,16 +203,22 @@ describe('Entrega 2 — Links Compartidos de Solo Visualización (PST-198)', () 
     expect(token).not.toContain('PRC-1000');
     expect(token).not.toContain(PROJECT_A);
 
-    // En BD se guarda el hash SHA-256, nunca el token en claro
-    const dbRows = await app.db.query<{ token_hash: string }>(`SELECT token_hash FROM project_share_links`);
+    // En BD se guarda hash SHA-256 + copia cifrada enc:v1: (nunca el token en claro)
+    const dbRows = await app.db.query<{ token_hash: string; token_encrypted: string | null }>(
+      `SELECT token_hash, token_encrypted FROM project_share_links`
+    );
     expect(dbRows).toHaveLength(1);
     expect(dbRows[0].token_hash).toBe(sha256Hex(token));
     expect(dbRows[0].token_hash).not.toBe(token);
+    expect(dbRows[0].token_encrypted).toMatch(/^enc:v1:/);
+    expect(dbRows[0].token_encrypted).not.toContain(token);
 
-    // El listado administrativo nunca devuelve el token ni su hash
+    // El listado administrativo nunca devuelve el token ni su hash ni la copia cifrada
     const listRes = await app.call('GET', `/projects/${PROJECT_A}/share-links`, { cookie: aliceCookie });
     expect(JSON.stringify(listRes.json)).not.toContain(token);
     expect(JSON.stringify(listRes.json)).not.toContain(dbRows[0].token_hash);
+    expect(JSON.stringify(listRes.json)).not.toContain('enc:v1:');
+    expect(listRes.json.links[0].canReveal).toBe(true);
 
     // Llamada pública SIN cookie (ventana de incógnito)
     const pubRes = await app.call('GET', `/public/shared/${token}`);
@@ -391,5 +397,61 @@ describe('Entrega 2 — Links Compartidos de Solo Visualización (PST-198)', () 
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('PST-203: propietario y ADMIN pueden consultar URL de links activos cifrados; terceros rechazados y links previos informan canReveal=false', async () => {
+    app = await createTestApp();
+    const adminCookie = await app.cookieFor(IDS.admin);
+    const aliceCookie = await app.cookieFor(IDS.alice);
+    const bobCookie = await app.cookieFor(IDS.bob); // READ_ONLY en PROJECT_A
+    const daveCookie = await app.cookieFor(IDS.dave); // Sin permisos
+
+    const createRes = await app.call('POST', `/projects/${PROJECT_A}/share-links`, {
+      cookie: aliceCookie,
+      body: { shareMode: 'CURRENT', expiresInDays: 7 }
+    });
+    expect(createRes.status).toBe(201);
+    const linkId: string = createRes.json.link.id;
+    const sharePath: string = createRes.json.sharePath;
+
+    // Sin sesión -> 401; sin permisos -> 403/404
+    expect((await app.call('GET', `/projects/${PROJECT_A}/share-links/${linkId}/url`)).status).toBe(401);
+    expect((await app.call('GET', `/projects/${PROJECT_A}/share-links/${linkId}/url`, { cookie: bobCookie })).status).toBe(403);
+    expect((await app.call('GET', `/projects/${PROJECT_A}/share-links/${linkId}/url`, { cookie: daveCookie })).status).toBe(404);
+
+    // Propietaria y ADMIN consultan el mismo URL original descifrado
+    const aliceReveal = await app.call('GET', `/projects/${PROJECT_A}/share-links/${linkId}/url`, { cookie: aliceCookie });
+    expect(aliceReveal.status).toBe(200);
+    expect(aliceReveal.json.sharePath).toBe(sharePath);
+
+    const adminReveal = await app.call('GET', `/projects/${PROJECT_A}/share-links/${linkId}/url`, { cookie: adminCookie });
+    expect(adminReveal.status).toBe(200);
+    expect(adminReveal.json.sharePath).toBe(sharePath);
+
+    // Auditoría registra la consulta sin exponer el token
+    const auditRows = await app.db.query<{ action_type: string; details: any }>(
+      `SELECT action_type, details FROM audit_logs WHERE action_type = 'PROJECT_SHARE_LINK_REVEALED'`
+    );
+    expect(auditRows.length).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(auditRows)).not.toContain(createRes.json.token);
+
+    // Simular link heredado previo a migración 011 (token_encrypted IS NULL)
+    await app.db.query(
+      `INSERT INTO project_share_links (id, project_id, share_mode, token_hash, token_encrypted, created_by_user_id)
+       SELECT gen_random_uuid(), project_id, 'CURRENT', $1, NULL, $2::uuid
+         FROM process_projects WHERE file_name = $3 LIMIT 1`,
+      [sha256Hex('legacy-token-1234567890abcdef'), IDS.alice, PROJECT_A]
+    );
+    const listAfterLegacy = await app.call('GET', `/projects/${PROJECT_A}/share-links`, { cookie: aliceCookie });
+    const legacyRow = listAfterLegacy.json.links.find((l: any) => l.id !== linkId);
+    expect(legacyRow).toBeDefined();
+    expect(legacyRow.canReveal).toBe(false);
+
+    const legacyReveal = await app.call('GET', `/projects/${PROJECT_A}/share-links/${legacyRow.id}/url`, { cookie: aliceCookie });
+    expect(legacyReveal.status).toBe(400);
+
+    // Si se revoca el link cifrado, ya no puede consultarse (404)
+    expect((await app.call('DELETE', `/projects/${PROJECT_A}/share-links/${linkId}`, { cookie: aliceCookie })).status).toBe(200);
+    expect((await app.call('GET', `/projects/${PROJECT_A}/share-links/${linkId}/url`, { cookie: aliceCookie })).status).toBe(404);
   });
 });

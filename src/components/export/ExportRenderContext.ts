@@ -5,6 +5,7 @@ export interface ExportRenderConfig {
   isExport: boolean;
   edgeStyle?: ProjectEdgeStyle;
   isDark?: boolean;
+  onOpenSubProcess?: (nodeId: string) => void;
 }
 
 /**
@@ -27,4 +28,9 @@ export const useExportEdgeStyle = (): ProjectEdgeStyle | undefined => {
 export const useExportIsDark = (): boolean | undefined => {
   const val = useContext(ExportRenderContext);
   return typeof val === 'boolean' ? undefined : val.isDark;
+};
+
+export const useExportOpenSubProcess = (): ((nodeId: string) => void) | undefined => {
+  const val = useContext(ExportRenderContext);
+  return typeof val === 'boolean' ? undefined : val.onOpenSubProcess;
 };

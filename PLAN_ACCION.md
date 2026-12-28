@@ -845,3 +845,75 @@
   - No altera `ProcessCanvas.tsx`, `useCanvasStore.ts` ni exportaciones PNG/SVG/PDF (`ExportRenderContext` sigue ocultando el botón `[+]` editable en `SubProcessNode.tsx`).
   - Mantiene 100 % el aislamiento del link público (cero llamadas a `/api/projects`, `/api/locks` o `/api/presence`).
 - **Versionado previsto al implementar:** MINOR **`3.18.0`** (`V 03.18.00`) · `PST-202` (`feat` retrocompatible) + actualización de `CHANGELOG.md`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx` y push automático tras `npm run build` y `npm test`.
+
+---
+
+#### 6.2.5. Consultar y Copiar Links Compartidos ya Creados (`PST-203` · `V 3.19.0`)
+
+- **Estado:** ✅ **Implementado (`V 3.19.0`)**. *(Requiere aplicar `db/migrations/011_project_share_links_token_encrypted.sql` en Neon con `neondb_owner`).*
+- **Objetivo:** permitir que el propietario del proyecto o un `ADMIN` pueda volver a **consultar, copiar y abrir** un link compartido activo desde la lista «Links creados» en `ShareProjectModal` sin tener que revocarlo y crear uno nuevo.
+- **Diagnóstico actual en el código:**
+  1. Actualmente `db/migrations/010_project_share_links.sql` solo almacena `token_hash CHAR(64)` (hash SHA-256 unidireccional, matemáticamente irreversible).
+  2. Por esa razón, `GET /api/projects/:fileName/share-links` no puede reconstruir la URL original y `ShareProjectModal.tsx` solo ofrece «Revocar» en cada fila de «Links creados», avisando que el link se muestra una única vez al crearlo.
+  3. **Aclaración sobre links previos (ej. el creado el `28/12/26 10:26`):** los links generados antes de este cambio solo guardaron su SHA-256 en la base y no pueden recuperarse retroactivamente; la interfaz lo informará con claridad para esos links previos, mientras que **todos los links nuevos** quedarán cifrados en reposo para poder consultarlos en cualquier momento y desde cualquier dispositivo.
+- **Hoja de ruta técnica:**
+  1. **Base de datos — Migración `db/migrations/011_project_share_links_token_encrypted.sql` (idempotente):**
+     - `ALTER TABLE project_share_links ADD COLUMN IF NOT EXISTS token_encrypted TEXT NULL;`
+     - Mantiene intactos los registros existentes (`token_encrypted` queda `NULL` en links heredados) y **no modifica** la tabla `projects` ni el formato JSON guardado.
+     - *(Nota operativa: requiere aplicarse una vez en Neon con `neondb_owner`, igual que la migración `010`; también se registra en `tests/helpers.ts`).*
+  2. **Backend — cifrado en reposo AES-256-GCM y endpoint autorizado de consulta:**
+     - `server/config.ts`: derivar clave de 32 bytes `shareLinkEncryptionKey` usando `deriveKey` (reutilizando `SHARE_LINK_ENCRYPTION_KEY` si existe o `deriveKey('processtudio:share-link-token:v1:' + sessionSecret)` para no exigir nuevas variables obligatorias en Vercel).
+     - `server/routes/shareLinks.ts`:
+       - En `POST /api/projects/:fileName/share-links`: además de guardar `token_hash` (para lookup público rápido), cifrar el token con `encryptSecret(ctx.config.shareLinkEncryptionKey, token)` (`enc:v1:...` AES-256-GCM) en `token_encrypted` (nunca en texto plano en la BD).
+       - En `GET /api/projects/:fileName/share-links`: mantener fuera del listado los tokens y `token_hash`, devolviendo únicamente `canReveal: Boolean(r.token_encrypted && status === 'ACTIVE')` en cada `ShareLinkSummary`.
+       - Nuevo endpoint **`GET /api/projects/:fileName/share-links/:linkId/url`** restringido estrictamente a propietario del proyecto y `ADMIN` (`canManageProject`), verificando que el link pertenezca al `project_id`, no esté revocado ni vencido y tenga `token_encrypted`. Descifra con `decryptSecret`, valida `sha256Hex(token) === token_hash` (manejo seguro ante fallo/rotación de clave), registra auditoría `PROJECT_SHARE_LINK_REVEALED` y devuelve `{ ok: true, sharePath: '/compartido/' + token }`.
+  3. **Frontend (`src/services/shareLinkService.ts` y `src/components/modals/ShareProjectModal.tsx`):**
+     - `ShareLinkService.getLinkUrl(fileName, linkId)` consulta `GET /api/projects/:fileName/share-links/:linkId/url`.
+     - En **«Links creados»** (`ShareProjectModal.tsx`):
+       - Para links activos con `canReveal === true`: agregar botones **«Ver link»** (consulta bajo demanda y despliega el campo de lectura de URL completa con botón **«Abrir»** en nueva pestaña y **«Copiar»**) y acceso rápido **«Copiar»** en la misma tarjeta (con confirmación visual `¡Copiado!`).
+       - Para links activos heredados (`canReveal === false`, creados antes de esta versión): mostrar nota clara *«Link previo sin copia cifrada: por seguridad solo se guardó su hash. Si lo perdiste, revocalo y creá uno nuevo.»*.
+       - Actualizar el texto informativo de creación aclarando que el propietario y administradores pueden volver a consultar los links nuevos desde «Links creados».
+  4. **Pruebas automatizadas:**
+     - `tests/share-links.test.ts`: validar que en BD sigue guardándose `token_hash` + `enc:v1:...` (nunca el token en claro), que `GET /share-links` no expone el token en el listado, que `GET /share-links/:linkId/url` solo permite propietario y `ADMIN` (`401`/`403`/`404` al resto y ante link revocado/vencido/de otro proyecto), y que los links heredados (`token_encrypted IS NULL`) devuelven `canReveal: false` sin romper.
+     - `tests-client/shareLinkPath.test.ts`: cobertura de formato y manejo de URL/estado en el servicio cliente.
+- **Resguardos:**
+  - El endpoint público `/api/public/shared/:token` no cambia ni consulta `token_encrypted`.
+  - Si un entorno aún no aplicó la migración `011`, se documenta el diagnóstico en log estructurado y la UI informa el error sin ocultar datos.
+- **Versionado previsto al implementar el lote (`6.2.5` + `6.2.6` + `6.2.7`):** MINOR **`3.19.0`** (`V 03.19.00`) · `PST-203`, `PST-204` y `PST-205` (`feat` retrocompatible), con `CHANGELOG.md`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`, `npm run build`, `npm test` y `git push origin main`.
+
+---
+
+#### 6.2.6. Botón `[+]` Visible en Subprocesos dentro de la Vista Pública (`PST-204` · `V 3.19.0`)
+
+- **Estado:** ✅ **Implementado (`V 3.19.0`)**.
+- **Objetivo:** mostrar el marcador BPMN 2.0 **`[+]`** debajo de cada tarjeta de **Subproceso** también en la vista de solo visualización (`/compartido/<token>`), funcionando al igual que en el lienzo de trabajo para ingresar directamente al diagrama interno del subproceso.
+- **Diagnóstico actual en el código:**
+  - `src/components/canvas/custom-nodes/SubProcessNode.tsx` oculta el botón `[+]` cuando `useIsExportRender()` es `true` (`{!isExportRender && (...)}`).
+  - Como `PublicSharedProjectView.tsx` envuelve el lienzo con `<ExportRenderContext.Provider value={{ isExport: true, ... }}>` para ocultar handles de conexión y botones de edición, también desapareció el `[+]` del subproceso en `/compartido/<token>`.
+- **Hoja de ruta técnica:**
+  1. `src/components/export/ExportRenderContext.ts`: agregar `onOpenSubProcess?: (nodeId: string) => void;` opcional a `ExportRenderConfig` y exportar el hook `useExportOpenSubProcess()`.
+  2. `src/components/share/PublicSharedProjectView.tsx`: pasar `onOpenSubProcess` dentro del `ExportRenderContext.Provider` apuntando a una función que busca el nodo por `id` en el nivel activo y llama a `handleEnterSubProcess` (sin abrir `NodeResizer`, `Handle` ni edición).
+  3. `src/components/canvas/custom-nodes/SubProcessNode.tsx`: mostrar el botón **`[+]`** cuando `!isExportRender` **o** cuando `onOpenSubProcess` esté definido y el subproceso tenga diagrama interno navegable (`subProcessCanvas?.nodes?.length` o `compressedSnapshot?.nodes?.length`). En exportaciones PNG/PDF (`ExportStage`, sin `onOpenSubProcess`) permanece intacto.
+
+---
+
+#### 6.2.7. Truncado Adaptativo por Líneas Completas + Tres Puntos (`...`) en Tarjetas (`PST-205` · `V 3.19.0`)
+
+- **Estado:** ✅ **Implementado (`V 3.19.0`)**.
+- **Objetivo:** evitar que los textos (título, descripción o criterio de control) queden cortados horizontalmente por la mitad en cualquier tarjeta del lienzo de trabajo o de la vista pública (`/compartido/<token>`), mostrando **todas las líneas completas para las que haya espacio real en la tarjeta** y cortando con **tres puntos (`...`)** únicamente si el texto excede el espacio disponible.
+- **Diagnóstico actual en el código:**
+  - En `TaskNode.tsx`, `SubProcessNode.tsx` y `QualityCheckpointNode.tsx`, el título `<h4>` (cuando no es `title_only`) y la descripción `<p>` / criterio de aceptación usan `overflow-hidden` en el contenedor sin aplicar `-webkit-line-clamp` ni calcular cuántas líneas completas entran según la altura actual de la tarjeta.
+  - Cuando una tarjeta tiene altura fija (`height` asignada por `NodeResizer`, auto-ordenado, generador o zoom/tipografía) o cuando es una nota adhesiva en modo lectura (`StickyNoteNode.tsx` con `isExportRender === true`), el último renglón visible queda partido verticalmente a la mitad sin mostrar `...`.
+- **Hoja de ruta técnica:**
+  1. **Cálculo puro de líneas disponibles (`src/utils/adaptiveLineClamp.ts`):**
+     - Función `computeAdaptiveLineClamps(...)`: dadas la altura útil del contenedor de texto (`availableHeightPx`), la altura natural y `line-height` del título, y la altura natural y `line-height` de la descripción, devuelve `{ titleMaxLines, descMaxLines }`:
+       - Si todo el texto cabe completo: `{ titleMaxLines: null, descMaxLines: null }` (sin truncar).
+       - Si el título cabe entero pero la descripción supera el espacio restante: `{ titleMaxLines: null, descMaxLines: Math.max(0, Math.floor(espacioRestante / descLineHeight)) }` (si `0`, se oculta la descripción para no mostrar líneas partidas; si `>= 1`, se aplica `line-clamp` por ese número exacto de líneas completas, cerrando con `...`).
+       - Si ni siquiera el título entra entero: limita `titleMaxLines` a las líneas completas que entren con `...` y `descMaxLines = 0`.
+  2. **Hook compartido React (`src/hooks/useAdaptiveNodeTextClamp.ts`):**
+     - Mide mediante `useLayoutEffect` y `ResizeObserver` sobre el contenedor disponible (`flex-1 min-h-0 overflow-hidden`) mientras el pie de metadatos (`shrink-0`) conserva siempre su espacio, actualizándose automáticamente al redimensionar la tarjeta con `NodeResizer`, cambiar fuente o alternar `displayMode`.
+     - Incluye helper equivalente para bloque único de texto (cuerpo en solo lectura de `StickyNoteNode.tsx`).
+  3. **Aplicación en tarjetas (`TaskNode.tsx`, `SubProcessNode.tsx`, `QualityCheckpointNode.tsx` y `StickyNoteNode.tsx`):**
+     - Aplicar estilo `-webkit-box` + `WebkitBoxOrient: 'vertical'` + `WebkitLineClamp` dinámico cuando `titleMaxLines !== null` o `descMaxLines !== null`, con `title` tooltip accesible para leer el texto completo al pasar el cursor.
+  4. **Pruebas unitarias (`tests-client/adaptiveLineClamp.test.ts`):**
+     - Validar casos: texto que entra completo, título completo + `1`, `2` o `3` líneas exactas de descripción según altura, altura insuficiente donde `descMaxLines === 0` y desborde del propio título.

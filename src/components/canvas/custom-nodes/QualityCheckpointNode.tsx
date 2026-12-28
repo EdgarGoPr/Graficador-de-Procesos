@@ -5,6 +5,7 @@ import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useIsDarkTheme } from '../../../store/useUiStore';
+import { getLineClampStyle, useAdaptiveSingleTextClamp } from '../../../hooks/useAdaptiveNodeTextClamp';
 import { ShieldCheck, CheckCircle2, AlertOctagon } from 'lucide-react';
 
 export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any>) => {
@@ -30,6 +31,30 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
   };
 
   const titleFontSize = nodeData.customFontSize ? `${nodeData.customFontSize}px` : undefined;
+
+  const {
+    containerRef: titleSlotRef,
+    textRef: titleTextRef,
+    maxLines: titleMaxLines
+  } = useAdaptiveSingleTextClamp([
+    nodeData.title,
+    nodeData.customFontSize,
+    isTitleOnly,
+    qc?.inspectionCriteria,
+    qc?.evidenceRequired
+  ]);
+
+  const {
+    containerRef: criteriaSlotRef,
+    textRef: criteriaTextRef,
+    maxLines: criteriaMaxLines
+  } = useAdaptiveSingleTextClamp([
+    qc?.inspectionCriteria,
+    qc?.evidenceRequired,
+    nodeData.title,
+    nodeData.customFontSize,
+    isTitleOnly
+  ]);
 
   return (
     <div
@@ -87,38 +112,53 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
         </div>
 
         {/* Body */}
-        <div className="p-2.5 flex-1 flex flex-col justify-between overflow-hidden">
-          <div className="overflow-hidden">
-            <h4
-              style={{ fontSize: titleFontSize, color: resolved.titleColor }}
-              className={`text-xs font-semibold leading-snug mb-1 whitespace-normal break-words ${
-                isTitleOnly ? 'line-clamp-3 overflow-hidden text-ellipsis' : ''
-              }`}
+        <div className="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
+          <div
+            ref={titleSlotRef}
+            className={!isTitleOnly && qc?.inspectionCriteria ? 'shrink-0 max-h-[45%] overflow-hidden' : 'flex-1 min-h-0 overflow-hidden'}
+          >
+            <div
+              ref={titleTextRef}
+              title={nodeData.title || undefined}
+              style={getLineClampStyle(
+                isTitleOnly ? Math.min(3, titleMaxLines ?? 3) : titleMaxLines,
+                { fontSize: titleFontSize, color: resolved.titleColor }
+              )}
+              className="text-xs font-semibold leading-snug mb-0.5 whitespace-normal break-words"
             >
               {nodeData.title}
-            </h4>
+            </div>
           </div>
-          
+
           {!isTitleOnly && (
-            <div className="overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col justify-end overflow-hidden">
               {qc?.inspectionCriteria && (
                 <div
                   style={{ backgroundColor: contrast.subtleBg, borderColor: contrast.borderColor }}
-                  className="mt-1 p-1.5 rounded border text-[10px] leading-relaxed overflow-hidden"
+                  className="flex-1 min-h-0 flex flex-col mt-0.5 p-1.5 rounded border text-[10px] leading-relaxed overflow-hidden"
                 >
                   <div
                     style={nodeData.customDescriptionTextColor || nodeData.customTextColor ? { color: resolved.descriptionColor } : undefined}
-                    className="font-medium text-fuchsia-800 dark:text-fuchsia-400 flex items-center mb-0.5 truncate"
+                    className="font-medium text-fuchsia-800 dark:text-fuchsia-400 flex items-center mb-0.5 truncate shrink-0"
                   >
                     <CheckCircle2 className="w-2.5 h-2.5 mr-1 shrink-0" />
                     <span className="truncate">Criterio de Aceptación:</span>
                   </div>
-                  <p style={{ color: resolved.descriptionColor }} className="whitespace-normal break-words">{qc.inspectionCriteria}</p>
+                  <div ref={criteriaSlotRef} className="flex-1 min-h-0 overflow-hidden">
+                    <div
+                      ref={criteriaTextRef}
+                      title={qc.inspectionCriteria}
+                      style={getLineClampStyle(criteriaMaxLines, { color: resolved.descriptionColor })}
+                      className="whitespace-normal break-words"
+                    >
+                      {qc.inspectionCriteria}
+                    </div>
+                  </div>
                 </div>
               )}
 
               {qc?.evidenceRequired && (
-                <div style={{ color: resolved.metaColor }} className="mt-1 flex items-center text-[9px] truncate">
+                <div style={{ color: resolved.metaColor }} className="mt-1 flex items-center text-[9px] truncate shrink-0">
                   <AlertOctagon
                     style={nodeData.customMetaTextColor || nodeData.customTextColor ? { color: resolved.metaColor } : undefined}
                     className="w-2.5 h-2.5 text-fuchsia-800 dark:text-fuchsia-400 mr-1 shrink-0"

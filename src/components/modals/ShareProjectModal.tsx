@@ -4,7 +4,9 @@ import {
   Check,
   Clock,
   Copy,
+  ExternalLink,
   Eye,
+  EyeOff,
   Link2,
   Loader2,
   Lock,
@@ -93,6 +95,10 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
 
   const [createdLink, setCreatedLink] = useState<{ id: string; url: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [revealedUrls, setRevealedUrls] = useState<Record<string, string>>({});
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
+  const [revealingId, setRevealingId] = useState<string | null>(null);
+  const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const confirmBoxRef = useRef<HTMLDivElement>(null);
 
@@ -128,6 +134,13 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
     setExpiresInDays(30);
     setLinks([]);
     setFrozenVersions([]);
+    setIsOpenReset: {
+      /* reset state moved cleanly inline */
+    }
+    setRevealedUrls({});
+    setExpandedRowIds({});
+    setRevealingId(null);
+    setCopiedRowId(null);
     void loadLinks();
   }, [isOpen, project, loadLinks]);
 
@@ -193,6 +206,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
       });
       const fullUrl = `${window.location.origin}${res.sharePath}`;
       setCreatedLink({ id: res.link.id, url: fullUrl });
+      setRevealedUrls((prev) => ({ ...prev, [res.link.id]: fullUrl }));
       setLinks((prev) => [res.link, ...prev]);
     } catch (err) {
       setActionError(apiErrorMessage(err, 'No se pudo generar el link de visualización.'));
@@ -201,14 +215,13 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
     }
   };
 
-  const handleCopy = async () => {
-    if (!createdLink) return;
+  const copyTextToClipboard = async (text: string): Promise<boolean> => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(createdLink.url);
+        await navigator.clipboard.writeText(text);
       } else {
         const ta = document.createElement('textarea');
-        ta.value = createdLink.url;
+        ta.value = text;
         ta.style.position = 'fixed';
         ta.style.opacity = '0';
         document.body.appendChild(ta);
@@ -216,10 +229,58 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      return true;
     } catch {
       setActionError('No se pudo copiar automáticamente. Seleccioná y copiá el link manualmente.');
+      return false;
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!createdLink) return;
+    if (await copyTextToClipboard(createdLink.url)) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  const resolveLinkUrl = async (linkId: string): Promise<string | null> => {
+    if (!project) return null;
+    if (revealedUrls[linkId]) return revealedUrls[linkId];
+    setRevealingId(linkId);
+    setActionError(null);
+    try {
+      const res = await ShareLinkService.getLinkUrl(project.fileName, linkId);
+      const fullUrl = `${window.location.origin}${res.sharePath}`;
+      setRevealedUrls((prev) => ({ ...prev, [linkId]: fullUrl }));
+      return fullUrl;
+    } catch (err) {
+      setActionError(apiErrorMessage(err, 'No se pudo consultar el link guardado.'));
+      return null;
+    } finally {
+      setRevealingId(null);
+    }
+  };
+
+  const handleToggleRevealRow = async (linkId: string) => {
+    if (expandedRowIds[linkId]) {
+      setExpandedRowIds((prev) => ({ ...prev, [linkId]: false }));
+      return;
+    }
+    const url = await resolveLinkUrl(linkId);
+    if (url) {
+      setExpandedRowIds((prev) => ({ ...prev, [linkId]: true }));
+    }
+  };
+
+  const handleCopyRowLink = async (linkId: string) => {
+    const url = await resolveLinkUrl(linkId);
+    if (!url) return;
+    if (await copyTextToClipboard(url)) {
+      setCopiedRowId(linkId);
+      window.setTimeout(() => {
+        setCopiedRowId((curr) => (curr === linkId ? null : curr));
+      }, 2500);
     }
   };
 
@@ -348,7 +409,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
                 Cualquier persona con este link puede ver el proyecto, sin iniciar sesión.
               </p>
               <p className="text-[11px] text-theme-text-muted">
-                Por seguridad, el link completo se muestra una sola vez porque solo guardamos su hash. Si lo perdés, creá otro.
+                El propietario y administradores pueden volver a consultar y copiar este link desde «Links creados».
               </p>
             </div>
           )}
@@ -514,6 +575,10 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
               <div className="space-y-2">
                 {links.map((item) => {
                   const isConfirming = pendingRevokeId === item.id;
+                  const rowUrl = revealedUrls[item.id];
+                  const isRowExpanded = Boolean(expandedRowIds[item.id] && rowUrl);
+                  const isRowRevealing = revealingId === item.id;
+                  const isRowCopied = copiedRowId === item.id;
                   return (
                     <div
                       key={item.id}
@@ -536,20 +601,89 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({ isOpen, on
                               <span>Vence: {formatExpiryLabel(item.expiresAt)}</span>
                             </span>
                           </div>
+                          {item.status === 'ACTIVE' && !item.canReveal && (
+                            <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-snug pt-0.5">
+                              Link anterior sin copia cifrada: por seguridad solo se guardó su hash. Si lo perdiste, revocalo y creá uno nuevo.
+                            </p>
+                          )}
                         </div>
 
                         {item.status === 'ACTIVE' && !isConfirming && (
-                          <button
-                            type="button"
-                            disabled={revokingId === item.id}
-                            onClick={() => setPendingRevokeId(item.id)}
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Revocar</span>
-                          </button>
+                          <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+                            {item.canReveal && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isRowRevealing}
+                                  onClick={() => void handleToggleRevealRow(item.id)}
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-hover text-theme-text text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                                  title={isRowExpanded ? 'Ocultar link' : 'Consultar URL del link compartido'}
+                                >
+                                  {isRowRevealing ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : isRowExpanded ? (
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>{isRowExpanded ? 'Ocultar' : 'Ver link'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRowRevealing}
+                                  onClick={() => void handleCopyRowLink(item.id)}
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                                  title="Copiar link al portapapeles"
+                                >
+                                  {isRowCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                  <span>{isRowCopied ? '¡Copiado!' : 'Copiar'}</span>
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              disabled={revokingId === item.id}
+                              onClick={() => setPendingRevokeId(item.id)}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Revocar</span>
+                            </button>
+                          </div>
                         )}
                       </div>
+
+                      {item.status === 'ACTIVE' && isRowExpanded && rowUrl && (
+                        <div className="p-2.5 rounded-lg bg-theme-surface border border-theme-border flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                          <input
+                            type="text"
+                            readOnly
+                            value={rowUrl}
+                            onFocus={(e) => e.currentTarget.select()}
+                            aria-label="URL del link compartido"
+                            className="flex-1 px-2.5 py-1.5 rounded-md bg-theme-surface-subtle border border-theme-border text-[11px] font-mono text-theme-text select-all min-w-0"
+                          />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyRowLink(item.id)}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                            >
+                              {isRowCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                              <span>{isRowCopied ? '¡Copiado!' : 'Copiar'}</span>
+                            </button>
+                            <a
+                              href={rowUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold whitespace-nowrap"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              <span>Abrir</span>
+                            </a>
+                          </div>
+                        </div>
+                      )}
 
                       {item.status === 'ACTIVE' && isConfirming && (
                         <div

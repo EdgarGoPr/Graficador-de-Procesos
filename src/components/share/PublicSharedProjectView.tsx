@@ -203,13 +203,28 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
     [onEnterSubProcess, onLeaveSubProcess, subProcessPath.length]
   );
 
+  const handleOpenSubProcessById = useCallback(
+    (nodeId: string) => {
+      const target = activeGraph.nodes.find((n) => n.id === nodeId);
+      if (target) onEnterSubProcess(target);
+    },
+    [activeGraph.nodes, onEnterSubProcess]
+  );
+
   const handleFitView = useCallback(() => {
     fitView({ padding: 0.12, duration: 250 });
   }, [fitView]);
 
   return (
     <div className="relative flex-1 h-full w-full overflow-hidden">
-      <ExportRenderContext.Provider value={{ isExport: true, edgeStyle: project.edgeStyle, isDark }}>
+      <ExportRenderContext.Provider
+        value={{
+          isExport: true,
+          edgeStyle: project.edgeStyle,
+          isDark,
+          onOpenSubProcess: handleOpenSubProcessById
+        }}
+      >
         <ReactFlow
           nodes={sortedNodes}
           edges={edges}

@@ -1815,6 +1815,33 @@ function generateExcel() {
       criteriosAceptacion: '1. server/shareAllowlist.ts serializa recursivamente subProcessCanvas y compressedSnapshot (tope 6 niveles) usando el allowlist estricto sin filtrar links externos, correos, IDs ni secretos.\n2. src/utils/sharedSubProcess.ts resuelve nodos y conexiones por nivel (raíz y anidados).\n3. PublicSharedProjectView permite entrar por doble clic en SubProcess (o botón Abrir subproceso en móvil), subir por doble clic en EndEvent o barra de migas con botón Volver y ajusta fitView en cada nivel.\n4. Validado en tests/share-links.test.ts y tests-client/sharedSubProcess.test.ts (V 03.18.00).',
       fechaImplementacion: '2026-12-28',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-203',
+      modulo: 'Links Compartidos — Consulta Posterior de Links ya Creados',
+      titulo: 'Cifrado AES-256-GCM en BD y consulta/copia/apertura bajo demanda en ShareProjectModal',
+      historiaUsuario: 'Como propietario o Administrador de un proyecto, quiero poder volver a ver, copiar y abrir un link compartido activo desde Links creados sin tener que revocarlo y generar otro.',
+      criteriosAceptacion: '1. Migración 011 agrega token_encrypted NULL sin afectar proyectos ni links heredados.\n2. POST /share-links guarda token_encrypted (AES-256-GCM) además de token_hash.\n3. GET /share-links/:linkId/url solo accesible a propietario y ADMIN valida estado activo, audita PROJECT_SHARE_LINK_REVEALED y devuelve sharePath.\n4. ShareProjectModal muestra Ver link / Copiar / Abrir en links nuevos y aviso honesto en links previos sin copia cifrada (V 03.19.00).',
+      fechaImplementacion: '2026-12-28',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-204',
+      modulo: 'Links Compartidos — Marcador [+] en Subprocesos Públicos',
+      titulo: 'Renderizado e interacción del botón [+] debajo de tarjetas de subproceso en /compartido/<token>',
+      historiaUsuario: 'Como lector de un link compartido, quiero ver y pulsar el signo [+] debajo de cada subproceso navegable al igual que en el lienzo de trabajo para entrar a su diagrama interno.',
+      criteriosAceptacion: '1. ExportRenderContext propaga onOpenSubProcess en PublicSharedProjectView.\n2. SubProcessNode renderiza el botón [+] únicamente en lienzo interactivo y vista pública cuando existe diagrama interno, manteniéndolo oculto en exportaciones PNG/PDF (V 03.19.00).',
+      fechaImplementacion: '2026-12-28',
+      estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-205',
+      modulo: 'Tarjetas BPMN — Truncado Adaptativo por Líneas Completas',
+      titulo: 'Cálculo dinámico de líneas disponibles con tres puntos (...) sin cortar textos a la mitad en lienzo y vista pública',
+      historiaUsuario: 'Como modelador y lector de diagramas, quiero que las tarjetas muestren todas las líneas de texto completas para las que haya espacio real y terminen con tres puntos (...) cuando no entren completas.',
+      criteriosAceptacion: '1. computeAdaptiveLineClamps y useAdaptiveNodeTextClamp miden la altura útil libre sin invadir cabeceras ni pies ni recalcular en exceso.\n2. TaskNode, SubProcessNode, QualityCheckpointNode y StickyNoteNode (solo lectura) evitan cortes verticales a mitad de línea y recalculan al redimensionar con NodeResizer.\n3. Validado en tests-client/adaptiveLineClamp.test.ts (V 03.19.00).',
+      fechaImplementacion: '2026-12-28',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

@@ -17,6 +17,8 @@ export interface ServerConfig {
   geminiApiKey: string | null;
   /** Clave (32 bytes) para cifrar los secretos TOTP en la base. Opcional. */
   totpEncryptionKey: Uint8Array | null;
+  /** Clave (32 bytes) para cifrar en reposo los tokens de links compartidos. */
+  shareLinkEncryptionKey?: Uint8Array | null;
 }
 
 export class ConfigError extends Error {}
@@ -24,6 +26,20 @@ export class ConfigError extends Error {}
 /** Deriva 32 bytes de cualquier texto (se recomienda 32+ caracteres aleatorios). */
 function deriveKey(text: string): Uint8Array {
   return new Uint8Array(createHash('sha256').update(text, 'utf8').digest());
+}
+
+/**
+ * Resuelve la clave AES-256-GCM usada para cifrar/descifrar tokens de links compartidos.
+ * Si no se configuró SHARE_LINK_ENCRYPTION_KEY, deriva de forma separada por dominio desde SESSION_SECRET.
+ */
+export function resolveShareLinkEncryptionKey(
+  config: Pick<ServerConfig, 'sessionSecret' | 'shareLinkEncryptionKey'>
+): Uint8Array {
+  if (config.shareLinkEncryptionKey && config.shareLinkEncryptionKey.length === 32) {
+    return config.shareLinkEncryptionKey;
+  }
+  const secretText = Buffer.from(config.sessionSecret).toString('utf8');
+  return deriveKey(`processtudio:share-link-token:v1:${secretText}`);
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
@@ -77,6 +93,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       if (!raw) return null;
       if (raw.length < 32) throw new ConfigError('TOTP_ENCRYPTION_KEY debe tener al menos 32 caracteres.');
       return deriveKey(raw);
+    })(),
+    shareLinkEncryptionKey: (() => {
+      const raw = (env.SHARE_LINK_ENCRYPTION_KEY || '').trim();
+      if (raw) {
+        if (raw.length < 32) throw new ConfigError('SHARE_LINK_ENCRYPTION_KEY debe tener al menos 32 caracteres.');
+        return deriveKey(raw);
+      }
+      return deriveKey(`processtudio:share-link-token:v1:${secret}`);
     })()
   };
 }

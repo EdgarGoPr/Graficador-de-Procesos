@@ -1,5 +1,20 @@
 # CHANGELOG – ProcesStudio
 
+## 3.19.0 – Consulta de Links Compartidos ya Creados, Marcador `[+]` en Subprocesos Públicos y Truncado Adaptativo con `...` (2026-12-28) · `PST-203`, `PST-204`, `PST-205`
+
+Rama: `main`. **Requiere aplicar migración SQL idempotente [`db/migrations/011_project_share_links_token_encrypted.sql`](db/migrations/011_project_share_links_token_encrypted.sql) en Neon (`neondb_owner`).** Incremento **MINOR** retrocompatible (`feat`).
+
+**Qué cambió**
+- **Consulta posterior de links compartidos (`PST-203` · `db/migrations/011_project_share_links_token_encrypted.sql`, `server/config.ts`, `server/routes/shareLinks.ts`, `src/services/shareLinkService.ts`, `src/components/modals/ShareProjectModal.tsx`):**
+  - Almacena `token_encrypted` cifrado con **AES-256-GCM** (`enc:v1:...`, nunca en texto plano) usando clave derivada de `SESSION_SECRET` / `SHARE_LINK_ENCRYPTION_KEY`.
+  - Nuevo endpoint `GET /api/projects/:fileName/share-links/:linkId/url` (propietario y `ADMIN`, con registro de auditoría `PROJECT_SHARE_LINK_REVEALED`).
+  - En **Links creados**, los links activos cifrados muestran botones **Ver link** (despliega URL completa + **Abrir** + **Copiar**) y **Copiar** directo; los links previos que solo guardaron `token_hash` muestran aviso claro invitando a revocar y regenerar si se perdió la URL.
+- **Marcador BPMN `[+]` en Subprocesos dentro de `/compartido/<token>` (`PST-204` · `ExportRenderContext.ts`, `PublicSharedProjectView.tsx`, `SubProcessNode.tsx`):**
+  - Propaga `onOpenSubProcess` en `ExportRenderContext` dentro de la vista pública para renderizar el botón **`[+]`** debajo de cada subproceso navegable (manteniéndolo oculto en exportaciones PNG/PDF y sin habilitar handles ni edición).
+- **Truncado adaptativo por líneas completas + tres puntos `...` (`PST-205` · `src/utils/adaptiveLineClamp.ts`, `src/hooks/useAdaptiveNodeTextClamp.ts`, `TaskNode.tsx`, `SubProcessNode.tsx`, `QualityCheckpointNode.tsx`, `StickyNoteNode.tsx`):**
+  - Mide en vivo mediante `useLayoutEffect` y `ResizeObserver` cuántas líneas completas de título y descripción caben en el espacio real entre cabecera y pie de la tarjeta (sin invadir badges ni cortar letras horizontalmente a mitad de renglón), aplicando `-webkit-line-clamp` exacto + `...` únicamente cuando el texto supera la altura disponible.
+- **Pruebas:** nuevos casos en `tests/share-links.test.ts` (cifrado en reposo, permisos, auditoría y links heredados) y `tests-client/adaptiveLineClamp.test.ts`.
+
 ## 3.18.0 – Visualización Multinivel de Subprocesos por Doble Clic en Links Compartidos (2026-12-28) · `PST-202`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** retrocompatible (`feat`: nueva capacidad en vista pública de links compartidos `/compartido/<token>`).

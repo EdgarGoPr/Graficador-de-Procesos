@@ -47,6 +47,7 @@ export interface ShareLinkSummary {
   expiresAt: string | null;
   revokedAt: string | null;
   status: ShareLinkStatus;
+  canReveal?: boolean;
 }
 
 export interface FrozenVersionOption {
@@ -148,6 +149,13 @@ export const ShareLinkService = {
 
   async revokeLink(fileName: string, linkId: string): Promise<{ ok: true; id: string; revokedAt: string | null }> {
     return api('DELETE', `/projects/${encodeSegment(fileName)}/share-links/${encodeSegment(linkId)}`);
+  },
+
+  async getLinkUrl(fileName: string, linkId: string): Promise<{ ok: true; id: string; sharePath: string }> {
+    return api<{ ok: true; id: string; sharePath: string }>(
+      'GET',
+      `/projects/${encodeSegment(fileName)}/share-links/${encodeSegment(linkId)}/url`
+    );
   },
 
   /**

@@ -2,6 +2,7 @@ import React from 'react';
 import { NodeProps, Handle, Position, NodeResizer, useNodes } from '@xyflow/react';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsExportRender } from '../../export/ExportRenderContext';
+import { getLineClampStyle, useAdaptiveSingleTextClamp } from '../../../hooks/useAdaptiveNodeTextClamp';
 import { BpmnNodeData } from '../../../types/process';
 import { Lock, Pin, User, Link2 } from 'lucide-react';
 
@@ -26,6 +27,12 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
   const metaColor = noteData.customMetaTextColor || noteData.customTextColor || colorScheme.text;
   const idColor = noteData.customHeaderTextColor || noteData.customTextColor || colorScheme.text;
   const titleFontSize = noteData.customFontSize ? `${noteData.customFontSize}px` : undefined;
+
+  const {
+    containerRef: bodySlotRef,
+    textRef: bodyTextRef,
+    maxLines: bodyMaxLines
+  } = useAdaptiveSingleTextClamp([data?.description, isExportRender]);
 
   // Resolve related card and inherit its Responsible field
   const relatedNode = data?.relatedNodeId ? nodes.find((n) => n.id === data.relatedNodeId) : null;
@@ -134,11 +141,15 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
 
       {/* Body Textarea / Read-Only Text */}
       {isExportRender ? (
-        <div
-          className="w-full flex-1 text-xs leading-relaxed whitespace-pre-wrap break-words overflow-hidden"
-          style={{ color: bodyColor, minHeight: '40px' }}
-        >
-          {data?.description || ''}
+        <div ref={bodySlotRef} className="w-full flex-1 min-h-0 overflow-hidden" style={{ minHeight: '40px' }}>
+          <div
+            ref={bodyTextRef}
+            title={data?.description || undefined}
+            className="w-full text-xs leading-relaxed whitespace-pre-wrap break-words"
+            style={getLineClampStyle(bodyMaxLines, { color: bodyColor })}
+          >
+            {data?.description || ''}
+          </div>
         </div>
       ) : (
         <textarea

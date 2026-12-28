@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { actorOf, writeAudit } from '../audit.js';
 import { canManageProject, requireProjectPermission, requireUser } from '../authz.js';
-import { sha256Hex } from '../crypto.js';
+import { resolveShareLinkEncryptionKey } from '../config.js';
+import { decryptSecret, encryptSecret, isEncryptedSecret, safeEqualHex, sha256Hex } from '../crypto.js';
 import {
   badRequest,
   forbidden,
@@ -39,9 +40,11 @@ function logShareLinkServerError(operation: string, err: unknown, extra: Record<
   const hint =
     pgCode === '42P01'
       ? 'Falta aplicar db/migrations/010_project_share_links.sql en PostgreSQL (neondb_owner).'
-      : pgCode === '42501'
-        ? 'Faltan permisos GRANT sobre project_share_links para el rol processtudio_app.'
-        : undefined;
+      : pgCode === '42703'
+        ? 'Falta aplicar db/migrations/011_project_share_links_token_encrypted.sql en PostgreSQL (neondb_owner).'
+        : pgCode === '42501'
+          ? 'Faltan permisos GRANT sobre project_share_links para el rol processtudio_app.'
+          : undefined;
   console.error('[share-links] Error de servidor:', {
     operation,
     ...(pgCode ? { pgCode } : {}),
@@ -81,7 +84,8 @@ function mapLinkRow(
     createdAt: toIso(r.created_at),
     expiresAt,
     revokedAt,
-    status
+    status,
+    canReveal: status === 'ACTIVE' && Boolean(r.token_encrypted)
   };
 }
 
@@ -104,7 +108,7 @@ export function registerShareLinkRoutes(router: Router): void {
     try {
       [linkRows, versionRows] = await Promise.all([
         ctx.db.query(
-          `SELECT id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at
+          `SELECT id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at, token_encrypted
              FROM project_share_links
             WHERE project_id::text = $1
             ORDER BY created_at DESC
@@ -192,6 +196,7 @@ export function registerShareLinkRoutes(router: Router): void {
 
     const token = generateShareToken();
     const tokenHash = sha256Hex(token);
+    const tokenEncrypted = encryptSecret(resolveShareLinkEncryptionKey(ctx.config), token);
     const nowMs = ctx.now();
     const createdAtIso = new Date(nowMs).toISOString();
     const expiresAtIso =
@@ -201,12 +206,12 @@ export function registerShareLinkRoutes(router: Router): void {
     try {
       inserted = await ctx.db.query(
         `INSERT INTO project_share_links (
-           project_id, share_mode, target_file_name, target_version, token_hash,
+           project_id, share_mode, target_file_name, target_version, token_hash, token_encrypted,
            created_by_user_id, created_at, expires_at
          )
-         VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, $7::timestamptz, $8::timestamptz)
-         RETURNING id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at`,
-        [projectId, shareMode, targetFileName, targetVersion, tokenHash, user.id, createdAtIso, expiresAtIso]
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::uuid, $8::timestamptz, $9::timestamptz)
+         RETURNING id::text AS id, share_mode, target_file_name, target_version, created_at, expires_at, revoked_at, token_encrypted`,
+        [projectId, shareMode, targetFileName, targetVersion, tokenHash, tokenEncrypted, user.id, createdAtIso, expiresAtIso]
       );
     } catch (err) {
       logShareLinkServerError('POST /projects/:fileName/share-links', err, { projectId, shareMode });
@@ -229,6 +234,97 @@ export function registerShareLinkRoutes(router: Router): void {
       sharePath: `/compartido/${token}`,
       link: mapLinkRow(row, nowMs, activeFrozenSet, true)
     });
+  });
+
+  /**
+   * Consulta y descifra la URL de un link compartido activo ya creado.
+   * Restringido al propietario del proyecto y a ADMIN.
+   */
+  router.add('GET', '/projects/:fileName/share-links/:linkId/url', async (ctx, p) => {
+    const user = await requireUser(ctx);
+    const fileName = requireFileName(p.fileName);
+    const linkId = requireUuid(p.linkId, 'linkId');
+    const access = await requireProjectPermission(ctx, user, fileName, 'READ_ONLY');
+    if (!canManageProject(user, access)) {
+      throw forbidden('Solo el propietario del proyecto o un Administrador pueden consultar links compartidos.');
+    }
+    const projectId = access.projectId as string;
+
+    let rows: Array<{
+      id: string;
+      share_mode: ShareMode;
+      target_file_name: string | null;
+      token_hash: string;
+      token_encrypted: string | null;
+      expires_at: unknown;
+      revoked_at: unknown;
+    }>;
+    try {
+      rows = await ctx.db.query(
+        `SELECT id::text AS id, share_mode, target_file_name, token_hash, token_encrypted, expires_at, revoked_at
+           FROM project_share_links
+          WHERE id::text = $1 AND project_id::text = $2
+          LIMIT 1`,
+        [linkId, projectId]
+      );
+    } catch (err) {
+      logShareLinkServerError('GET /projects/:fileName/share-links/:linkId/url', err, { projectId, linkId });
+      throw err;
+    }
+
+    const row = rows[0];
+    if (!row || row.revoked_at !== null) {
+      throw notFound('El link ya no está disponible.');
+    }
+    if (row.expires_at !== null) {
+      const expIso = toIso(row.expires_at);
+      if (!expIso || new Date(expIso).getTime() <= ctx.now()) {
+        throw notFound('El link está vencido y ya no puede consultarse.');
+      }
+    }
+
+    const targetExists =
+      row.share_mode === 'FROZEN'
+        ? row.target_file_name
+          ? await ctx.db.query(
+              `SELECT 1 FROM process_projects WHERE project_id::text = $1 AND file_name = $2 LIMIT 1`,
+              [projectId, row.target_file_name]
+            )
+          : []
+        : await ctx.db.query(
+            `SELECT 1 FROM process_projects WHERE project_id::text = $1 LIMIT 1`,
+            [projectId]
+          );
+    if (targetExists.length === 0) {
+      throw notFound('La versión asociada a este link ya no existe.');
+    }
+
+    if (!row.token_encrypted || !isEncryptedSecret(row.token_encrypted)) {
+      throw badRequest(
+        'Este link se creó antes de habilitar el guardado cifrado. Si no lo tenés copiado, revocalo y creá uno nuevo.'
+      );
+    }
+
+    let plainToken: string;
+    try {
+      plainToken = decryptSecret(resolveShareLinkEncryptionKey(ctx.config), row.token_encrypted);
+    } catch {
+      throw badRequest('No se pudo descifrar el link guardado. Revocalo y creá uno nuevo.');
+    }
+    if (!safeEqualHex(sha256Hex(plainToken), row.token_hash)) {
+      throw badRequest('El link cifrado no coincide con el registro actual. Revocalo y creá uno nuevo.');
+    }
+
+    await writeAudit(ctx, actorOf(user), 'PROJECT_SHARE_LINK_REVEALED', fileName, {
+      projectId,
+      linkId
+    });
+
+    return {
+      ok: true,
+      id: linkId,
+      sharePath: `/compartido/${plainToken}`
+    };
   });
 
   /**

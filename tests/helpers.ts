@@ -23,7 +23,8 @@ export const MIGRATIONS = [
   '007_org_charts.sql',
   '008_org_chart_governance.sql',
   '009_org_chart_fixes.sql',
-  '010_project_share_links.sql'
+  '010_project_share_links.sql',
+  '011_project_share_links_token_encrypted.sql'
 ];
 
 export const IDS = {

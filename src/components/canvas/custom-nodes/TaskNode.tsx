@@ -5,6 +5,7 @@ import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useIsDarkTheme } from '../../../store/useUiStore';
+import { getLineClampStyle, useAdaptiveNodeTextClamp } from '../../../hooks/useAdaptiveNodeTextClamp';
 import { User, Cpu, Wrench, Clock, AlertTriangle, ShieldCheck, ExternalLink } from 'lucide-react';
 
 export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
@@ -55,6 +56,19 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
 
   const titleFontSize = nodeData.customFontSize ? `${nodeData.customFontSize}px` : undefined;
   const descFontSize = nodeData.customFontSize ? `${Math.max(9, nodeData.customFontSize - 2)}px` : undefined;
+
+  const { containerRef, titleRef, descRef, clamps } = useAdaptiveNodeTextClamp([
+    nodeData.title,
+    nodeData.description,
+    nodeData.customFontSize,
+    isTitleOnly,
+    isVertical,
+    nodeData.itSystem,
+    nodeData.responsible,
+    nodeData.slaDuration?.value,
+    hasRisks,
+    hasQuality
+  ]);
 
   return (
     <div
@@ -135,21 +149,29 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
         </div>
 
         {/* Body */}
-        <div className="p-2.5 flex-1 flex flex-col justify-between overflow-hidden">
-          <div className="overflow-hidden">
+        <div className="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
+          <div ref={containerRef} className="flex-1 min-h-0 overflow-hidden">
             <h4
-              style={{ fontSize: titleFontSize, color: resolved.titleColor }}
-              className={`text-xs font-semibold leading-snug mb-1 whitespace-normal break-words ${
-                isTitleOnly ? 'line-clamp-3 overflow-hidden text-ellipsis' : ''
-              }`}
+              ref={titleRef}
+              title={nodeData.title || undefined}
+              style={getLineClampStyle(
+                isTitleOnly ? Math.min(3, clamps.titleMaxLines ?? 3) : clamps.titleMaxLines,
+                { fontSize: titleFontSize, color: resolved.titleColor }
+              )}
+              className="text-xs font-semibold leading-snug mb-1 whitespace-normal break-words"
             >
               {nodeData.title ? nodeData.title : <span style={{ opacity: 0.5 }} className="italic font-normal">Sin título</span>}
             </h4>
 
             {!isTitleOnly && nodeData.description && (
               <p
-                style={{ fontSize: descFontSize, color: resolved.descriptionColor }}
-                className="text-[11px] leading-relaxed mb-2 whitespace-normal break-words"
+                ref={descRef}
+                title={nodeData.description}
+                style={getLineClampStyle(clamps.descMaxLines, {
+                  fontSize: descFontSize,
+                  color: resolved.descriptionColor
+                })}
+                className="text-[11px] leading-relaxed whitespace-normal break-words"
               >
                 {nodeData.description}
               </p>
@@ -158,7 +180,7 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
 
           {/* Details */}
           {!isTitleOnly && (
-            <div className="overflow-hidden">
+            <div className="overflow-hidden shrink-0">
               <div
                 style={{ borderColor: contrast.borderColor }}
                 className="space-y-1 pt-1.5 border-t text-[10px] overflow-hidden"
