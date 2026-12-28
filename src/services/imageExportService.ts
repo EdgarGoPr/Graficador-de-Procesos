@@ -612,7 +612,7 @@ ${markerDefs}
         const footerDividerY = y + h - 22;
 
         const titleCharsPerLine = Math.max(18, Math.floor(innerW / 6.4));
-        const titleMaxLines = h >= 115 ? 2 : 1;
+        const titleMaxLines = h >= 115 ? Math.min(4, Math.max(2, Math.floor((h - 54) / 14))) : 1;
         const titleLines = wrapText(rawTitle || 'Sin título', titleCharsPerLine, titleMaxLines);
         const titleSvg = titleLines
           .map(
@@ -624,7 +624,8 @@ ${markerDefs}
         const descStartY = y + 42 + titleLines.length * 14 + 3;
         const availDescBottom = (showFooter ? footerDividerY : y + h) - 6;
         const availDescH = availDescBottom - descStartY;
-        const maxDescLines = !isTitleOnly && availDescH >= 10 ? Math.min(4, Math.max(1, Math.floor(availDescH / 12))) : 0;
+        // Aprovechar todo el alto disponible en la tarjeta del Manual PDF (PST-206)
+        const maxDescLines = !isTitleOnly && availDescH >= 10 ? Math.max(1, Math.floor(availDescH / 12)) : 0;
         const descCharsPerLine = Math.max(22, Math.floor(innerW / 5.3));
         const descLines = maxDescLines > 0 ? wrapText(description, descCharsPerLine, maxDescLines) : [];
         const descSvg = descLines

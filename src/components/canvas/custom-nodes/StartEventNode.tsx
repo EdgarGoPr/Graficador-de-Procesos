@@ -4,11 +4,13 @@ import { BpmnNodeData } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { useIsDarkTheme } from '../../../store/useUiStore';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 import { Play } from 'lucide-react';
 
 export const StartEventNode = memo(({ data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
   const isTitleOnly = nodeData.displayMode === 'title_only';
+  const isExportRender = useIsExportRender();
 
   const opacity = nodeData.customBgOpacity ?? 95;
   const isDarkTheme = useIsDarkTheme();
@@ -58,7 +60,11 @@ export const StartEventNode = memo(({ data, selected }: NodeProps<any>) => {
       <Handle
         type="source"
         position={Position.Right}
-        className="!w-3.5 !h-3.5 !bg-teal-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] hover:scale-125 transition-transform z-40"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-3.5 !h-3.5 !bg-teal-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] transition-transform z-40 ${
+          isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+        }`}
       />
     </div>
   );

@@ -9,8 +9,8 @@ const EPSILON_PX = 0.5;
 
 /**
  * Calcula cuántas líneas completas de título y descripción caben dentro de la altura útil
- * de una tarjeta sin cortar caracteres a la mitad, aplicando truncado con tres puntos (`...`)
- * únicamente cuando el texto excede el espacio real disponible (PST-205).
+ * de una tarjeta en px CSS locales (independiente del zoom), aplicando truncado con `...`
+ * únicamente cuando tiene alto fijo (`hasExplicitHeight !== false`) y el texto supera el espacio disponible (PST-205 / PST-206).
  */
 export function computeAdaptiveLineClamps(params: {
   availableHeightPx: number;
@@ -20,7 +20,12 @@ export function computeAdaptiveLineClamps(params: {
   descLineHeightPx: number;
   hasDescription: boolean;
   titleBottomGapPx?: number;
+  hasExplicitHeight?: boolean;
 }): AdaptiveLineClampResult {
+  if (params.hasExplicitHeight === false) {
+    return { titleMaxLines: null, descMaxLines: null };
+  }
+
   const available = Math.max(0, params.availableHeightPx);
   const titleNatural = Math.max(0, params.titleNaturalHeightPx);
   const titleLine = Math.max(1, params.titleLineHeightPx);
@@ -65,13 +70,15 @@ export function computeAdaptiveLineClamps(params: {
 }
 
 /**
- * Helper para bloque único de texto (criterio de control, nota adhesiva en solo lectura, etc.).
+ * Helper para bloque único de texto (nota adhesiva en solo lectura, etc.).
  */
 export function computeSingleBlockMaxLines(params: {
   availableHeightPx: number;
   naturalHeightPx: number;
   lineHeightPx: number;
+  hasExplicitHeight?: boolean;
 }): number | null {
+  if (params.hasExplicitHeight === false) return null;
   const available = Math.max(0, params.availableHeightPx);
   const natural = Math.max(0, params.naturalHeightPx);
   const line = Math.max(1, params.lineHeightPx);

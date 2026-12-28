@@ -3,7 +3,7 @@ import { Handle, Position, NodeProps, NodeResizer, useStore } from '@xyflow/reac
 import { BpmnNodeData } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
-import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
+import { hasExplicitNodeHeight, hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { useAdaptiveNodeTextClamp, getLineClampStyle } from '../../../hooks/useAdaptiveNodeTextClamp';
@@ -13,6 +13,7 @@ import { Layers, ListOrdered, Plus, ExternalLink } from 'lucide-react';
 export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
   const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
+  const hasExplicitHeight = useStore((s) => hasExplicitNodeHeight(s.nodeLookup.get(id)));
   const { enterSubProcess } = useCanvasStore();
   const isExportRender = useIsExportRender();
   const exportOpenSubProcess = useExportOpenSubProcess();
@@ -45,13 +46,18 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const stepsCount = nodeData.subProcessSteps?.length || 0;
   const isTitleOnly = nodeData.displayMode === 'title_only';
 
-  const { containerRef, titleRef, descRef, clamps } = useAdaptiveNodeTextClamp([
-    nodeData.title,
-    nodeData.description,
-    nodeData.customFontSize,
-    isTitleOnly,
-    stepsCount
-  ]);
+  const { containerRef, titleRef, descRef, clamps, exportTexts } = useAdaptiveNodeTextClamp(
+    [
+      nodeData.title,
+      nodeData.description,
+      nodeData.customFontSize,
+      isTitleOnly,
+      stepsCount,
+      hasExplicitHeight
+    ],
+    hasExplicitHeight,
+    { title: nodeData.title, description: nodeData.description }
+  );
 
   const opacity = nodeData.customBgOpacity ?? 95;
   const isDarkTheme = useIsDarkTheme();
@@ -88,7 +94,7 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
       }`}
     >
       <NodeResizer
-        isVisible={selected}
+        isVisible={!isExportRender && selected}
         minWidth={isTitleOnly ? 160 : 210}
         minHeight={isTitleOnly ? 65 : 120}
         handleClassName="!w-3 !h-3 !bg-indigo-400 !border-2 !border-slate-900 !rounded-full shadow-lg hover:scale-125 transition-transform z-50 cursor-nwse-resize"
@@ -99,7 +105,11 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
       <Handle
         type="target"
         position={Position.Left}
-        className="!w-3.5 !h-3.5 !bg-indigo-400 !border-2 !border-slate-900 !rounded-full shadow-md !left-[-7px] hover:scale-125 transition-transform z-40"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-3.5 !h-3.5 !bg-indigo-400 !border-2 !border-slate-900 !rounded-full shadow-md !left-[-7px] transition-transform z-40 ${
+          isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+        }`}
       />
 
       {/* Inner Clipped Content Container */}
@@ -155,7 +165,7 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
               )}
               className="text-xs font-semibold leading-snug mb-1 group-hover:text-indigo-300 transition-colors whitespace-normal break-words cursor-pointer"
             >
-              {nodeData.title}
+              {exportTexts.title ?? nodeData.title}
             </h4>
             {!isTitleOnly && nodeData.description && (
               <p
@@ -167,7 +177,7 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
                 })}
                 className="text-[11px] leading-relaxed whitespace-normal break-words"
               >
-                {nodeData.description}
+                {exportTexts.description ?? nodeData.description}
               </p>
             )}
           </div>
@@ -207,7 +217,11 @@ export const SubProcessNode = memo(({ id, data, selected }: NodeProps<any>) => {
       <Handle
         type="source"
         position={Position.Right}
-        className="!w-3.5 !h-3.5 !bg-indigo-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] hover:scale-125 transition-transform z-40"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-3.5 !h-3.5 !bg-indigo-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] transition-transform z-40 ${
+          isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+        }`}
       />
     </div>
   );

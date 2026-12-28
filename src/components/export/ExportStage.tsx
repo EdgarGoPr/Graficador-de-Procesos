@@ -48,8 +48,8 @@ const ReadySignal: React.FC<{ containerRef: React.RefObject<HTMLDivElement>; nod
     (async () => {
       try {
         await waitForFontsSafe();
-        // Dos cuadros: el primero aplica las posiciones de los handles medidos,
-        // el segundo pinta conectores y etiquetas en su lugar final.
+        // Tres cuadros: re-medición tras carga de fuentes, aplicación de clamps/handles y pintado final.
+        await nextFrame();
         await nextFrame();
         await nextFrame();
         const viewport = containerRef.current?.querySelector<HTMLElement>('.react-flow__viewport');

@@ -1,5 +1,26 @@
 # CHANGELOG – ProcesStudio
 
+## 3.19.1 – Truncado Independiente del Zoom, Doble Clic Seguro en Fin, Handles Ocultos en Vista Pública y Descripción en Control de Calidad (2026-12-28) · `PST-206`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (`fix`).
+
+**Qué cambió**
+- **Truncado adaptativo independiente del zoom y sin colapso auto-alto (`src/utils/nodeSizing.ts`, `src/utils/adaptiveLineClamp.ts`, `src/hooks/useAdaptiveNodeTextClamp.ts`, `TaskNode.tsx`, `SubProcessNode.tsx`, `QualityCheckpointNode.tsx`, `StickyNoteNode.tsx`):**
+  - Se eliminó `getBoundingClientRect()` (escalado por el zoom de `.react-flow__viewport`) para medir todo en píxeles CSS locales (`clientHeight`, `offsetHeight`/`scrollHeight`, `ResizeObserver.contentRect` y `document.fonts.ready`).
+  - Se agregó `hasExplicitNodeHeight(node)` para que las tarjetas de alto automático muestren el texto completo sin realimentar ni achicar su altura.
+- **Doble clic seguro en Evento de Fin y Subproceso dentro de `/compartido/<token>` (`src/components/share/PublicSharedProjectView.tsx`):**
+  - Demora `250 ms` la apertura del panel lateral al hacer clic sobre `SubProcess` o `EndEvent` dentro de un subproceso y cancela ese timer ante doble clic, pulsación en `[+]`, clic en el fondo o desmontaje, evitando que `<aside>` tape el segundo clic cuando el nodo está a la derecha.
+- **Puntos de conexión (`<Handle>`) invisibles y no interactivos en vista pública (`TaskNode`, `SubProcessNode`, `QualityCheckpointNode`, `StartEventNode`, `EndEventNode`, `GatewayNode`, `TimerBoundaryNode`, `StickyNoteNode`):**
+  - Conservan su nodo en el DOM para el trazado de aristas, pero reciben `isConnectable={!isExportRender}` y `opacity: 0; pointer-events: none` cuando `useIsExportRender()` es verdadero, sin afectar el lienzo de trabajo.
+- **Descripción en Control de Calidad (`QualityCheckpointNode.tsx`):**
+  - Muestra `nodeData.description` debajo del título usando `useAdaptiveNodeTextClamp` sin invadir el pie de criterio/evidencia, y quita el tope `max-h-[45%]` que cortaba el título de `QCP-01`.
+- **Exportación PNG (`useAdaptiveNodeTextClamp.ts`, `ExportStage.tsx`):**
+  - Agrega 3.º frame de asentamiento tras fuentes en `ExportStage.tsx` y calcula truncado con `...` literal en modo exportación estática (`isExportRender && !exportOpenSubProcess`) para evitar que `<foreignObject>` de `html-to-image` omita el glifo sintético de `-webkit-line-clamp`.
+- **Mejoras UX (`src/services/imageExportService.ts`, `PublicSharedProjectView.tsx`, `SubProcessBreadcrumbs.tsx`):**
+  - En el diagrama vectorial del Manual PDF se eliminó el tope fijo `Math.min(4, ...)` para aprovechar todo el alto de tarjetas altas.
+  - La barra de migas de pan se desplaza horizontalmente de forma automática hasta el nivel activo (crítico en pantallas de `390 px` con 3+ niveles).
+- **Pruebas:** ampliación de `tests-client/adaptiveLineClamp.test.ts` (altos variables, títulos de 1 a 3 líneas, con/sin pie, tarjetas auto-alto, invarianza bajo zooms `0.25/0.5/1/2` y diagrama SVG del Manual PDF).
+
 ## 3.19.0 – Consulta de Links Compartidos ya Creados, Marcador `[+]` en Subprocesos Públicos y Truncado Adaptativo con `...` (2026-12-28) · `PST-203`, `PST-204`, `PST-205`
 
 Rama: `main`. **Requiere aplicar migración SQL idempotente [`db/migrations/011_project_share_links_token_encrypted.sql`](db/migrations/011_project_share_links_token_encrypted.sql) en Neon (`neondb_owner`).** Incremento **MINOR** retrocompatible (`feat`).

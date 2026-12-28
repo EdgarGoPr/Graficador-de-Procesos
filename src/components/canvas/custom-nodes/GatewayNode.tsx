@@ -4,12 +4,14 @@ import { BpmnNodeData, BPMN_NODE_TYPES } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
 import { useIsDarkTheme } from '../../../store/useUiStore';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 import { GitBranch, X, Plus } from 'lucide-react';
 
 export const GatewayNode = memo(({ data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
   const isExclusive = nodeData.nodeType === BPMN_NODE_TYPES.EXCLUSIVE_GATEWAY;
   const isTitleOnly = nodeData.displayMode === 'title_only';
+  const isExportRender = useIsExportRender();
 
   const opacity = nodeData.customBgOpacity ?? 95;
   const isDarkTheme = useIsDarkTheme();
@@ -59,14 +61,28 @@ export const GatewayNode = memo(({ data, selected }: NodeProps<any>) => {
         <Handle
           type="target"
           position={Position.Left}
-          className={`!w-3.5 !h-3.5 ${gwColor.handleBg} !border-2 !border-slate-900 !rounded-full shadow-md -rotate-45 hover:scale-125 transition-transform z-40`}
-          style={{ top: '50%', left: '-7px' }}
+          isConnectable={!isExportRender}
+          className={`!w-3.5 !h-3.5 ${gwColor.handleBg} !border-2 !border-slate-900 !rounded-full shadow-md -rotate-45 transition-transform z-40 ${
+            isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+          }`}
+          style={{
+            top: '50%',
+            left: '-7px',
+            ...(isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined)
+          }}
         />
         <Handle
           type="source"
           position={Position.Right}
-          className={`!w-3.5 !h-3.5 ${gwColor.handleBg} !border-2 !border-slate-900 !rounded-full shadow-md -rotate-45 hover:scale-125 transition-transform z-40`}
-          style={{ top: '50%', right: '-7px' }}
+          isConnectable={!isExportRender}
+          className={`!w-3.5 !h-3.5 ${gwColor.handleBg} !border-2 !border-slate-900 !rounded-full shadow-md -rotate-45 transition-transform z-40 ${
+            isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+          }`}
+          style={{
+            top: '50%',
+            right: '-7px',
+            ...(isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined)
+          }}
         />
 
         {/* Center Icon */}

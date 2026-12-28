@@ -1,8 +1,9 @@
 import React from 'react';
-import { NodeProps, Handle, Position, NodeResizer, useNodes } from '@xyflow/react';
+import { NodeProps, Handle, Position, NodeResizer, useNodes, useStore } from '@xyflow/react';
 import { useCanvasStore } from '../../../store/useCanvasStore';
 import { useIsExportRender } from '../../export/ExportRenderContext';
 import { getLineClampStyle, useAdaptiveSingleTextClamp } from '../../../hooks/useAdaptiveNodeTextClamp';
+import { hasExplicitNodeHeight } from '../../../utils/nodeSizing';
 import { BpmnNodeData } from '../../../types/process';
 import { Lock, Pin, User, Link2 } from 'lucide-react';
 
@@ -17,6 +18,7 @@ const STICKY_COLORS: Record<string, { bg: string; border: string; text: string; 
 export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
   const { updateNodeData } = useCanvasStore();
   const isExportRender = useIsExportRender();
+  const hasExplicitHeight = useStore((s) => hasExplicitNodeHeight(s.nodeLookup.get(id)));
   const nodes = useNodes();
   const noteData = (data || {}) as BpmnNodeData;
 
@@ -31,8 +33,13 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
   const {
     containerRef: bodySlotRef,
     textRef: bodyTextRef,
-    maxLines: bodyMaxLines
-  } = useAdaptiveSingleTextClamp([data?.description, isExportRender]);
+    maxLines: bodyMaxLines,
+    exportText: exportBodyText
+  } = useAdaptiveSingleTextClamp(
+    [data?.description, isExportRender, hasExplicitHeight],
+    hasExplicitHeight,
+    String(data?.description || '')
+  );
 
   // Resolve related card and inherit its Responsible field
   const relatedNode = data?.relatedNodeId ? nodes.find((n) => n.id === data.relatedNodeId) : null;
@@ -86,22 +93,38 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
       <Handle
         type="target"
         position={Position.Top}
-        className="!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 group-hover:!opacity-80 transition-opacity"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 transition-opacity ${
+          isExportRender ? '!pointer-events-none' : 'group-hover:!opacity-80'
+        }`}
       />
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 group-hover:!opacity-80 transition-opacity"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 transition-opacity ${
+          isExportRender ? '!pointer-events-none' : 'group-hover:!opacity-80'
+        }`}
       />
       <Handle
         type="target"
         position={Position.Left}
-        className="!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 group-hover:!opacity-80 transition-opacity"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 transition-opacity ${
+          isExportRender ? '!pointer-events-none' : 'group-hover:!opacity-80'
+        }`}
       />
       <Handle
         type="source"
         position={Position.Right}
-        className="!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 group-hover:!opacity-80 transition-opacity"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-2 !h-2 !bg-slate-400 !border-white !opacity-0 transition-opacity ${
+          isExportRender ? '!pointer-events-none' : 'group-hover:!opacity-80'
+        }`}
       />
 
       {/* Header */}
@@ -148,7 +171,7 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
             className="w-full text-xs leading-relaxed whitespace-pre-wrap break-words"
             style={getLineClampStyle(bodyMaxLines, { color: bodyColor })}
           >
-            {data?.description || ''}
+            {exportBodyText ?? (data?.description || '')}
           </div>
         </div>
       ) : (

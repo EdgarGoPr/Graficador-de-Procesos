@@ -3,14 +3,17 @@ import { Handle, Position, NodeProps, NodeResizer, useStore } from '@xyflow/reac
 import { BpmnNodeData } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
-import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
+import { hasExplicitNodeHeight, hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useIsDarkTheme } from '../../../store/useUiStore';
-import { getLineClampStyle, useAdaptiveSingleTextClamp } from '../../../hooks/useAdaptiveNodeTextClamp';
+import { getLineClampStyle, useAdaptiveNodeTextClamp } from '../../../hooks/useAdaptiveNodeTextClamp';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 import { ShieldCheck, CheckCircle2, AlertOctagon } from 'lucide-react';
 
 export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
   const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
+  const hasExplicitHeight = useStore((s) => hasExplicitNodeHeight(s.nodeLookup.get(id)));
+  const isExportRender = useIsExportRender();
   const qc = nodeData.qualityCheckpoint;
   const isTitleOnly = nodeData.displayMode === 'title_only';
 
@@ -31,30 +34,21 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
   };
 
   const titleFontSize = nodeData.customFontSize ? `${nodeData.customFontSize}px` : undefined;
+  const descFontSize = nodeData.customFontSize ? `${Math.max(9, nodeData.customFontSize - 2)}px` : undefined;
 
-  const {
-    containerRef: titleSlotRef,
-    textRef: titleTextRef,
-    maxLines: titleMaxLines
-  } = useAdaptiveSingleTextClamp([
-    nodeData.title,
-    nodeData.customFontSize,
-    isTitleOnly,
-    qc?.inspectionCriteria,
-    qc?.evidenceRequired
-  ]);
-
-  const {
-    containerRef: criteriaSlotRef,
-    textRef: criteriaTextRef,
-    maxLines: criteriaMaxLines
-  } = useAdaptiveSingleTextClamp([
-    qc?.inspectionCriteria,
-    qc?.evidenceRequired,
-    nodeData.title,
-    nodeData.customFontSize,
-    isTitleOnly
-  ]);
+  const { containerRef, titleRef, descRef, clamps, exportTexts } = useAdaptiveNodeTextClamp(
+    [
+      nodeData.title,
+      nodeData.description,
+      nodeData.customFontSize,
+      isTitleOnly,
+      qc?.inspectionCriteria,
+      qc?.evidenceRequired,
+      hasExplicitHeight
+    ],
+    hasExplicitHeight,
+    { title: nodeData.title, description: nodeData.description }
+  );
 
   return (
     <div
@@ -68,7 +62,7 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
       }`}
     >
       <NodeResizer
-        isVisible={selected}
+        isVisible={!isExportRender && selected}
         minWidth={isTitleOnly ? 150 : 190}
         minHeight={isTitleOnly ? 60 : 100}
         handleClassName="!w-3 !h-3 !bg-fuchsia-400 !border-2 !border-slate-900 !rounded-full shadow-lg hover:scale-125 transition-transform z-50 cursor-nwse-resize"
@@ -79,7 +73,11 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
       <Handle
         type="target"
         position={Position.Left}
-        className="!w-3.5 !h-3.5 !bg-fuchsia-400 !border-2 !border-slate-900 !rounded-full shadow-md !left-[-7px] hover:scale-125 transition-transform z-40"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-3.5 !h-3.5 !bg-fuchsia-400 !border-2 !border-slate-900 !rounded-full shadow-md !left-[-7px] transition-transform z-40 ${
+          isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+        }`}
       />
 
       {/* Inner Clipped Content Container */}
@@ -113,52 +111,59 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
 
         {/* Body */}
         <div className="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
-          <div
-            ref={titleSlotRef}
-            className={!isTitleOnly && qc?.inspectionCriteria ? 'shrink-0 max-h-[45%] overflow-hidden' : 'flex-1 min-h-0 overflow-hidden'}
-          >
-            <div
-              ref={titleTextRef}
+          <div ref={containerRef} className="flex-1 min-h-0 overflow-hidden">
+            <h4
+              ref={titleRef}
               title={nodeData.title || undefined}
               style={getLineClampStyle(
-                isTitleOnly ? Math.min(3, titleMaxLines ?? 3) : titleMaxLines,
+                isTitleOnly ? Math.min(3, clamps.titleMaxLines ?? 3) : clamps.titleMaxLines,
                 { fontSize: titleFontSize, color: resolved.titleColor }
               )}
-              className="text-xs font-semibold leading-snug mb-0.5 whitespace-normal break-words"
+              className="text-xs font-semibold leading-snug mb-1 whitespace-normal break-words"
             >
-              {nodeData.title}
-            </div>
+              {exportTexts.title ?? nodeData.title}
+            </h4>
+            {!isTitleOnly && nodeData.description && (
+              <p
+                ref={descRef}
+                title={nodeData.description}
+                style={getLineClampStyle(clamps.descMaxLines, {
+                  fontSize: descFontSize,
+                  color: resolved.descriptionColor
+                })}
+                className="text-[11px] leading-relaxed whitespace-normal break-words"
+              >
+                {exportTexts.description ?? nodeData.description}
+              </p>
+            )}
           </div>
 
-          {!isTitleOnly && (
-            <div className="flex-1 min-h-0 flex flex-col justify-end overflow-hidden">
+          {!isTitleOnly && (qc?.inspectionCriteria || qc?.evidenceRequired) && (
+            <div className="overflow-hidden shrink-0">
               {qc?.inspectionCriteria && (
                 <div
                   style={{ backgroundColor: contrast.subtleBg, borderColor: contrast.borderColor }}
-                  className="flex-1 min-h-0 flex flex-col mt-0.5 p-1.5 rounded border text-[10px] leading-relaxed overflow-hidden"
+                  className="mt-0.5 p-1.5 rounded border text-[10px] leading-relaxed overflow-hidden"
                 >
                   <div
                     style={nodeData.customDescriptionTextColor || nodeData.customTextColor ? { color: resolved.descriptionColor } : undefined}
-                    className="font-medium text-fuchsia-800 dark:text-fuchsia-400 flex items-center mb-0.5 truncate shrink-0"
+                    className="font-medium text-fuchsia-800 dark:text-fuchsia-400 flex items-center mb-0.5 truncate"
                   >
                     <CheckCircle2 className="w-2.5 h-2.5 mr-1 shrink-0" />
                     <span className="truncate">Criterio de Aceptación:</span>
                   </div>
-                  <div ref={criteriaSlotRef} className="flex-1 min-h-0 overflow-hidden">
-                    <div
-                      ref={criteriaTextRef}
-                      title={qc.inspectionCriteria}
-                      style={getLineClampStyle(criteriaMaxLines, { color: resolved.descriptionColor })}
-                      className="whitespace-normal break-words"
-                    >
-                      {qc.inspectionCriteria}
-                    </div>
-                  </div>
+                  <p
+                    title={qc.inspectionCriteria}
+                    style={getLineClampStyle(hasExplicitHeight ? 2 : null, { color: resolved.descriptionColor })}
+                    className="whitespace-normal break-words"
+                  >
+                    {qc.inspectionCriteria}
+                  </p>
                 </div>
               )}
 
               {qc?.evidenceRequired && (
-                <div style={{ color: resolved.metaColor }} className="mt-1 flex items-center text-[9px] truncate shrink-0">
+                <div style={{ color: resolved.metaColor }} className="mt-1 flex items-center text-[9px] truncate">
                   <AlertOctagon
                     style={nodeData.customMetaTextColor || nodeData.customTextColor ? { color: resolved.metaColor } : undefined}
                     className="w-2.5 h-2.5 text-fuchsia-800 dark:text-fuchsia-400 mr-1 shrink-0"
@@ -175,7 +180,11 @@ export const QualityCheckpointNode = memo(({ id, data, selected }: NodeProps<any
       <Handle
         type="source"
         position={Position.Right}
-        className="!w-3.5 !h-3.5 !bg-fuchsia-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] hover:scale-125 transition-transform z-40"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-3.5 !h-3.5 !bg-fuchsia-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] transition-transform z-40 ${
+          isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+        }`}
       />
     </div>
   );

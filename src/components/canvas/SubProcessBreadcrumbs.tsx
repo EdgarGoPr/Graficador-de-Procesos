@@ -43,6 +43,20 @@ export const SubProcessBreadcrumbs: React.FC = () => {
     };
   }, []);
 
+  // Auto-desplazar la barra de migas hasta el nivel activo (crítico en 390 px con 3+ niveles, PST-206)
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const raf = window.requestAnimationFrame(() => {
+      const active = el.querySelector<HTMLElement>('[data-active-crumb="true"]');
+      if (active) {
+        const targetLeft = Math.max(0, active.offsetLeft + active.offsetWidth - el.clientWidth + 16);
+        el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [subProcessPath, currentProject?.fileName]);
+
   if (!currentProject) {
     return null;
   }
@@ -130,6 +144,7 @@ export const SubProcessBreadcrumbs: React.FC = () => {
               {isCurrent ? (
                 // Selected / Active Process: Expanded with Title and Level in High Contrast
                 <span
+                  data-active-crumb="true"
                   onMouseEnter={() => setHoveredProc({ title: proc.title, sigla: proc.sigla, level: proc.level })}
                   onMouseLeave={() => setHoveredProc(null)}
                   className={`font-bold flex items-center space-x-1.5 px-3 py-1 rounded-lg border-2 shrink-0 shadow-md ${

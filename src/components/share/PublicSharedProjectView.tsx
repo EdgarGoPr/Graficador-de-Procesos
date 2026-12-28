@@ -180,6 +180,17 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
     [project.code, subProcessPath]
   );
   const prevLevelKeyRef = useRef<string | null>(null);
+  const clickTimerRef = useRef<number | null>(null);
+  const breadcrumbsNavRef = useRef<HTMLElement | null>(null);
+
+  const clearPendingClickTimer = useCallback(() => {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearPendingClickTimer, [clearPendingClickTimer]);
 
   useEffect(() => {
     if (prevLevelKeyRef.current === levelKey) return;
@@ -190,8 +201,46 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
     return () => clearTimeout(t);
   }, [levelKey, fitView]);
 
+  // En móvil (390 px), desplazar las migas de pan automáticamente hasta el nivel actual (PST-206)
+  useEffect(() => {
+    if (subProcessPath.length === 0) return;
+    const raf = window.requestAnimationFrame(() => {
+      const nav = breadcrumbsNavRef.current;
+      if (!nav) return;
+      const active = nav.querySelector<HTMLElement>('[data-active-crumb="true"]');
+      if (active) {
+        const targetLeft = Math.max(0, active.offsetLeft + active.offsetWidth - nav.clientWidth + 16);
+        nav.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      } else {
+        nav.scrollTo({ left: nav.scrollWidth, behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [subProcessPath]);
+
+  const handleNodeClick = useCallback(
+    (_e: React.MouseEvent, rawNode: Node) => {
+      const node = rawNode as Node<BpmnNodeData>;
+      const nodeType = node.data?.nodeType || node.type;
+      const needsDoubleClickWindow =
+        nodeType === 'SubProcess' || (nodeType === 'EndEvent' && subProcessPath.length > 0);
+      clearPendingClickTimer();
+      if (needsDoubleClickWindow) {
+        // Evitar que el panel tape o desplace Fin/Subproceso antes del 2.º clic del doble clic (PST-206)
+        clickTimerRef.current = window.setTimeout(() => {
+          clickTimerRef.current = null;
+          onSelectNode(node);
+        }, 250);
+      } else {
+        onSelectNode(node);
+      }
+    },
+    [clearPendingClickTimer, onSelectNode, subProcessPath.length]
+  );
+
   const handleNodeDoubleClick = useCallback(
     (_e: React.MouseEvent, rawNode: Node) => {
+      clearPendingClickTimer();
       const node = rawNode as Node<BpmnNodeData>;
       const nodeType = node.data?.nodeType || node.type;
       if (nodeType === 'SubProcess') {
@@ -200,16 +249,22 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
         onLeaveSubProcess();
       }
     },
-    [onEnterSubProcess, onLeaveSubProcess, subProcessPath.length]
+    [clearPendingClickTimer, onEnterSubProcess, onLeaveSubProcess, subProcessPath.length]
   );
 
   const handleOpenSubProcessById = useCallback(
     (nodeId: string) => {
+      clearPendingClickTimer();
       const target = activeGraph.nodes.find((n) => n.id === nodeId);
       if (target) onEnterSubProcess(target);
     },
-    [activeGraph.nodes, onEnterSubProcess]
+    [activeGraph.nodes, clearPendingClickTimer, onEnterSubProcess]
   );
+
+  const handlePaneClick = useCallback(() => {
+    clearPendingClickTimer();
+    onSelectNode(null);
+  }, [clearPendingClickTimer, onSelectNode]);
 
   const handleFitView = useCallback(() => {
     fitView({ padding: 0.12, duration: 250 });
@@ -241,9 +296,9 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
           maxZoom={2.5}
           fitView
           fitViewOptions={{ padding: 0.12 }}
-          onNodeClick={(_e, node) => onSelectNode(node as Node<BpmnNodeData>)}
+          onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
-          onPaneClick={() => onSelectNode(null)}
+          onPaneClick={handlePaneClick}
           proOptions={{ hideAttribution: true }}
           className="w-full h-full"
           style={{ backgroundColor: 'var(--theme-canvas-bg)' }}
@@ -260,6 +315,7 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
       {/* Migas de pan solo lectura al navegar dentro de subprocesos */}
       {subProcessPath.length > 0 && (
         <nav
+          ref={breadcrumbsNavRef}
           aria-label="Ruta de subprocesos"
           className="absolute top-3 left-3 right-3 sm:right-auto z-20 flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-xl gap-1.5 text-xs select-none max-w-[calc(100%-24px)] lg:max-w-[640px] overflow-x-auto"
         >
@@ -290,6 +346,7 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
                 <button
                   type="button"
                   disabled={isLast}
+                  data-active-crumb={isLast ? 'true' : undefined}
                   onClick={() => {
                     if (!isLast) onJumpToPathIndex(idx);
                   }}

@@ -10,32 +10,46 @@
  * `measured.width`), permitiendo que las tarjetas automáticas respeten `max-w-[320px]`.
  */
 
-export interface ExplicitWidthNodeLike {
+export interface ExplicitSizeNodeLike {
   width?: number;
-  style?: { width?: number | string };
+  height?: number;
+  style?: { width?: number | string; height?: number | string };
   internals?: {
     userNode?: {
       width?: number;
-      style?: { width?: number | string };
+      height?: number;
+      style?: { width?: number | string; height?: number | string };
     };
   };
 }
 
-export function hasExplicitNodeWidth(node: ExplicitWidthNodeLike | null | undefined): boolean {
+function hasExplicitDimension(
+  node: ExplicitSizeNodeLike | null | undefined,
+  dim: 'width' | 'height'
+): boolean {
   if (!node) return false;
   const source = node.internals?.userNode ?? node;
-  if (typeof source.width === 'number' && Number.isFinite(source.width) && source.width > 0) {
+  const numericVal = source[dim];
+  if (typeof numericVal === 'number' && Number.isFinite(numericVal) && numericVal > 0) {
     return true;
   }
-  const styleWidth = source.style?.width;
-  if (typeof styleWidth === 'number' && Number.isFinite(styleWidth) && styleWidth > 0) {
+  const styleVal = source.style?.[dim];
+  if (typeof styleVal === 'number' && Number.isFinite(styleVal) && styleVal > 0) {
     return true;
   }
-  if (typeof styleWidth === 'string') {
-    const trimmed = styleWidth.trim();
+  if (typeof styleVal === 'string') {
+    const trimmed = styleVal.trim();
     if (trimmed.length > 0 && trimmed.toLowerCase() !== 'auto') {
       return true;
     }
   }
   return false;
+}
+
+export function hasExplicitNodeWidth(node: ExplicitSizeNodeLike | null | undefined): boolean {
+  return hasExplicitDimension(node, 'width');
+}
+
+export function hasExplicitNodeHeight(node: ExplicitSizeNodeLike | null | undefined): boolean {
+  return hasExplicitDimension(node, 'height');
 }

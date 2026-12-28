@@ -1842,6 +1842,15 @@ function generateExcel() {
       criteriosAceptacion: '1. computeAdaptiveLineClamps y useAdaptiveNodeTextClamp miden la altura útil libre sin invadir cabeceras ni pies ni recalcular en exceso.\n2. TaskNode, SubProcessNode, QualityCheckpointNode y StickyNoteNode (solo lectura) evitan cortes verticales a mitad de línea y recalculan al redimensionar con NodeResizer.\n3. Validado en tests-client/adaptiveLineClamp.test.ts (V 03.19.00).',
       fechaImplementacion: '2026-12-28',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-206',
+      modulo: 'Lienzo, Vista Pública y Exportaciones — Correcciones QA',
+      titulo: 'Truncado independiente del zoom, doble clic seguro en Fin, handles ocultos en /compartido, descripción en QCP y mejoras PDF/PNG/migas',
+      historiaUsuario: 'Como usuario y lector de diagramas, quiero que las tarjetas conserven exactamente las mismas líneas y puntos suspensivos en cualquier zoom y PNG, que el doble clic en Fin vuelva siempre al nivel padre y que los handles permanezcan ocultos en vista pública.',
+      criteriosAceptacion: '1. useAdaptiveNodeTextClamp mide solo en px CSS locales (offsetHeight/clientHeight/ResizeObserver + document.fonts.ready) sin getBoundingClientRect y hasExplicitNodeHeight evita truncar/encoger tarjetas auto-alto.\n2. PublicSharedProjectView demora 250 ms la apertura del panel al pulsar SubProcess o EndEvent en subprocesos y cancela ante doble clic.\n3. Los 8 nodos ocultan handles con opacity:0, pointer-events:none e isConnectable={false} cuando isExportRender es true.\n4. QualityCheckpointNode renderiza descripción y título completo sin max-h-[45%], ExportStage/PNG emite ... literal, imageExportService elimina tope de 4 líneas y las migas hacen scroll al nivel activo.\n5. Validado en tests-client/adaptiveLineClamp.test.ts (V 03.19.01).',
+      fechaImplementacion: '2026-12-28',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

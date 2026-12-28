@@ -917,3 +917,37 @@
      - Aplicar estilo `-webkit-box` + `WebkitBoxOrient: 'vertical'` + `WebkitLineClamp` dinámico cuando `titleMaxLines !== null` o `descMaxLines !== null`, con `title` tooltip accesible para leer el texto completo al pasar el cursor.
   4. **Pruebas unitarias (`tests-client/adaptiveLineClamp.test.ts`):**
      - Validar casos: texto que entra completo, título completo + `1`, `2` o `3` líneas exactas de descripción según altura, altura insuficiente donde `descMaxLines === 0` y desborde del propio título.
+
+---
+
+#### 6.2.8. Correcciones QA sobre `V 03.19.00` — Truncado Independiente del Zoom, Doble Clic en Fin, Handles Públicos, Descripción en Control de Calidad y Exportaciones (`PST-206` · `V 3.19.1`)
+
+- **Estado:** ✅ **Implementado (`V 3.19.1`).**
+
+##### Causas reales confirmadas en el código (sin conjeturas)
+
+1. **`[CRÍTICO]` Truncado dependiente del zoom y colapso de tarjetas auto-alto (`src/hooks/useAdaptiveNodeTextClamp.ts`, `src/utils/nodeSizing.ts`):**
+   - **Causa real confirmada:** `useAdaptiveNodeTextClamp` (`L77–L81`, `L164`) medía `titleEl.getBoundingClientRect().height` y `descEl.getBoundingClientRect().height` —que están multiplicados por el `scale(zoom)` del `.react-flow__viewport`— y los comparaba con `container.clientHeight` y `getComputedStyle(el).lineHeight` (px CSS locales sin zoom). Con `zoom = 0,30` veía alturas 3,3× menores y no aplicaba `line-clamp`; con `zoom > 1` veía alturas infladas y ocultaba líneas de más. Además: (a) no distinguía tarjetas de alto automático (donde ocultar texto hacía colapsar el alto de la tarjeta de 245 a 138 px) frente a tarjetas con alto explícito, y (b) no se re-ejecutaba tras `document.fonts?.ready`.
+   - **Corrección mínima:**
+     - Agregar `hasExplicitNodeHeight(node)` en `src/utils/nodeSizing.ts` (simétrico a `hasExplicitNodeWidth`, leyendo `internals?.userNode ?? node` para ignorar `initialHeight`/`measured.height`). Si la tarjeta es de alto automático (`!hasExplicitHeight`), devolver siempre `{ titleMaxLines: null, descMaxLines: null }` sin realimentación.
+     - En `useAdaptiveNodeTextClamp.ts`: eliminar por completo `getBoundingClientRect()` y medir todo en **px CSS locales** (`container.clientHeight`, `el.offsetHeight`/`scrollHeight`, `ResizeObserver` vía `contentRect` y suscripción a `document.fonts?.ready`). Recalcular al redimensionar, cambiar texto, tamaño de fuente o cargar fuentes.
+2. **`[ALTO]` Doble clic en Evento de Fin o Subproceso tapado por el panel derecho (`src/components/share/PublicSharedProjectView.tsx`):**
+   - **Causa real confirmada:** `onNodeClick` abría `<aside>` de forma síncrona en el 1.º clic (`setSelectedNode(node)`). En móvil `<aside>` se superpone (`fixed inset-x-0 bottom-0`) y en escritorio (`md:static md:w-96`) encoge 384 px el lienzo, corriendo o tapando los nodos de la derecha (como `Fin`), por lo que el 2.º clic caía fuera del nodo.
+   - **Corrección mínima:** demorar `250 ms` la apertura del panel mediante timer **únicamente** al hacer clic sobre `SubProcess` o sobre `EndEvent` dentro de un subproceso (`subProcessPath.length > 0`), cancelando ese timer inmediatamente al recibir `onNodeDoubleClick`, `[+]`, `onPaneClick` o al desmontar.
+3. **`[MEDIO]` Puntos de conexión visibles en `/compartido/<token>` (`TaskNode`, `SubProcessNode`, `QualityCheckpointNode`, `StartEventNode`, `EndEventNode`, `GatewayNode`, `TimerBoundaryNode`, `StickyNoteNode`):**
+   - **Causa real confirmada:** los `<Handle>` de los 8 componentes de nodo no consultaban `useIsExportRender()`: mantenían `isConnectable` activo (conservando las clases `.connectable` / `.connectionindicator`) y opacidad visible en `/compartido/<token>`.
+   - **Corrección mínima:** mantener cada `<Handle>` en el DOM (nunca quitarlos ni usar `display: none`) y aplicar `isConnectable={!isExportRender}` + `style={{ opacity: 0, pointerEvents: 'none' }}` (y clase `!opacity-0 !pointer-events-none`) cuando `isExportRender` sea `true`. En el lienzo principal (`!isExportRender`) todo queda igual.
+4. **`[MEDIO]` Control de Calidad (`QualityCheckpointNode.tsx`) no mostraba `description` y cortaba el título de `QCP-01`:**
+   - **Causa real confirmada:** `QualityCheckpointNode.tsx` nunca renderizaba `nodeData.description`, y además fijaba `max-h-[45%] overflow-hidden` sobre `titleSlotRef` (`L120`), cortando a la mitad títulos como `"Verificar eficacia"` de `QCP-01`.
+   - **Corrección mínima:** quitar `max-h-[45%]` y usar el mismo hook compartido `useAdaptiveNodeTextClamp` en `QualityCheckpointNode.tsx` para mostrar título + `nodeData.description` con `...` (cuando tenga alto fijo y falte espacio) arriba del bloque `qc?.inspectionCriteria` / `qc?.evidenceRequired` (`shrink-0`).
+5. **`[MEDIO]` Exportar PNG sin `"..."` en descripciones truncadas (`pngExportService.ts`, `ExportStage.tsx`, nodos):**
+   - **Causa real confirmada:** al rasterizar con `html-to-image` (`toCanvas` vía SVG `<foreignObject>`), Chromium no siempre dibuja el glifo sintético `...` de `-webkit-line-clamp` al clonar estilos en `<foreignObject>`, y cuando `hasExplicitHeight` es cierto en nodos exportados las fuentes/clamps podían terminar sobre una línea completa sin `...`. Además, al compartir exactamente la misma lógica local en `useAdaptiveNodeTextClamp` y esperar el settling post-fuentes en `ExportStage.tsx`, en modo exportación estática (`isExport && !onOpenSubProcess`) truncaremos el texto visible al límite exacto de líneas medidas añadiendo `'...'` real cuando corresponda para que tanto el PNG como el lienzo coincidan, independientemente del zoom activo del editor (`ExportStage` corre aislado a `zoom: 1`).
+6. **`[BAJO]` Mejoras:**
+   - **Manual PDF (`src/services/imageExportService.ts:624`):** eliminar el límite fijo `Math.min(4, ...)` en `maxDescLines` para usar todas las líneas que entren en `availDescH`.
+   - **Migas en `390 px` (`PublicSharedProjectView.tsx` y `SubProcessBreadcrumbs.tsx`):** desplazar automáticamente el contenedor scrollable hasta el botón del nivel activo al cambiar `subProcessPath` (`scrollLeft = scrollWidth` / `scrollIntoView({ inline: 'end', block: 'nearest' })`).
+   - **`[+]` en móvil:** mantener tamaño actual y `"Abrir subproceso"` en el panel como vía principal.
+
+- **Pruebas nuevas y resguardos:**
+  - `tests-client/adaptiveLineClamp.test.ts`: pruebas de distintos altos, títulos de 1 a 3 líneas, con/sin pie, tarjetas auto-alto (`hasExplicitHeight === false`) y cálculo invariante frente a zoom simulado `0.25 / 0.5 / 1 / 2`.
+  - Mantener intactos `PST-203`, aislamiento de `/compartido`, headers anti-iframe y proyectos reales (`PRC-5354`, `PRC-5355`, `PRC-5356`, `ORG-0003`, `PRC-002-2026`).
+- **Versionado previsto al aprobar e implementar:** PATCH **`3.19.1`** (`V 03.19.01`) · `PST-206`, con `CHANGELOG.md`, `HISTORIAS_DE_USUARIO_PROCESSTUDIO.xlsx`, `npm run build`, `npm test` y `git push origin main`.

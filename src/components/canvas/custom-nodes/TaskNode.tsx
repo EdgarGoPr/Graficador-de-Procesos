@@ -3,14 +3,17 @@ import { Handle, Position, NodeProps, NodeResizer, useStore } from '@xyflow/reac
 import { BpmnNodeData, BPMN_NODE_TYPES } from '../../../types/process';
 import { hexToRgba } from '../../../types/theme';
 import { resolveNodeTextColors } from '../../../utils/nodeContrast';
-import { hasExplicitNodeWidth } from '../../../utils/nodeSizing';
+import { hasExplicitNodeHeight, hasExplicitNodeWidth } from '../../../utils/nodeSizing';
 import { useIsDarkTheme } from '../../../store/useUiStore';
 import { getLineClampStyle, useAdaptiveNodeTextClamp } from '../../../hooks/useAdaptiveNodeTextClamp';
+import { useIsExportRender } from '../../export/ExportRenderContext';
 import { User, Cpu, Wrench, Clock, AlertTriangle, ShieldCheck, ExternalLink } from 'lucide-react';
 
 export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const nodeData = data as BpmnNodeData;
   const hasExplicitWidth = useStore((s) => hasExplicitNodeWidth(s.nodeLookup.get(id)));
+  const hasExplicitHeight = useStore((s) => hasExplicitNodeHeight(s.nodeLookup.get(id)));
+  const isExportRender = useIsExportRender();
 
   const handleOpenLink = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -57,18 +60,23 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
   const titleFontSize = nodeData.customFontSize ? `${nodeData.customFontSize}px` : undefined;
   const descFontSize = nodeData.customFontSize ? `${Math.max(9, nodeData.customFontSize - 2)}px` : undefined;
 
-  const { containerRef, titleRef, descRef, clamps } = useAdaptiveNodeTextClamp([
-    nodeData.title,
-    nodeData.description,
-    nodeData.customFontSize,
-    isTitleOnly,
-    isVertical,
-    nodeData.itSystem,
-    nodeData.responsible,
-    nodeData.slaDuration?.value,
-    hasRisks,
-    hasQuality
-  ]);
+  const { containerRef, titleRef, descRef, clamps, exportTexts } = useAdaptiveNodeTextClamp(
+    [
+      nodeData.title,
+      nodeData.description,
+      nodeData.customFontSize,
+      isTitleOnly,
+      isVertical,
+      nodeData.itSystem,
+      nodeData.responsible,
+      nodeData.slaDuration?.value,
+      hasRisks,
+      hasQuality,
+      hasExplicitHeight
+    ],
+    hasExplicitHeight,
+    { title: nodeData.title, description: nodeData.description }
+  );
 
   return (
     <div
@@ -86,7 +94,7 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
       }`}
     >
       <NodeResizer
-        isVisible={selected}
+        isVisible={!isExportRender && selected}
         minWidth={isVertical ? 140 : isTitleOnly ? 150 : 200}
         minHeight={isVertical ? 160 : isTitleOnly ? 60 : 110}
         handleClassName="!w-3 !h-3 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-lg hover:scale-125 transition-transform z-50 cursor-nwse-resize"
@@ -97,13 +105,21 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
       <Handle
         type="target"
         position={Position.Left}
-        className="!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !left-[-7px] hover:scale-125 transition-transform z-40"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !left-[-7px] transition-transform z-40 ${
+          isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+        }`}
       />
       {isVertical && (
         <Handle
           type="target"
           position={Position.Top}
-          className="!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !top-[-7px] hover:scale-125 transition-transform z-40"
+          isConnectable={!isExportRender}
+          style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+          className={`!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !top-[-7px] transition-transform z-40 ${
+            isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+          }`}
         />
       )}
 
@@ -160,7 +176,7 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
               )}
               className="text-xs font-semibold leading-snug mb-1 whitespace-normal break-words"
             >
-              {nodeData.title ? nodeData.title : <span style={{ opacity: 0.5 }} className="italic font-normal">Sin título</span>}
+              {nodeData.title ? (exportTexts.title ?? nodeData.title) : <span style={{ opacity: 0.5 }} className="italic font-normal">Sin título</span>}
             </h4>
 
             {!isTitleOnly && nodeData.description && (
@@ -173,7 +189,7 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
                 })}
                 className="text-[11px] leading-relaxed whitespace-normal break-words"
               >
-                {nodeData.description}
+                {exportTexts.description ?? nodeData.description}
               </p>
             )}
           </div>
@@ -237,13 +253,21 @@ export const TaskNode = memo(({ id, data, selected }: NodeProps<any>) => {
       <Handle
         type="source"
         position={Position.Right}
-        className="!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] hover:scale-125 transition-transform z-40"
+        isConnectable={!isExportRender}
+        style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+        className={`!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !right-[-7px] transition-transform z-40 ${
+          isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+        }`}
       />
       {isVertical && (
         <Handle
           type="source"
           position={Position.Bottom}
-          className="!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !bottom-[-7px] hover:scale-125 transition-transform z-40"
+          isConnectable={!isExportRender}
+          style={isExportRender ? { opacity: 0, pointerEvents: 'none' } : undefined}
+          className={`!w-3.5 !h-3.5 !bg-sky-400 !border-2 !border-slate-900 !rounded-full shadow-md !bottom-[-7px] transition-transform z-40 ${
+            isExportRender ? '!opacity-0 !pointer-events-none' : 'hover:scale-125'
+          }`}
         />
       )}
     </div>
