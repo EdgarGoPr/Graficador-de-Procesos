@@ -97,40 +97,58 @@ async function loginIfRequired(page, isRemoteUrl) {
 }
 
 async function ensureDiagramWithWideLanesOpen(page, isRemoteUrl) {
-  // Si ya hay un lienzo activo con nodos, no pisar trabajo existente si no corresponde
-  const alreadyOnCanvas = await page.locator('.react-flow').isVisible({ timeout: 2000 }).catch(() => false);
-  if (!alreadyOnCanvas) {
-    if (isRemoteUrl) {
-      // En entorno remoto buscar PRC-5401 (no se guarda sobre él)
-      const searchBox = page.locator('input[placeholder*="Buscar"], input[type="search"]').first();
-      if (await searchBox.isVisible().catch(() => false)) {
-        await searchBox.fill(PREFERRED_CODE);
-        await sleep(400);
-      }
-      const targetCard = page.locator(`text=${PREFERRED_CODE}`).first();
-      if (await targetCard.isVisible({ timeout: 4000 }).catch(() => false)) {
-        const openBtn = page.locator('button:has-text("Abrir")').first();
-        if (await openBtn.isVisible().catch(() => false)) {
-          await openBtn.click();
-        } else {
-          await targetCard.click();
-        }
-        await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 15000 });
-        await sleep(500);
-        return;
-      }
+  // Si ya hay un lienzo activo, no recargar/recrear
+  const alreadyOnCanvas = await page.locator('.react-flow').isVisible({ timeout: 2500 }).catch(() => false);
+  if (alreadyOnCanvas) return;
+
+  if (isRemoteUrl) {
+    // Si aterrizó en el estado vacío del lienzo o vista sin proyecto, ir al listado de proyectos
+    const chooseBtn = page.locator('button:has-text("Elegir proyecto")').first();
+    if (await chooseBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await chooseBtn.click();
     }
 
-    // Crear un proyecto nuevo efímero con carril ancho (2200px) para simular diagrama real a zoom 0.60
-    const newBtn = page.locator('button:has-text("Nuevo Proyecto"), button:has-text("Nuevo proyecto")').first();
-    await newBtn.waitFor({ state: 'visible', timeout: 10000 });
-    await newBtn.click();
+    const searchBox = page.locator('input[type="search"], input[placeholder*="Buscar"]').first();
+    await searchBox.waitFor({ state: 'visible', timeout: 20000 });
+    await searchBox.fill(PREFERRED_CODE);
 
-    await page.locator('div[aria-label="Crear nuevo proyecto"]').waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('div[aria-label="Crear nuevo proyecto"] input').first().fill(`E2E Etapa1 ${Date.now()}`);
-    await page.locator('div[aria-label="Crear nuevo proyecto"] button[type="submit"]').click();
-    await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 15000 });
-    await sleep(450);
+    // Esperar a que termine de cargar el listado desde Postgres/Neon y aparezca el código buscado
+    const codeBadge = page.locator(`text=${PREFERRED_CODE}`).first();
+    await codeBadge.waitFor({ state: 'visible', timeout: 25000 });
+
+    // Abrir la fila o tarjeta que coincide exactamente con PRC-5401
+    const rowOpenBtn = page
+      .locator('tr', { hasText: PREFERRED_CODE })
+      .locator('button:has-text("Abrir")')
+      .first();
+    const mobileCardOpenBtn = page
+      .locator('div.rounded-2xl, div.rounded-xl', { hasText: PREFERRED_CODE })
+      .locator('button:has-text("Abrir")')
+      .first();
+    if (await rowOpenBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+      await rowOpenBtn.click();
+    } else if (await mobileCardOpenBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+      await mobileCardOpenBtn.click();
+    } else {
+      await page.locator('button:has-text("Abrir")').first().click();
+    }
+
+    await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 25000 });
+    await page.locator('.react-flow__node').first().waitFor({ state: 'visible', timeout: 15000 });
+    await sleep(600);
+    return;
+  }
+
+  // Entorno local (dev:local): crear un proyecto nuevo efímero con carril ancho (2400px) para simular apertura inicial a zoom ~0.52-0.60
+  const newBtn = page.locator('button:has-text("Nuevo Proyecto"), button:has-text("Nuevo proyecto")').first();
+  await newBtn.waitFor({ state: 'visible', timeout: 10000 });
+  await newBtn.click();
+
+  await page.locator('div[aria-label="Crear nuevo proyecto"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('div[aria-label="Crear nuevo proyecto"] input').first().fill(`E2E Etapa1 ${Date.now()}`);
+  await page.locator('div[aria-label="Crear nuevo proyecto"] button[type="submit"]').click();
+  await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 15000 });
+  await sleep(450);
 
     // Ajustar proyecto recién creado para que tenga carril ancho (2200px) y tarjetas distribuidas hasta x≈1250
     // y simular apertura inicial a zoom 0.60 con panel derecho cerrado (tal como abre PRC-5401)
@@ -197,7 +215,6 @@ async function ensureDiagramWithWideLanesOpen(page, isRemoteUrl) {
       useUiStore.getState().setPropertiesPanelOpen(false);
     });
     await sleep(300);
-  }
 }
 
 async function readViewportTransform(page) {
@@ -276,8 +293,9 @@ async function measureSelectedNodeState(page) {
     const activeEl = document.activeElement;
     const activeIsTitle =
       activeEl instanceof HTMLInputElement &&
-      Boolean(activeEl.closest('aside, [role="dialog"]')) &&
-      (activeEl.placeholder?.toLowerCase().includes('título') || activeEl.dataset.pristineEmpty === 'true');
+      (activeEl.dataset.nodeTitleInput === 'true' ||
+        activeEl.dataset.pristineEmpty === 'true' ||
+        Boolean(activeEl.closest('aside, [role="dialog"]')));
 
     const vp = document.querySelector('.react-flow__viewport');
     const tr = vp ? getComputedStyle(vp).transform : '';
@@ -414,6 +432,14 @@ async function runViewportScenario(page, vp, { url, isRemoteUrl }) {
     throw new Error(
       `Ctrl+Z no deshizo en 1 solo paso en ${vp.width}×${vp.height} (antes=${nodesBeforeUndo}, después=${nodesAfterUndo})`
     );
+  }
+
+  // En remoto sobre PRC-5401 ([PRUEBA]), deshacer los otros 5 nodos de prueba para no ensuciar el diagrama
+  if (isRemoteUrl) {
+    for (let u = 0; u < 5; u++) {
+      await page.keyboard.press('Control+z');
+      await sleep(120);
+    }
   }
 
   return { viewport: `${vp.width}x${vp.height}`, zoomStart, panCount, stepsPassed: results.length, undoOk: true };
