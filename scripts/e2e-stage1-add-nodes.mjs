@@ -116,21 +116,27 @@ async function ensureDiagramWithWideLanesOpen(page, isRemoteUrl) {
     const codeBadge = page.locator(`text=${PREFERRED_CODE}`).first();
     await codeBadge.waitFor({ state: 'visible', timeout: 25000 });
 
-    // Abrir la fila o tarjeta que coincide exactamente con PRC-5401
+    // Abrir la fila o tarjeta visible que coincide con PRC-5401 (omite clones ocultos por responsive md:hidden)
     const rowOpenBtn = page
       .locator('tr', { hasText: PREFERRED_CODE })
-      .locator('button:has-text("Abrir")')
+      .locator('button:has-text("Abrir"):visible')
       .first();
-    const mobileCardOpenBtn = page
+    const cardOpenBtn = page
       .locator('div.rounded-2xl, div.rounded-xl', { hasText: PREFERRED_CODE })
-      .locator('button:has-text("Abrir")')
+      .locator('button:has-text("Abrir"):visible')
       .first();
-    if (await rowOpenBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+    const titleOpenHeading = page.locator(`h3[title*="${PREFERRED_CODE}"]:visible, h3:has-text("${PREFERRED_CODE}"):visible`).first();
+
+    if (await rowOpenBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
       await rowOpenBtn.click();
-    } else if (await mobileCardOpenBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
-      await mobileCardOpenBtn.click();
+    } else if (await cardOpenBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await cardOpenBtn.click();
+    } else if (await titleOpenHeading.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await titleOpenHeading.click();
     } else {
-      await page.locator('button:has-text("Abrir")').first().click();
+      const anyVisibleOpen = page.locator('button:has-text("Abrir"):visible').first();
+      await anyVisibleOpen.waitFor({ state: 'visible', timeout: 10000 });
+      await anyVisibleOpen.click();
     }
 
     await page.locator('.react-flow').waitFor({ state: 'visible', timeout: 25000 });
@@ -380,7 +386,7 @@ async function runViewportScenario(page, vp, { url, isRemoteUrl }) {
       await sleep(200);
     }
 
-    const paletteBtn = page.locator(`[data-palette-item="${type}"]`).first();
+    const paletteBtn = page.locator(`[data-palette-item="${type}"]:visible`).first();
     await paletteBtn.waitFor({ state: 'visible', timeout: 5000 });
     await paletteBtn.click();
 
@@ -405,7 +411,7 @@ async function runViewportScenario(page, vp, { url, isRemoteUrl }) {
 
     if (isMobile) {
       // Verificar también que al cerrar la hoja de Propiedades el elemento siga visible al 100 %
-      const closeBtn = page.locator('button[aria-label="Cerrar panel"]').first();
+      const closeBtn = page.locator('button[aria-label="Cerrar panel"]:visible').first();
       if (await closeBtn.isVisible().catch(() => false)) {
         await closeBtn.click();
         await sleep(300);
