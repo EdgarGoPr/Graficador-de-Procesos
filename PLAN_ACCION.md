@@ -960,9 +960,18 @@
 
 ---
 
-### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00`)
+### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00` → Cierre QA `V 03.20.01`)
 
-- **Estado:** ✅ **Implementado (`V 03.20.00`).** *(Nota: `calculateProcessReadinessScore` / «Salud PDF» conserva sin cambios su evaluación sobre la raíz).*
+- **Estado:** ✅ **Implementado (`V 03.20.01`).** *(Nota: `calculateProcessReadinessScore` / «Salud PDF» conserva sin cambios su evaluación sobre la raíz).*
+
+#### Cierre de observaciones QA (`V 03.20.01`)
+1. **Encabezado sin solapamiento (`1024–1920 px`):** `Header.tsx` agrega `overflow-hidden` en el contenedor izquierdo y oculta progresivamente subtítulo (`>= 1760 px`), wordmark (`>= 1600 px`), badges secundarios (`>= 1680 px`), textos del menú (`>= 1400 px`) y texto de cuenta (`>= 1280 px` en `UserProfileMenu.tsx`), garantizando `>= 120 px` al título y clics limpios en código, lápiz, `Salud PDF` y cuenta.
+2. **`Ctrl+Z` / `Cmd+Z` en título vacío recién agregado:** `PropertiesPanel.tsx` marca `data-pristine-empty="true"` hasta que el usuario edite; `Header.tsx` deshace el agregado solo cuando ese estado sigue intacto y vacío.
+3. **Botón para reabrir panel derecho cerrado:** `RightSidebar.tsx` renderiza un mini-dock lateral (`w-12`) con botones visibles para abrir el panel, Propiedades o Navegador.
+4. **Banner «Volver al Auditor de Calidad» fijo:** `PropertiesPanel.tsx` separa cabecera + banner (`shrink-0`) del contenedor con `overflow-y-auto`.
+5. **Aviso emergente sin tapar Propiedades:** `App.tsx` centra el toast abajo en escritorio (`md:bottom-4 md:left-1/2 md:-translate-x-1/2`).
+6. **Elementos nuevos dentro del carril y sin tapar conectores:** `layoutGeometry.ts` incorpora `buildEdgeSegments` / `segmentIntersectsBox` y mantiene al nodo completo dentro del carril asignado evitando aristas cuando hay lugar.
+7. **`QualityCheckpointEvent` 4 líneas al cargar y al volver de subproceso:** `useAdaptiveNodeTextClamp.ts` mide siempre con `container.clientHeight` + settle rAF y `adaptiveLineClamp.ts` usa `EPSILON_PX = 1.0`.
 
 #### Causas reales confirmadas en el código y archivos a tocar
 

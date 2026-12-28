@@ -1,5 +1,19 @@
 # CHANGELOG – ProcesStudio
 
+## 3.20.1 – Cierre QA Etapa 1: Encabezado sin Solapamiento (`1024–1920 px`), `Ctrl+Z` en Título Vacío, Reapertura Panel Derecho y Ajustes (`PST-207`)
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (`fix`).
+
+**Qué cambió**
+- **1. Encabezado sin solapamiento entre `1024 px` y `1920 px` (`Header.tsx`, `UserProfileMenu.tsx`):** agregado `overflow-hidden` en el contenedor izquierdo del header y escalonamiento progresivo con proyecto abierto: oculta primero subtítulo (`>= 1760 px`), wordmark (`>= 1600 px`), badges secundarios (`>= 1680 px`), textos del menú principal (`>= 1400 px` dejando íconos con `title` y `aria-label`), y nombre/rol del perfil debajo de `1280 px`, reservando siempre `>= 120 px` al título, código, lápiz, `Salud PDF` y cuenta sin pisarse ni salirse de la pantalla.
+- **2. `Ctrl+Z` / `Cmd+Z` al agregar un elemento (`Header.tsx`, `PropertiesPanel.tsx`):** marca `data-pristine-empty="true"` mientras el input de título recién enfocado siga intacto y vacío para que `Ctrl+Z` / `Cmd+Z` deshaga el nodo agregado en un solo paso; en cuanto el usuario escribe en el campo se conserva el deshacer nativo del navegador.
+- **3. Botón visible para reabrir panel derecho (`EditorLayout.tsx`, `RightSidebar.tsx`):** cuando el panel derecho está cerrado en escritorio, muestra un mini-dock lateral (`w-12`) con accesos visibles y tooltips para abrir el panel, **Propiedades** o **Navegador**.
+- **4. «Volver al Auditor de Calidad» fijo arriba (`PropertiesPanel.tsx`):** el banner superior y la cabecera de Propiedades quedan fijos (`shrink-0`) fuera del área scrollable (`flex-1 min-h-0 overflow-y-auto`).
+- **5. Aviso emergente sin tapar el panel derecho (`App.tsx`):** en escritorio los avisos emergentes se muestran centrados en la zona inferior (`md:left-1/2 md:-translate-x-1/2 md:bottom-4`) sin cubrir los campos enfocados por «Corregir» ni la etiqueta de versión.
+- **6. Elementos nuevos dentro del carril y esquivando conectores (`layoutGeometry.ts`, `useCanvasStore.ts`):** `placeNodeWithoutOverlap` considera los segmentos de las aristas existentes (`buildEdgeSegments`), detecta el carril más cercano si el cursor cayó fuera y prioriza ubicaciones libres completas dentro del carril asignado que no tapen conectores.
+- **7. `QualityCheckpointEvent` consistente tras volver de subprocesos (`useAdaptiveNodeTextClamp.ts`, `adaptiveLineClamp.ts`):** unificada la medición exclusivamente con `container.clientHeight` (evitando discrepancias de redondeo con `contentRect.height` de `ResizeObserver`) más ajuste subpíxel `EPSILON_PX = 1.0` y settle por `requestAnimationFrame`.
+- **Pruebas:** nuevos casos en `tests-client/stage1Usability.test.ts`.
+
 ## 3.20.0 – Etapa 1 de Usabilidad: Accesos Visibles, Menú «Proyecto», Apertura Legible, Auditor Recursivo y Navegación Fija (2026-12-28) · `PST-207`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** retrocompatible (`feat`).

@@ -8,6 +8,7 @@ import {
   Compass,
   SlidersHorizontal,
   PanelRightClose,
+  PanelRightOpen,
   X
 } from 'lucide-react';
 
@@ -99,10 +100,12 @@ export const RightPanelOverlayContent: React.FC = () => {
   );
 };
 
-/** Barra lateral derecha de escritorio (sin cambios visuales). */
+/** Barra lateral derecha de escritorio (expandida o contraída en mini-dock visible para reabrirla). */
 export const RightSidebar: React.FC = () => {
-  const { isPropertiesPanelOpen, setPropertiesPanelOpen } = useUiStore();
+  const { isPropertiesPanelOpen, setPropertiesPanelOpen, setActiveRightTab } = useUiStore();
   const { currentProject } = useProjectStore();
+  const { selectedNodeId, selectedEdgeId } = useCanvasStore();
+  const hasSelection = Boolean(selectedNodeId || selectedEdgeId);
 
   const [width, setWidth] = useState<number>(360);
   const isResizingRef = useRef<boolean>(false);
@@ -132,7 +135,51 @@ export const RightSidebar: React.FC = () => {
     window.addEventListener('mouseup', onMouseUp);
   }, []);
 
-  if (!isPropertiesPanelOpen || !currentProject) return null;
+  if (!currentProject) return null;
+
+  if (!isPropertiesPanelOpen) {
+    return (
+      <aside
+        aria-label="Panel lateral derecho contraído"
+        className="hidden lg:flex w-12 h-full bg-theme-surface border-l border-theme-border flex-col items-center py-3 space-y-3 shrink-0 select-none transition-all shadow-lg z-20"
+      >
+        <button
+          type="button"
+          onClick={() => setPropertiesPanelOpen(true, { persist: true })}
+          aria-label="Abrir panel lateral"
+          title="Abrir Panel Lateral (Propiedades y Navegador)"
+          className="p-2 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover text-theme-accent border border-theme-border transition-colors shadow-sm cursor-pointer"
+        >
+          <PanelRightOpen className="w-4 h-4" />
+        </button>
+
+        <div className="w-7 h-[1px] bg-theme-border my-1" />
+
+        <button
+          type="button"
+          onClick={() => setActiveRightTab('PROPERTIES')}
+          aria-label="Abrir Propiedades"
+          title="Propiedades del elemento seleccionado"
+          className="relative p-2 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover text-theme-text border border-theme-border transition-colors cursor-pointer"
+        >
+          <SlidersHorizontal className="w-4 h-4 text-theme-accent" />
+          {hasSelection && (
+            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#10B981]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveRightTab('NAVIGATOR')}
+          aria-label="Abrir Navegador de Jerarquías"
+          title="Navegador de Jerarquías y Subprocesos"
+          className="p-2 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover text-theme-text border border-theme-border transition-colors cursor-pointer"
+        >
+          <Compass className="w-4 h-4 text-purple-400" />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside

@@ -233,6 +233,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          (e.key === 'z' || e.key === 'Z') &&
+          !e.shiftKey &&
+          target instanceof HTMLInputElement &&
+          target.dataset.nodeTitleInput === 'true' &&
+          target.dataset.pristineEmpty === 'true' &&
+          target.value === ''
+        ) {
+          e.preventDefault();
+          handleUndo();
+        }
         return;
       }
 
@@ -389,6 +401,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
 
   const isMobile = layoutMode === 'mobile';
   const isDesktop = layoutMode === 'desktop';
+  const hasOpenContext =
+    (Boolean(currentProject) && activeView !== 'ORG_DASHBOARD' && activeView !== 'ORG_EDITOR') ||
+    (activeView === 'ORG_EDITOR' && Boolean(currentOrgChart));
 
   return (
     <>
@@ -397,8 +412,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
         className="h-14 border-b border-theme-border bg-theme-surface px-2 md:px-3 lg:px-4 flex items-center justify-between gap-2 z-[45] shrink-0 select-none shadow-sm transition-colors max-w-full overflow-x-clip"
       >
         {/* Left: Logo & Project Details */}
-        {/* El bloque de proyecto es flexible desde 1024 px para que código, nombre, lápiz y Salud PDF jamás queden en 0 px */}
-        <div className="flex items-center space-x-2 lg:space-x-2.5 min-w-0 flex-1">
+        {/* El contenedor tiene overflow-hidden para que jamás invada el menú central; los textos del menú se compactan antes (PST-207 · 1.1) */}
+        <div className="flex items-center space-x-2 lg:space-x-2.5 min-w-0 flex-1 overflow-hidden">
           <button
             type="button"
             onClick={handleGoToDashboard}
@@ -406,20 +421,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
             title="Ir al panel de proyectos"
             aria-label="Ir al panel de proyectos"
           >
-            {/* Al haber un proyecto o organigrama abierto, se oculta primero el subtítulo y el texto del logo en pantallas más angostas */}
             <LogoPS
               size="sm"
               showText={isDesktop}
-              textClassName={
-                (currentProject && activeView !== 'ORG_DASHBOARD') || (activeView === 'ORG_EDITOR' && currentOrgChart)
-                  ? 'hidden xl:flex'
-                  : undefined
-              }
-              subtitleClassName={
-                (currentProject && activeView !== 'ORG_DASHBOARD') || (activeView === 'ORG_EDITOR' && currentOrgChart)
-                  ? 'hidden 2xl:block'
-                  : 'hidden xl:block'
-              }
+              textClassName={hasOpenContext ? 'hidden min-[1600px]:flex' : undefined}
+              subtitleClassName={hasOpenContext ? 'hidden min-[1760px]:block' : 'hidden xl:block'}
             />
           </button>
 
@@ -498,12 +504,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
               </div>
             </div>
           ) : currentProject && activeView !== 'ORG_DASHBOARD' ? (
-            <div className="hidden lg:flex items-center pl-2.5 border-l border-theme-border min-w-0 flex-1">
-              <div className="min-w-0 flex-1">
+            <div className="hidden lg:flex items-center pl-2.5 border-l border-theme-border min-w-0 flex-1 overflow-hidden">
+              <div className="min-w-0 flex-1 overflow-hidden">
                 <div className="flex items-center space-x-1.5 min-w-0">
                   <span
                     title={currentProject.documentControl.documentTitle}
-                    className="text-xs font-bold text-theme-text truncate block min-w-0 flex-1"
+                    className="text-xs font-bold text-theme-text truncate block min-w-[120px] flex-1"
                   >
                     {currentProject.documentControl.documentTitle}
                   </span>
@@ -520,7 +526,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   )}
                   {currentCanvasPermission && (
                     <span
-                      className={`hidden xl:inline-flex text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${currentCanvasPermission === 'READ_ONLY'
+                      className={`hidden min-[1680px]:inline-flex text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${currentCanvasPermission === 'READ_ONLY'
                         ? 'text-sky-400 bg-sky-500/10 border-sky-500/30'
                         : currentCanvasPermission === 'COMMENTS'
                           ? 'text-amber-400 bg-amber-500/10 border-amber-500/30'
@@ -533,7 +539,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                     </span>
                   )}
                 </div>
-                <div className="flex items-center space-x-1.5 text-[10px] text-theme-text-muted font-mono min-w-0">
+                <div className="flex items-center space-x-1.5 text-[10px] text-theme-text-muted font-mono min-w-0 overflow-hidden">
                   <span
                     title={currentProject.documentControl.documentCode}
                     className="text-theme-accent font-semibold shrink-0 whitespace-nowrap"
@@ -546,7 +552,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   </span>
                   {currentProject.documentControl.status && currentProject.documentControl.status !== 'DRAFT' && (
                     <span
-                      className={`hidden 2xl:inline-flex px-1.5 py-0.2 rounded border font-bold shrink-0 ${
+                      className={`hidden min-[1680px]:inline-flex px-1.5 py-0.2 rounded border font-bold shrink-0 ${
                         currentProject.documentControl.status === 'EFFECTIVE'
                           ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                           : currentProject.documentControl.status === 'APPROVED'
@@ -558,11 +564,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                     </span>
                   )}
                   {currentProject.isFrozenVersion ? (
-                    <span className="hidden 2xl:inline-flex px-1.5 py-0.2 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold shrink-0">
+                    <span className="hidden min-[1680px]:inline-flex px-1.5 py-0.2 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold shrink-0">
                       Congelada
                     </span>
                   ) : currentProject.isWorkingDraft ? (
-                    <span className="hidden 2xl:inline-flex px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold shrink-0">
+                    <span className="hidden min-[1680px]:inline-flex px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold shrink-0">
                       Borrador
                     </span>
                   ) : null}
@@ -595,20 +601,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
         </div>
 
         {/* Center: Primary View Options & Dropdowns (Unified "Herramientas" Design) */}
-        {/* Tablet: solo íconos (etiqueta accesible); móvil: dentro del menú ☰ (PST-119) */}
-        <div className="hidden md:flex items-center space-x-1.5 lg:space-x-2 shrink-0">
+        {/* Con proyecto abierto debajo de 1400 px se dejan solo íconos con tooltip y aria-label para garantizar >= 120 px al título sin solapamiento */}
+        <div className="hidden md:flex items-center space-x-1 lg:space-x-1.5 shrink-0">
           {/* Projects Dashboard */}
           {canAccessDashboard && (
             <button
               onClick={handleGoToDashboard}
+              title="Proyectos"
               aria-label="Proyectos"
-              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${activeView === 'DASHBOARD'
+              className={`flex items-center space-x-1.5 px-2.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${hasOpenContext ? 'min-[1400px]:px-3' : 'lg:px-3.5'} ${activeView === 'DASHBOARD'
                 ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                 : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
                 }`}
             >
-              <LayoutDashboard className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
-              <span className="hidden lg:inline">Proyectos</span>
+              <LayoutDashboard className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent shrink-0" />
+              <span className={hasOpenContext ? 'hidden min-[1400px]:inline' : 'hidden lg:inline'}>Proyectos</span>
             </button>
           )}
 
@@ -616,14 +623,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           {canAccessOrgCharts && (
             <button
               onClick={() => setActiveView('ORG_DASHBOARD')}
+              title="Organigramas"
               aria-label="Organigramas"
-              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${activeView === 'ORG_DASHBOARD' || activeView === 'ORG_EDITOR'
+              className={`flex items-center space-x-1.5 px-2.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${hasOpenContext ? 'min-[1400px]:px-3' : 'lg:px-3.5'} ${activeView === 'ORG_DASHBOARD' || activeView === 'ORG_EDITOR'
                 ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                 : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
                 }`}
             >
-              <Network className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
-              <span className="hidden lg:inline">Organigramas</span>
+              <Network className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent shrink-0" />
+              <span className={hasOpenContext ? 'hidden min-[1400px]:inline' : 'hidden lg:inline'}>Organigramas</span>
             </button>
           )}
 
@@ -631,14 +639,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
           {canAccessCanvas && (
             <button
               onClick={() => setActiveView('CANVAS')}
+              title="Lienzo"
               aria-label="Lienzo"
-              className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${activeView === 'CANVAS'
+              className={`flex items-center space-x-1.5 px-2.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${hasOpenContext ? 'min-[1400px]:px-3' : 'lg:px-3.5'} ${activeView === 'CANVAS'
                 ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                 : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
                 }`}
             >
-              <GitGraph className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
-              <span className="hidden lg:inline">Lienzo</span>
+              <GitGraph className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent shrink-0" />
+              <span className={hasOpenContext ? 'hidden min-[1400px]:inline' : 'hidden lg:inline'}>Lienzo</span>
             </button>
           )}
 
@@ -651,16 +660,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   setIsToolsMenuOpen(false);
                   setIsProjectMenuOpen(false);
                 }}
+                title="Vistas y Manual PDF"
                 aria-label="Vistas y Manual PDF"
                 aria-expanded={isViewsMenuOpen}
-                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${isAnalyticalViewActive || isViewsMenuOpen
+                className={`flex items-center space-x-1.5 px-2.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${hasOpenContext ? 'min-[1400px]:px-3' : 'lg:px-3.5'} ${isAnalyticalViewActive || isViewsMenuOpen
                   ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                   : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
                   }`}
               >
-                <Table className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
-                <span className="hidden lg:inline xl:hidden">Vistas</span>
-                <span className="hidden xl:inline">Vistas & Manual PDF</span>
+                <Table className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent shrink-0" />
+                <span className={hasOpenContext ? 'hidden min-[1400px]:inline min-[1720px]:hidden' : 'hidden lg:inline xl:hidden'}>
+                  Vistas
+                </span>
+                <span className={hasOpenContext ? 'hidden min-[1720px]:inline' : 'hidden xl:inline'}>
+                  Vistas & Manual PDF
+                </span>
                 <ChevronDown className={`w-3 h-3 text-theme-text-muted transition-transform ${isViewsMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
@@ -759,15 +773,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProjectModal }) => {
                   setIsViewsMenuOpen(false);
                   setIsProjectMenuOpen(false);
                 }}
+                title="Herramientas"
                 aria-label="Herramientas"
                 aria-expanded={isToolsMenuOpen}
-                className={`flex items-center space-x-1.5 px-3 lg:px-3.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${isToolsMenuOpen
+                className={`flex items-center space-x-1.5 px-2.5 py-2 min-h-10 md:min-h-11 md:min-w-11 justify-center lg:min-h-0 lg:min-w-0 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${hasOpenContext ? 'min-[1400px]:px-3' : 'lg:px-3.5'} ${isToolsMenuOpen
                   ? 'bg-theme-accent/20 text-theme-accent border-theme-accent/50 shadow-sm font-bold'
                   : 'bg-theme-surface-subtle hover:bg-theme-surface text-theme-text border-theme-border'
                   }`}
               >
-                <Sparkles className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent" />
-                <span className="hidden lg:inline">Herramientas</span>
+                <Sparkles className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-theme-accent shrink-0" />
+                <span className={hasOpenContext ? 'hidden min-[1400px]:inline' : 'hidden lg:inline'}>Herramientas</span>
                 <ChevronDown className={`w-3 h-3 text-theme-text-muted transition-transform ${isToolsMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 

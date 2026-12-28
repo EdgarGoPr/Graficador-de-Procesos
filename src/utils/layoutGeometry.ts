@@ -195,8 +195,90 @@ export interface FreeBounds {
   maxY?: number;
 }
 
+type PolySegment = { a: { x: number; y: number }; b: { x: number; y: number } };
+
+function segmentIntersectsBox(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  box: Box,
+  margin = 10
+): boolean {
+  const rxMin = box.x - margin;
+  const ryMin = box.y - margin;
+  const rxMax = box.x + box.width + margin;
+  const ryMax = box.y + box.height + margin;
+
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+
+  const checks: Array<[number, number]> = [
+    [-dx, a.x - rxMin],
+    [dx, rxMax - a.x],
+    [-dy, a.y - ryMin],
+    [dy, ryMax - a.y]
+  ];
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-6) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
+function buildEdgeSegments(
+  edges: Edge<SequenceFlowData>[],
+  nodes: Node<BpmnNodeData>[],
+  measuredSizes?: Record<string, Size>
+): PolySegment[] {
+  const boxMap = new Map<string, Box>();
+  for (const n of nodes) {
+    if (n.type !== 'PoolLane') boxMap.set(n.id, boxOf(n, measuredSizes));
+  }
+
+  const segs: PolySegment[] = [];
+  for (const e of edges) {
+    if (e.source === e.target) continue;
+    const s = boxMap.get(e.source);
+    const t = boxMap.get(e.target);
+    if (!s || !t) continue;
+
+    const pStart = { x: s.x + s.width, y: s.y + s.height / 2 };
+    const pEnd = { x: t.x, y: t.y + t.height / 2 };
+    const pts: Array<{ x: number; y: number }> = [pStart];
+
+    const customPts = e.data?.controlPoints;
+    if (Array.isArray(customPts) && customPts.length > 0) {
+      for (const cp of customPts) {
+        if (typeof cp?.x === 'number' && typeof cp?.y === 'number') pts.push(cp);
+      }
+    } else if (t.x >= s.x + s.width - 10) {
+      const midX = (pStart.x + pEnd.x) / 2;
+      if (Math.abs(pStart.y - pEnd.y) > 4) {
+        pts.push({ x: midX, y: pStart.y }, { x: midX, y: pEnd.y });
+      }
+    }
+    pts.push(pEnd);
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      segs.push({ a: pts[i], b: pts[i + 1] });
+    }
+  }
+  return segs;
+}
+
 /**
- * Posición libre más cercana a la deseada, sin superponerse con ninguno de los obstáculos.
+ * Posición libre más cercana a la deseada, sin superponerse con ninguno de los obstáculos ni conectores.
  * Si se indican límites (carril o área visible), el nodo intenta mantenerse dentro de ellos.
  */
 export function findFreePosition(
@@ -208,16 +290,23 @@ export function findFreePosition(
   const found = findFreePositionStrict(desired, size, obstacles, bounds);
   if (found) return found;
 
-  // Sin lugar cerca (lienzo muy lleno): se ubica a la derecha de todo, a la altura pedida.
+  // Sin lugar cerca (lienzo muy lleno): se ubica a la derecha de todo, dentro de los límites verticales del carril.
   const rightmost = obstacles.reduce((max, o) => Math.max(max, o.x + o.width), desired.x);
-  return { x: Math.max(bounds?.minX ?? desired.x, rightmost + NODE_MARGIN * 2), y: desired.y };
+  const clampedY =
+    bounds?.minY !== undefined && bounds?.maxY !== undefined && bounds.maxY - bounds.minY >= size.height
+      ? Math.min(Math.max(desired.y, bounds.minY), bounds.maxY - size.height)
+      : bounds?.minY !== undefined
+        ? Math.max(desired.y, bounds.minY)
+        : desired.y;
+  return { x: Math.max(bounds?.minX ?? desired.x, rightmost + NODE_MARGIN * 2), y: clampedY };
 }
 
 function findFreePositionStrict(
   desired: { x: number; y: number },
   size: Size,
   obstacles: Box[],
-  bounds?: FreeBounds
+  bounds?: FreeBounds,
+  edgeSegments?: PolySegment[]
 ): { x: number; y: number } | null {
   const minX = bounds?.minX;
   const minY = bounds?.minY;
@@ -229,7 +318,11 @@ function findFreePositionStrict(
     if (maxX !== undefined && x + size.width > maxX) return false;
     if (maxY !== undefined && y + size.height > maxY) return false;
     const candidate: Box = { x, y, ...size };
-    return !obstacles.some((o) => boxesOverlap(candidate, o, NODE_MARGIN));
+    if (obstacles.some((o) => boxesOverlap(candidate, o, NODE_MARGIN))) return false;
+    if (edgeSegments && edgeSegments.some((seg) => segmentIntersectsBox(seg.a, seg.b, candidate, 12))) {
+      return false;
+    }
+    return true;
   };
   for (const [ox, oy] of searchOffsets()) {
     const x = desired.x + ox;
@@ -239,8 +332,11 @@ function findFreePositionStrict(
   return null;
 }
 
-/** Devuelve el `laneId` del carril (`PoolLane`) que contiene verticalmente la coordenada `y`. */
+/** Devuelve el `laneId` del carril (`PoolLane`) que contiene verticalmente la coordenada `y` (o el más cercano si cae fuera). */
 export function detectLaneIdAtY(nodes: Node<BpmnNodeData>[], y: number): string | undefined {
+  let closestId: string | undefined;
+  let closestDist = Infinity;
+
   for (const n of nodes) {
     if (n.type !== 'PoolLane') continue;
     const top = n.position?.y ?? 0;
@@ -248,13 +344,19 @@ export function detectLaneIdAtY(nodes: Node<BpmnNodeData>[], y: number): string 
     if (y >= top && y <= top + height) {
       return n.data?.laneId || n.id;
     }
+    const center = top + height / 2;
+    const dist = Math.abs(y - center);
+    if (dist < closestDist) {
+      closestDist = dist;
+      closestId = n.data?.laneId || n.id;
+    }
   }
-  return undefined;
+  return closestId;
 }
 
 /**
  * Ubica un nodo nuevo en la posición libre más cercana a `desired`,
- * priorizando el área visible del viewport cuando se informa y evitando cualquier superposición (PST-207 · 1.5).
+ * manteniendo al nodo completo dentro del carril asignado y evitando superponerse con nodos y conectores (PST-207 · 1.5 / 6).
  */
 export function placeNodeWithoutOverlap(
   desired: { x: number; y: number },
@@ -262,12 +364,18 @@ export function placeNodeWithoutOverlap(
   existingNodes: Node<BpmnNodeData>[],
   laneId?: string,
   measuredSizes?: Record<string, Size>,
-  visibleArea?: { minX: number; minY: number; maxX: number; maxY: number }
+  visibleArea?: { minX: number; minY: number; maxX: number; maxY: number },
+  existingEdges?: Edge<SequenceFlowData>[]
 ): { x: number; y: number } {
   if (nodeType === 'PoolLane') return desired;
 
   const size = estimateNodeSize({ type: nodeType });
   const obstacles = existingNodes.filter((n) => n.type !== 'PoolLane').map((n) => boxOf(n, measuredSizes));
+  const edgeSegments =
+    existingEdges && existingEdges.length > 0
+      ? buildEdgeSegments(existingEdges, existingNodes, measuredSizes)
+      : undefined;
+
   const laneNode = laneId
     ? existingNodes.find((n) => n.type === 'PoolLane' && (n.data?.laneId === laneId || n.id === laneId))
     : undefined;
@@ -278,66 +386,95 @@ export function placeNodeWithoutOverlap(
   if (laneNode) {
     const laneX = laneNode.position?.x ?? 0;
     const laneY = laneNode.position?.y ?? 0;
+    const laneW = Number(laneNode.style?.width ?? laneNode.measured?.width ?? laneNode.width ?? 2200);
     const laneH = Number(laneNode.style?.height ?? laneNode.measured?.height ?? laneNode.height ?? 250);
     const isVerticalLane = laneNode.data?.orientation === 'vertical';
     const contentMinX = isVerticalLane ? laneX + 16 : laneX + LANE_HEADER_WIDTH_HORIZONTAL + 36;
+    const contentMaxX = laneX + laneW - 12;
     const topReserved = isVerticalLane ? LANE_HEADER_HEIGHT_VERTICAL + 20 : 12;
 
     if (laneH - topReserved >= size.height + 12) {
-      laneBounds = { minX: contentMinX, minY: laneY + topReserved, maxY: laneY + laneH - 12 };
+      laneBounds = {
+        minX: contentMinX,
+        maxX: contentMaxX > contentMinX + size.width ? contentMaxX : undefined,
+        minY: laneY + topReserved,
+        maxY: laneY + laneH - 12
+      };
       const clampedX = Math.max(desired.x, contentMinX);
       const clampedY = Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height);
       start = { x: clampedX, y: clampedY };
     } else if (laneH >= size.height + 8) {
-      // Carriles bajos heredados (p. ej. 150-160 px): permitir margen ajustado para no bloquear fits()
-      laneBounds = { minX: contentMinX, minY: laneY + 4, maxY: laneY + laneH - 4 };
+      laneBounds = {
+        minX: contentMinX,
+        maxX: contentMaxX > contentMinX + size.width ? contentMaxX : undefined,
+        minY: laneY + 4,
+        maxY: laneY + laneH - 4
+      };
       const clampedX = Math.max(desired.x, contentMinX);
       const clampedY = Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height);
       start = { x: clampedX, y: clampedY };
     } else {
-      laneBounds = { minX: contentMinX, minY: laneY + 4 };
+      laneBounds = {
+        minX: contentMinX,
+        maxX: contentMaxX > contentMinX + size.width ? contentMaxX : undefined,
+        minY: laneY + 4
+      };
       start = { x: Math.max(desired.x, contentMinX), y: Math.max(desired.y, laneY + 4) };
     }
   }
 
-  // 1. Si hay área visible del lienzo, intentar primero dentro de (carril ∩ área visible)
-  if (visibleArea) {
-    const paddedVisible: FreeBounds = {
-      minX: visibleArea.minX + 12,
-      minY: visibleArea.minY + 12,
-      maxX: visibleArea.maxX - 12,
-      maxY: visibleArea.maxY - 12
+  const paddedVisible: FreeBounds | undefined = visibleArea
+    ? {
+        minX: visibleArea.minX + 12,
+        minY: visibleArea.minY + 12,
+        maxX: visibleArea.maxX - 12,
+        maxY: visibleArea.maxY - 12
+      }
+    : undefined;
+
+  const laneVisibleBounds: FreeBounds | undefined = paddedVisible
+    ? {
+        minX: Math.max(laneBounds?.minX ?? -Infinity, paddedVisible.minX!),
+        minY: Math.max(laneBounds?.minY ?? -Infinity, paddedVisible.minY!),
+        maxX: Math.min(laneBounds?.maxX ?? Infinity, paddedVisible.maxX!),
+        maxY: Math.min(laneBounds?.maxY ?? Infinity, paddedVisible.maxY!)
+      }
+    : undefined;
+
+  const hasValidArea = (b?: FreeBounds) =>
+    Boolean(
+      b &&
+        (b.maxX === undefined || b.minX === undefined || b.maxX - b.minX >= size.width) &&
+        (b.maxY === undefined || b.minY === undefined || b.maxY - b.minY >= size.height)
+    );
+
+  // 1. Dentro de (carril asignado ∩ área visible), sin tapar nodos ni conectores
+  if (hasValidArea(laneVisibleBounds)) {
+    const clampedStart = {
+      x: Math.min(Math.max(start.x, laneVisibleBounds!.minX!), (laneVisibleBounds!.maxX ?? Infinity) - size.width),
+      y: Math.min(Math.max(start.y, laneVisibleBounds!.minY!), (laneVisibleBounds!.maxY ?? Infinity) - size.height)
     };
-    const combinedMinX = Math.max(laneBounds?.minX ?? -Infinity, paddedVisible.minX!);
-    const combinedMinY = Math.max(laneBounds?.minY ?? -Infinity, paddedVisible.minY!);
-    const combinedMaxX = paddedVisible.maxX!;
-    const combinedMaxY = Math.min(laneBounds?.maxY ?? Infinity, paddedVisible.maxY!);
-
-    if (combinedMaxX - combinedMinX >= size.width && combinedMaxY - combinedMinY >= size.height) {
-      const clampedDesired = {
-        x: Math.min(Math.max(start.x, combinedMinX), combinedMaxX - size.width),
-        y: Math.min(Math.max(start.y, combinedMinY), combinedMaxY - size.height)
-      };
-      const inLaneAndVisible = findFreePositionStrict(clampedDesired, size, obstacles, {
-        minX: combinedMinX,
-        minY: combinedMinY,
-        maxX: combinedMaxX,
-        maxY: combinedMaxY
-      });
-      if (inLaneAndVisible) return inLaneAndVisible;
-    }
-
-    // 2. Si el carril dentro del área visible está saturado, buscar cualquier lugar libre dentro del área visible
-    if (paddedVisible.maxX! - paddedVisible.minX! >= size.width && paddedVisible.maxY! - paddedVisible.minY! >= size.height) {
-      const clampedVisibleDesired = {
-        x: Math.min(Math.max(desired.x, paddedVisible.minX!), paddedVisible.maxX! - size.width),
-        y: Math.min(Math.max(desired.y, paddedVisible.minY!), paddedVisible.maxY! - size.height)
-      };
-      const anywhereVisible = findFreePositionStrict(clampedVisibleDesired, size, obstacles, paddedVisible);
-      if (anywhereVisible) return anywhereVisible;
-    }
+    const best = findFreePositionStrict(clampedStart, size, obstacles, laneVisibleBounds, edgeSegments);
+    if (best) return best;
   }
 
+  // 2. Dentro del carril asignado completo, sin tapar nodos ni conectores
+  if (edgeSegments && edgeSegments.length > 0) {
+    const bestInLaneClean = findFreePositionStrict(start, size, obstacles, laneBounds, edgeSegments);
+    if (bestInLaneClean) return bestInLaneClean;
+  }
+
+  // 3. Dentro de (carril asignado ∩ área visible), sin tapar nodos
+  if (hasValidArea(laneVisibleBounds)) {
+    const clampedStart = {
+      x: Math.min(Math.max(start.x, laneVisibleBounds!.minX!), (laneVisibleBounds!.maxX ?? Infinity) - size.width),
+      y: Math.min(Math.max(start.y, laneVisibleBounds!.minY!), (laneVisibleBounds!.maxY ?? Infinity) - size.height)
+    };
+    const inLaneVis = findFreePositionStrict(clampedStart, size, obstacles, laneVisibleBounds);
+    if (inLaneVis) return inLaneVis;
+  }
+
+  // 4. Siempre dentro del carril asignado sin superponerse con tarjetas
   return findFreePosition(start, size, obstacles, laneBounds);
 }
 

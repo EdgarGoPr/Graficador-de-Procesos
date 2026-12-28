@@ -324,6 +324,9 @@ export const PropertiesPanel: React.FC = () => {
       if (el) {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         el.focus();
+        if (el === titleInputRef.current && el instanceof HTMLInputElement && el.value === '') {
+          el.dataset.pristineEmpty = 'true';
+        }
       }
       clearPendingFocusField();
     }, 90);
@@ -401,9 +404,9 @@ export const PropertiesPanel: React.FC = () => {
     const isEdgeEditable = !isReadOnly && !isComments;
 
     return (
-      <div className="flex-1 h-full bg-theme-surface flex flex-col select-none overflow-y-auto transition-colors">
+      <div className="flex-1 h-full bg-theme-surface flex flex-col select-none min-h-0 overflow-hidden transition-colors">
         {auditReturnBanner}
-        <div className="p-3 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle">
+        <div className="p-3 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle shrink-0">
           <div className="flex items-center space-x-2">
             <div className="p-1 rounded bg-[#0284C7]/15 text-theme-accent">
               <GitBranch className="w-4 h-4" />
@@ -426,6 +429,7 @@ export const PropertiesPanel: React.FC = () => {
           </div>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto">
         {!isEdgeEditable && (
           <div className="mx-3 mt-3 p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 flex items-center space-x-2 text-sky-400 text-xs">
             <Lock className="w-4 h-4 shrink-0" />
@@ -928,6 +932,7 @@ export const PropertiesPanel: React.FC = () => {
             </button>
           </div>
         </div>
+        </div>
       </div>
     );
   }
@@ -1132,10 +1137,10 @@ export const PropertiesPanel: React.FC = () => {
   const isNodeEditable = !isReadOnly && (!isComments || node.type === 'StickyNote');
 
   return (
-    <div className="flex-1 h-full bg-theme-surface flex flex-col select-none overflow-y-auto transition-colors">
+    <div className="flex-1 h-full bg-theme-surface flex flex-col select-none min-h-0 overflow-hidden transition-colors">
       {auditReturnBanner}
       {/* Header */}
-      <div className="p-3 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle">
+      <div className="p-3 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle shrink-0">
         <div className="flex items-center space-x-2">
           <div className="p-1 rounded bg-[#3B82F6]/15 text-[#3B82F6]">
             <FileText className="w-4 h-4" />
@@ -1160,19 +1165,8 @@ export const PropertiesPanel: React.FC = () => {
         </div>
       </div>
 
-      {!isNodeEditable && (
-        <div className="mx-3 mt-3 p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 flex items-center space-x-2 text-sky-400 text-xs">
-          <Lock className="w-4 h-4 shrink-0" />
-          <span>
-            {isReadOnly
-              ? 'Modo Solo Lectura: Las propiedades están bloqueadas para edición.'
-              : 'Modo Comentarios: Solo se permite la edición de Notas Adhesivas.'}
-          </span>
-        </div>
-      )}
-
       {/* Tab Switcher: Contenido vs Estilo */}
-      <div className="flex border-b border-theme-border bg-theme-surface-subtle/60 p-1 gap-1">
+      <div className="flex border-b border-theme-border bg-theme-surface-subtle/60 p-1 gap-1 shrink-0">
         <button
           type="button"
           onClick={() => setActiveSection('content')}
@@ -1198,6 +1192,18 @@ export const PropertiesPanel: React.FC = () => {
           <span>Estilo & Apariencia</span>
         </button>
       </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto">
+      {!isNodeEditable && (
+        <div className="mx-3 mt-3 p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 flex items-center space-x-2 text-sky-400 text-xs">
+          <Lock className="w-4 h-4 shrink-0" />
+          <span>
+            {isReadOnly
+              ? 'Modo Solo Lectura: Las propiedades están bloqueadas para edición.'
+              : 'Modo Comentarios: Solo se permite la edición de Notas Adhesivas.'}
+          </span>
+        </div>
+      )}
 
       {/* Form Content */}
       <div className={`p-4 space-y-4 text-xs ${!isNodeEditable ? 'pointer-events-none opacity-75 cursor-not-allowed select-text' : ''}`}>
@@ -1873,10 +1879,17 @@ export const PropertiesPanel: React.FC = () => {
             </label>
             <input
               ref={titleInputRef}
+              data-node-title-input="true"
               type="text"
               placeholder={isPoolLane ? 'Título del carril' : 'Título de la actividad'}
               value={data.title || ''}
-              onChange={(e) => handleUpdate({ title: e.target.value })}
+              onChange={(e) => {
+                e.currentTarget.dataset.pristineEmpty = 'false';
+                handleUpdate({ title: e.target.value });
+              }}
+              onBlur={(e) => {
+                e.currentTarget.dataset.pristineEmpty = 'false';
+              }}
               className="w-full bg-theme-surface-subtle border border-theme-border rounded px-2 py-1.5 text-theme-text text-xs focus:border-theme-accent outline-none mt-0.5 font-medium"
             />
           </div>
@@ -3255,6 +3268,7 @@ export const PropertiesPanel: React.FC = () => {
         )}
       </div>
     )}
+      </div>
   </div>
 </div>
   );

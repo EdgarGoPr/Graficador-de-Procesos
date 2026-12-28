@@ -235,14 +235,20 @@ export function useAdaptiveNodeTextClamp(
 
   useLayoutEffect(() => {
     measure();
+    const raf = window.requestAnimationFrame(() => measure());
     const container = containerRef.current;
-    if (!hasExplicitHeight || !container || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver((entries) => {
-      const h = entries[0]?.contentRect?.height;
-      measure(h && h > 0 ? h : undefined);
+    if (!hasExplicitHeight || !container || typeof ResizeObserver === 'undefined') {
+      return () => window.cancelAnimationFrame(raf);
+    }
+    const ro = new ResizeObserver(() => {
+      // Medir siempre con container.clientHeight para coincidir 1:1 en carga inicial y al volver de subprocesos
+      measure();
     });
     ro.observe(container);
-    return () => ro.disconnect();
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, hasExplicitHeight, ...deps]);
 
@@ -339,14 +345,20 @@ export function useAdaptiveSingleTextClamp(
 
   useLayoutEffect(() => {
     measure();
+    const raf = window.requestAnimationFrame(() => measure());
     const container = containerRef.current;
-    if (!hasExplicitHeight || !container || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver((entries) => {
-      const h = entries[0]?.contentRect?.height;
-      measure(h && h > 0 ? h : undefined);
+    if (!hasExplicitHeight || !container || typeof ResizeObserver === 'undefined') {
+      return () => window.cancelAnimationFrame(raf);
+    }
+    const ro = new ResizeObserver(() => {
+      // Medir siempre con container.clientHeight para coincidir 1:1 en carga inicial y al volver de subprocesos
+      measure();
     });
     ro.observe(container);
-    return () => ro.disconnect();
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, hasExplicitHeight, ...deps]);
 

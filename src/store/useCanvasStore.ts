@@ -1136,7 +1136,8 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       active.nodes,
       targetLaneId,
       measuredSizes,
-      visibleArea
+      visibleArea,
+      active.edges
     );
 
     // Hierarchical Standard ID
@@ -1346,7 +1347,15 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
 
     const targetLaneId = sourceNode.data.laneId || currentProject.pools[0]?.lanes[0]?.id || 'lane-default';
     const targetLane = currentProject.pools[0]?.lanes.find(l => l.id === targetLaneId);
-    const finalPosition = placeNodeWithoutOverlap(desiredPosition, nodeType, active.nodes, targetLaneId, measuredSizes);
+    const finalPosition = placeNodeWithoutOverlap(
+      desiredPosition,
+      nodeType,
+      active.nodes,
+      targetLaneId,
+      measuredSizes,
+      undefined,
+      active.edges
+    );
 
     // Hierarchical Standard ID
     const currentPath = get().subProcessPath;

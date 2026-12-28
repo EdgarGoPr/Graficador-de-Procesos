@@ -210,10 +210,10 @@ const AuthenticatedApp: React.FC = () => {
 
         {/* Notification Toast */}
         {activeNotification && (
-          // Móvil: arriba debajo del header; escritorio: md:bottom-12 para no tapar el indicador de versión (PST-135)
+          // Móvil: arriba debajo del header; escritorio: centrado abajo para no tapar el panel derecho ni la versión (PST-135 / PST-207)
           <div
             role="status"
-            className="fixed max-md:top-[4.25rem] md:bottom-12 left-3 right-3 md:left-auto md:right-5 z-50 flex items-center space-x-3 px-4 py-3 rounded-xl bg-theme-surface border border-theme-border shadow-2xl animate-slideUp text-sm md:text-xs"
+            className="fixed max-md:top-[4.25rem] md:bottom-4 left-3 right-3 md:left-1/2 md:-translate-x-1/2 md:right-auto md:max-w-lg z-50 flex items-center space-x-3 px-4 py-3 rounded-xl bg-theme-surface border border-theme-border shadow-2xl animate-slideUp text-sm md:text-xs"
           >
             {activeNotification.type === 'success' && (
               <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />

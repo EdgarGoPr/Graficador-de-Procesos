@@ -5,7 +5,7 @@ export interface AdaptiveLineClampResult {
   descMaxLines: number | null;
 }
 
-const EPSILON_PX = 0.5;
+const EPSILON_PX = 1.0;
 
 /**
  * Calcula cuántas líneas completas de título y descripción caben dentro de la altura útil

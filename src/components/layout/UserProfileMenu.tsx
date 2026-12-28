@@ -89,8 +89,8 @@ export const UserProfileMenu: React.FC = () => {
           <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-theme-surface shadow-xs" />
         </div>
 
-        {/* User Info Text */}
-        <div className="text-left hidden lg:block">
+        {/* User Info Text: compacto debajo de xl para que quepa completo desde 1024 px */}
+        <div className="text-left hidden xl:block">
           <div className="flex items-center space-x-1.5">
             <span className="text-xs font-semibold text-theme-text leading-none truncate max-w-[90px]">
               {firstName}

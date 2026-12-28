@@ -1,6 +1,5 @@
 import React from 'react';
 import { GitGraph } from 'lucide-react';
-import { useUiStore } from '../../store/useUiStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useLayoutMode } from '../../hooks/useBreakpoint';
 import { ProcessCanvas } from '../canvas/ProcessCanvas';
@@ -20,7 +19,6 @@ import { EmptyProjectState } from '../common/EmptyProjectState';
  */
 export const EditorLayout: React.FC = () => {
   const mode = useLayoutMode();
-  const { isPropertiesPanelOpen } = useUiStore();
   const { currentProject } = useProjectStore();
 
   if (!currentProject) {
@@ -38,7 +36,7 @@ export const EditorLayout: React.FC = () => {
       <div className="flex-1 flex w-full h-full overflow-hidden">
         <SidebarPalette />
         <ProcessCanvas />
-        {isPropertiesPanelOpen && <RightSidebar />}
+        <RightSidebar />
       </div>
     );
   }

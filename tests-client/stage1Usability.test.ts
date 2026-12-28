@@ -9,9 +9,10 @@ import { boxOf, estimateNodeSize, findOverlaps, placeNodeWithoutOverlap } from '
 import { getPanelPreferencesStorageKey, readPanelPreferences, writePanelPreferences } from '../src/utils/panelPreferences';
 import { resolveAuditFocusField, runProjectQualityAudit } from '../src/services/qualityLinter';
 import { calculateProcessReadinessScore } from '../src/services/autoLayoutAndGeneratorService';
+import { computeAdaptiveLineClamps } from '../src/utils/adaptiveLineClamp';
 import type { ProcessProjectFile } from '../src/types/project';
-import type { Node } from '@xyflow/react';
-import type { BpmnNodeData } from '../src/types/process';
+import type { Edge, Node } from '@xyflow/react';
+import type { BpmnNodeData, SequenceFlowData } from '../src/types/process';
 
 function buildMinimalProject(): ProcessProjectFile {
   return {
@@ -293,5 +294,80 @@ describe('Etapa 1 Usabilidad (PST-207)', () => {
     // Resguardo explícito: Salud PDF (calculateProcessReadinessScore) conserva su evaluación sobre raíz sin alteración
     const readiness = calculateProcessReadinessScore(project);
     expect(readiness.totalChecks).toBe(8);
+  });
+
+  it('6: ubica elementos nuevos completos dentro del carril y evita cruzar conectores cuando hay lugar', () => {
+    const lane: Node<BpmnNodeData> = {
+      id: 'lane_1',
+      type: 'PoolLane',
+      position: { x: 0, y: 0 },
+      style: { width: 2200, height: 360 },
+      data: { standardId: 'CAR-01', title: 'Operaciones', description: '', nodeType: 'PoolLane', laneId: 'lane_1' }
+    };
+    const leftTask: Node<BpmnNodeData> = {
+      id: 'n_left',
+      type: 'UserTask',
+      position: { x: 300, y: 110 },
+      data: { standardId: 'TSK-01', title: 'Inicio', description: '', nodeType: 'UserTask', laneId: 'lane_1' }
+    };
+    const rightTask: Node<BpmnNodeData> = {
+      id: 'n_right',
+      type: 'UserTask',
+      position: { x: 900, y: 110 },
+      data: { standardId: 'TSK-02', title: 'Fin', description: '', nodeType: 'UserTask', laneId: 'lane_1' }
+    };
+    const edgeBetween: Edge<SequenceFlowData> = {
+      id: 'e_mid',
+      source: 'n_left',
+      target: 'n_right',
+      type: 'sequenceFlow'
+    };
+    const newSize = estimateNodeSize({ type: 'UserTask' });
+    // Deseado justo encima del conector horizontal (y ≈ 110), dentro del carril [0..360]
+    const pos = placeNodeWithoutOverlap(
+      { x: 580, y: 110 },
+      'UserTask',
+      [lane, leftTask, rightTask],
+      'lane_1',
+      undefined,
+      { minX: 250, minY: 0, maxX: 1200, maxY: 360 },
+      [edgeBetween]
+    );
+
+    // Se mantuvo completo dentro del carril (y >= 0 y y + height <= 360)
+    expect(pos.y).toBeGreaterThanOrEqual(4);
+    expect(pos.y + newSize.height).toBeLessThanOrEqual(356);
+    // Esquivó la línea horizontal del conector (y_line ≈ 177) ubicándose por debajo o por arriba
+    const lineY = 110 + estimateNodeSize(leftTask).height / 2;
+    const hitsConnectorY = pos.y - 10 <= lineY && pos.y + newSize.height + 10 >= lineY;
+    expect(hitsConnectorY).toBe(false);
+  });
+
+  it('7: QCP conserva las 4 líneas exactas frente a redondeos subpíxel entre carga y regreso de subproceso', () => {
+    // 4 líneas de 17.875px (text-[11px] leading-relaxed) = 71.5px; si clientHeight redondea a 71px
+    // tras remontar al volver de un subproceso, EPSILON_PX=1.0 sigue dando 4 líneas completas.
+    const res = computeAdaptiveLineClamps({
+      availableHeightPx: 71,
+      titleNaturalHeightPx: 17,
+      titleLineHeightPx: 16.5,
+      descNaturalHeightPx: 110,
+      descLineHeightPx: 17.875,
+      hasDescription: true,
+      titleBottomGapPx: 4,
+      hasExplicitHeight: true
+    });
+    // available = 71, title + gap = 21 -> 50px para desc -> 2 líneas; con 92.5px -> exacto 4 líneas (71.5px)
+    const fourLines = computeAdaptiveLineClamps({
+      availableHeightPx: 92, // 92 - 21 = 71px vs 4 * 17.875 = 71.5px -> antes daba 3, ahora 4!
+      titleNaturalHeightPx: 17,
+      titleLineHeightPx: 16.5,
+      descNaturalHeightPx: 110,
+      descLineHeightPx: 17.875,
+      hasDescription: true,
+      titleBottomGapPx: 4,
+      hasExplicitHeight: true
+    });
+    expect(res.descMaxLines).toBe(2);
+    expect(fourLines.descMaxLines).toBe(4);
   });
 });
