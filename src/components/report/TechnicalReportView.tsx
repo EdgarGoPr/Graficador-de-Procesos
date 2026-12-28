@@ -55,6 +55,7 @@ import {
   Send,
   RotateCcw
 } from 'lucide-react';
+import { EmptyProjectState } from '../common/EmptyProjectState';
 
 export const TechnicalReportView: React.FC = () => {
   const {
@@ -145,9 +146,11 @@ export const TechnicalReportView: React.FC = () => {
 
   if (!currentProject || !report || !savedMeta || !suggestedMeta) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-theme-bg text-theme-text-muted">
-        No hay proyecto seleccionado para generar el documento del proceso.
-      </div>
+      <EmptyProjectState
+        icon={FileText}
+        title="Manual PDF sin proyecto abierto"
+        description="Elegí un proyecto o creá uno nuevo para completar los metadatos normativos y generar el Manual Oficial en PDF."
+      />
     );
   }
 

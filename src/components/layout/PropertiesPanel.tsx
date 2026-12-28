@@ -45,7 +45,9 @@ import {
   User,
   Link2,
   ExternalLink,
-  Network
+  Network,
+  ArrowLeft,
+  Shield
 } from 'lucide-react';
 import {
   BpmnNodeData,
@@ -175,10 +177,29 @@ export const PropertiesPanel: React.FC = () => {
 
   const { currentProject, setProjectData, applyEdgeStyleToAll } = useProjectStore();
   const [isApplyEdgeStyleOpen, setIsApplyEdgeStyleOpen] = useState(false);
-  const { setActiveRightTab, openSubProcessDetail, showNotification, setManageLanesModalOpen } = useUiStore();
+  const {
+    setActiveRightTab,
+    openSubProcessDetail,
+    showNotification,
+    setManageLanesModalOpen,
+    pendingFocusField,
+    clearPendingFocusField,
+    canReturnToQualityAudit,
+    setCanReturnToQualityAudit,
+    setQualityAuditModalOpen
+  } = useUiStore();
   const { currentCanvasPermission } = useAuthStore();
   const isReadOnly = currentCanvasPermission === 'READ_ONLY';
   const isComments = currentCanvasPermission === 'COMMENTS';
+
+  const titleInputRef = React.useRef<HTMLInputElement>(null);
+  const laneRoleInputRef = React.useRef<HTMLInputElement>(null);
+  const responsibleInputRef = React.useRef<HTMLInputElement>(null);
+  const itSystemSelectRef = React.useRef<HTMLSelectElement>(null);
+  const slaEnableCheckboxRef = React.useRef<HTMLInputElement>(null);
+  const slaValueInputRef = React.useRef<HTMLInputElement>(null);
+  const riskMitigationInputRef = React.useRef<HTMLInputElement>(null);
+  const edgeConditionInputRef = React.useRef<HTMLInputElement>(null);
 
   const [activeSection, setActiveSection] = useState<'content' | 'style'>('content');
   const [cardStyleScope, setCardStyleScope] = useState<'single' | 'same_type' | 'all'>('single');
@@ -286,6 +307,55 @@ export const PropertiesPanel: React.FC = () => {
     };
   }, [quickOrgChartId, currentOrgChart, nodesCacheByChartId]);
 
+  // Enfocar automáticamente el campo indicado al agregar un elemento o pulsar «Corregir» en Auditor (PST-207 · 1.4 / 1.5)
+  useEffect(() => {
+    if (!pendingFocusField || (!selectedNodeId && !selectedEdgeId)) return;
+    setActiveSection('content');
+    const timer = window.setTimeout(() => {
+      const targetMap: Record<string, HTMLElement | null> = {
+        title: titleInputRef.current,
+        roleName: responsibleInputRef.current || laneRoleInputRef.current,
+        itSystem: itSystemSelectRef.current,
+        slaDuration: slaValueInputRef.current || slaEnableCheckboxRef.current,
+        riskMitigation: riskMitigationInputRef.current,
+        conditionText: edgeConditionInputRef.current
+      };
+      const el = targetMap[pendingFocusField] || titleInputRef.current || edgeConditionInputRef.current;
+      if (el) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.focus();
+      }
+      clearPendingFocusField();
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [pendingFocusField, selectedNodeId, selectedEdgeId, clearPendingFocusField]);
+
+  const auditReturnBanner = canReturnToQualityAudit ? (
+    <div className="px-3 py-2 bg-emerald-500/10 border-b border-emerald-500/25 flex items-center justify-between gap-2 shrink-0">
+      <button
+        type="button"
+        onClick={() => {
+          setCanReturnToQualityAudit(false);
+          setQualityAuditModalOpen(true);
+        }}
+        className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+      >
+        <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+        <Shield className="w-3.5 h-3.5 shrink-0" />
+        <span>Volver al Auditor de Calidad</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setCanReturnToQualityAudit(false)}
+        aria-label="Ocultar aviso para volver al Auditor"
+        title="Ocultar"
+        className="p-0.5 rounded text-theme-text-muted hover:text-theme-text cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  ) : null;
+
   if (!currentProject) return null;
 
   const activeGraph = getActiveGraph();
@@ -293,7 +363,9 @@ export const PropertiesPanel: React.FC = () => {
   // Render Empty State if nothing is selected
   if (!selectedNodeId && !selectedEdgeId) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-theme-text-muted space-y-3">
+      <div className="flex-1 flex flex-col bg-theme-surface">
+        {auditReturnBanner}
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-theme-text-muted space-y-3">
         <div className="w-12 h-12 rounded-2xl bg-theme-surface-subtle border border-theme-border flex items-center justify-center text-theme-text-muted shadow-sm">
           <FileText className="w-6 h-6" />
         </div>
@@ -310,6 +382,7 @@ export const PropertiesPanel: React.FC = () => {
           <Compass className="w-3.5 h-3.5" />
           <span>Ver Navegador de Procesos</span>
         </button>
+        </div>
       </div>
     );
   }
@@ -329,6 +402,7 @@ export const PropertiesPanel: React.FC = () => {
 
     return (
       <div className="flex-1 h-full bg-theme-surface flex flex-col select-none overflow-y-auto transition-colors">
+        {auditReturnBanner}
         <div className="p-3 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle">
           <div className="flex items-center space-x-2">
             <div className="p-1 rounded bg-[#0284C7]/15 text-theme-accent">
@@ -391,6 +465,7 @@ export const PropertiesPanel: React.FC = () => {
               Condición o Etiqueta del Flujo
             </label>
             <input
+              ref={edgeConditionInputRef}
               type="text"
               placeholder="Condición o etiqueta del flujo..."
               value={edge.data?.conditionText || ''}
@@ -1058,6 +1133,7 @@ export const PropertiesPanel: React.FC = () => {
 
   return (
     <div className="flex-1 h-full bg-theme-surface flex flex-col select-none overflow-y-auto transition-colors">
+      {auditReturnBanner}
       {/* Header */}
       <div className="p-3 border-b border-theme-border flex items-center justify-between bg-theme-surface-subtle">
         <div className="flex items-center space-x-2">
@@ -1796,6 +1872,7 @@ export const PropertiesPanel: React.FC = () => {
               {isPoolLane ? 'Título del Carril' : 'Título de la Actividad'}
             </label>
             <input
+              ref={titleInputRef}
               type="text"
               placeholder={isPoolLane ? 'Título del carril' : 'Título de la actividad'}
               value={data.title || ''}
@@ -1828,6 +1905,7 @@ export const PropertiesPanel: React.FC = () => {
                 <span>Rol / Cargo Responsable</span>
               </label>
               <input
+                ref={laneRoleInputRef}
                 type="text"
                 disabled={isReadOnly || isComments}
                 placeholder="Ej: Jefe de Compras / Responsable de Área"
@@ -2484,6 +2562,7 @@ export const PropertiesPanel: React.FC = () => {
                 </div>
               )}
               <select
+                ref={itSystemSelectRef}
                 disabled={isReadOnly || isComments}
                 value={data.itSystem || ''}
                 onChange={(e) => handleUpdate({ itSystem: e.target.value })}
@@ -2570,6 +2649,7 @@ export const PropertiesPanel: React.FC = () => {
                 return (
                   <>
                     <input
+                      ref={responsibleInputRef}
                       type="text"
                       list={datalistId}
                       disabled={isReadOnly || isComments}
@@ -2767,6 +2847,7 @@ export const PropertiesPanel: React.FC = () => {
             <div className="flex items-center justify-between">
               <label className="text-[10px] font-bold uppercase tracking-wider text-theme-text font-mono flex items-center space-x-2 cursor-pointer">
                 <input
+                  ref={slaEnableCheckboxRef}
                   type="checkbox"
                   checked={Boolean(data.slaDuration?.enabled ?? (data.slaDuration && data.slaDuration.value > 0))}
                   onChange={(e) => {
@@ -2802,6 +2883,7 @@ export const PropertiesPanel: React.FC = () => {
                   <div>
                     <span className="text-[10px] text-theme-text-muted block mb-0.5">Plazo Numérico:</span>
                     <input
+                      ref={slaValueInputRef}
                       type="number"
                       min="1"
                       value={data.slaDuration?.value ?? 1}
@@ -3099,6 +3181,7 @@ export const PropertiesPanel: React.FC = () => {
               className="w-full bg-theme-surface-subtle border border-theme-border rounded px-2 py-1 text-xs text-theme-text outline-none"
             />
             <input
+              ref={riskMitigationInputRef}
               type="text"
               placeholder="Control mitigante asociado..."
               value={newMitigation}

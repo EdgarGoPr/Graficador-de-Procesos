@@ -188,22 +188,45 @@ function searchOffsets(): Array<[number, number]> {
   return offsets;
 }
 
+export interface FreeBounds {
+  minX?: number;
+  minY?: number;
+  maxX?: number;
+  maxY?: number;
+}
+
 /**
  * Posición libre más cercana a la deseada, sin superponerse con ninguno de los obstáculos.
- * Si se indican límites verticales (por ejemplo, el carril), el nodo se mantiene dentro de ellos.
+ * Si se indican límites (carril o área visible), el nodo intenta mantenerse dentro de ellos.
  */
 export function findFreePosition(
   desired: { x: number; y: number },
   size: Size,
   obstacles: Box[],
-  bounds?: { minX?: number; minY?: number; maxY?: number }
+  bounds?: FreeBounds
 ): { x: number; y: number } {
+  const found = findFreePositionStrict(desired, size, obstacles, bounds);
+  if (found) return found;
+
+  // Sin lugar cerca (lienzo muy lleno): se ubica a la derecha de todo, a la altura pedida.
+  const rightmost = obstacles.reduce((max, o) => Math.max(max, o.x + o.width), desired.x);
+  return { x: Math.max(bounds?.minX ?? desired.x, rightmost + NODE_MARGIN * 2), y: desired.y };
+}
+
+function findFreePositionStrict(
+  desired: { x: number; y: number },
+  size: Size,
+  obstacles: Box[],
+  bounds?: FreeBounds
+): { x: number; y: number } | null {
   const minX = bounds?.minX;
   const minY = bounds?.minY;
+  const maxX = bounds?.maxX;
   const maxY = bounds?.maxY;
   const fits = (x: number, y: number) => {
     if (minX !== undefined && x < minX) return false;
     if (minY !== undefined && y < minY) return false;
+    if (maxX !== undefined && x + size.width > maxX) return false;
     if (maxY !== undefined && y + size.height > maxY) return false;
     const candidate: Box = { x, y, ...size };
     return !obstacles.some((o) => boxesOverlap(candidate, o, NODE_MARGIN));
@@ -213,9 +236,7 @@ export function findFreePosition(
     const y = desired.y + oy;
     if (fits(x, y)) return { x, y };
   }
-  // Sin lugar cerca (lienzo muy lleno): se ubica a la derecha de todo, a la altura pedida.
-  const rightmost = obstacles.reduce((max, o) => Math.max(max, o.x + o.width), desired.x);
-  return { x: Math.max(minX ?? desired.x, rightmost + NODE_MARGIN * 2), y: desired.y };
+  return null;
 }
 
 /** Devuelve el `laneId` del carril (`PoolLane`) que contiene verticalmente la coordenada `y`. */
@@ -233,14 +254,15 @@ export function detectLaneIdAtY(nodes: Node<BpmnNodeData>[], y: number): string 
 
 /**
  * Ubica un nodo nuevo en la posición libre más cercana a `desired`,
- * respetando los límites verticales del carril indicado si existe.
+ * priorizando el área visible del viewport cuando se informa y evitando cualquier superposición (PST-207 · 1.5).
  */
 export function placeNodeWithoutOverlap(
   desired: { x: number; y: number },
   nodeType: string,
   existingNodes: Node<BpmnNodeData>[],
   laneId?: string,
-  measuredSizes?: Record<string, Size>
+  measuredSizes?: Record<string, Size>,
+  visibleArea?: { minX: number; minY: number; maxX: number; maxY: number }
 ): { x: number; y: number } {
   if (nodeType === 'PoolLane') return desired;
 
@@ -250,7 +272,7 @@ export function placeNodeWithoutOverlap(
     ? existingNodes.find((n) => n.type === 'PoolLane' && (n.data?.laneId === laneId || n.id === laneId))
     : undefined;
 
-  let bounds: { minX?: number; minY?: number; maxY?: number } | undefined;
+  let laneBounds: FreeBounds | undefined;
   let start = desired;
 
   if (laneNode) {
@@ -262,17 +284,61 @@ export function placeNodeWithoutOverlap(
     const topReserved = isVerticalLane ? LANE_HEADER_HEIGHT_VERTICAL + 20 : 12;
 
     if (laneH - topReserved >= size.height + 12) {
-      bounds = { minX: contentMinX, minY: laneY + topReserved, maxY: laneY + laneH - 12 };
+      laneBounds = { minX: contentMinX, minY: laneY + topReserved, maxY: laneY + laneH - 12 };
       const clampedX = Math.max(desired.x, contentMinX);
-      const clampedY = Math.min(Math.max(desired.y, bounds.minY!), bounds.maxY! - size.height);
+      const clampedY = Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height);
+      start = { x: clampedX, y: clampedY };
+    } else if (laneH >= size.height + 8) {
+      // Carriles bajos heredados (p. ej. 150-160 px): permitir margen ajustado para no bloquear fits()
+      laneBounds = { minX: contentMinX, minY: laneY + 4, maxY: laneY + laneH - 4 };
+      const clampedX = Math.max(desired.x, contentMinX);
+      const clampedY = Math.min(Math.max(desired.y, laneBounds.minY!), laneBounds.maxY! - size.height);
       start = { x: clampedX, y: clampedY };
     } else {
-      bounds = { minX: contentMinX, minY: laneY + topReserved };
-      start = { x: Math.max(desired.x, contentMinX), y: Math.max(desired.y, laneY + topReserved) };
+      laneBounds = { minX: contentMinX, minY: laneY + 4 };
+      start = { x: Math.max(desired.x, contentMinX), y: Math.max(desired.y, laneY + 4) };
     }
   }
 
-  return findFreePosition(start, size, obstacles, bounds);
+  // 1. Si hay área visible del lienzo, intentar primero dentro de (carril ∩ área visible)
+  if (visibleArea) {
+    const paddedVisible: FreeBounds = {
+      minX: visibleArea.minX + 12,
+      minY: visibleArea.minY + 12,
+      maxX: visibleArea.maxX - 12,
+      maxY: visibleArea.maxY - 12
+    };
+    const combinedMinX = Math.max(laneBounds?.minX ?? -Infinity, paddedVisible.minX!);
+    const combinedMinY = Math.max(laneBounds?.minY ?? -Infinity, paddedVisible.minY!);
+    const combinedMaxX = paddedVisible.maxX!;
+    const combinedMaxY = Math.min(laneBounds?.maxY ?? Infinity, paddedVisible.maxY!);
+
+    if (combinedMaxX - combinedMinX >= size.width && combinedMaxY - combinedMinY >= size.height) {
+      const clampedDesired = {
+        x: Math.min(Math.max(start.x, combinedMinX), combinedMaxX - size.width),
+        y: Math.min(Math.max(start.y, combinedMinY), combinedMaxY - size.height)
+      };
+      const inLaneAndVisible = findFreePositionStrict(clampedDesired, size, obstacles, {
+        minX: combinedMinX,
+        minY: combinedMinY,
+        maxX: combinedMaxX,
+        maxY: combinedMaxY
+      });
+      if (inLaneAndVisible) return inLaneAndVisible;
+    }
+
+    // 2. Si el carril dentro del área visible está saturado, buscar cualquier lugar libre dentro del área visible
+    if (paddedVisible.maxX! - paddedVisible.minX! >= size.width && paddedVisible.maxY! - paddedVisible.minY! >= size.height) {
+      const clampedVisibleDesired = {
+        x: Math.min(Math.max(desired.x, paddedVisible.minX!), paddedVisible.maxX! - size.width),
+        y: Math.min(Math.max(desired.y, paddedVisible.minY!), paddedVisible.maxY! - size.height)
+      };
+      const anywhereVisible = findFreePositionStrict(clampedVisibleDesired, size, obstacles, paddedVisible);
+      if (anywhereVisible) return anywhereVisible;
+    }
+  }
+
+  return findFreePosition(start, size, obstacles, laneBounds);
 }
 
 /** Columna (nivel) de cada nodo: camino más largo desde el inicio, ignorando los retornos (ciclos). */

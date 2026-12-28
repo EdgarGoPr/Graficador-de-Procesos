@@ -10,9 +10,15 @@ import {
 import { useCanvasStore } from '../../store/useCanvasStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useUiStore } from '../../store/useUiStore';
 import { useReactFlow } from '@xyflow/react';
 import { PALETTE_GROUPS, isPaletteItemEnabled } from './paletteItems';
-import { getVisibleCanvasCenter } from '../../utils/canvasViewport';
+import {
+  computeVisibleFlowRect,
+  getCanvasScreenRect,
+  getVisibleCanvasCenter
+} from '../../utils/canvasViewport';
+import { estimateNodeSize } from '../../utils/layoutGeometry';
 
 interface SidebarPaletteProps {
   /**
@@ -27,7 +33,12 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
   const { addNode, addLane } = useCanvasStore();
   const { currentProject } = useProjectStore();
   const { currentCanvasPermission } = useAuthStore();
-  const { screenToFlowPosition } = useReactFlow();
+  const {
+    isPaletteCollapsed: isCollapsed,
+    setPaletteCollapsed: setIsCollapsed,
+    openPropertiesForSelection
+  } = useUiStore();
+  const { screenToFlowPosition, getViewport } = useReactFlow();
 
   const isReadOnly = currentCanvasPermission === 'READ_ONLY';
   const isCommentsOnly = currentCanvasPermission === 'COMMENTS';
@@ -39,24 +50,28 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
   );
 
   const [width, setWidth] = useState<number>(260);
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const isResizingRef = useRef<boolean>(false);
 
-  // Centro de la zona visible del lienzo (descuenta paneles superpuestos)
-  const getCanvasCenter = useCallback(() => {
-    try {
-      const flowPos = screenToFlowPosition(getVisibleCanvasCenter());
-      return {
-        x: Math.round(flowPos.x - 105),
-        y: Math.round(flowPos.y - 60),
-      };
-    } catch {
-      return {
-        x: 245,
-        y: 120,
-      };
-    }
-  }, [screenToFlowPosition]);
+  // Centro y área libre de la zona visible del lienzo (descuenta paneles)
+  const getVisiblePlacementContext = useCallback(
+    (type: BpmnNodeType) => {
+      try {
+        const size = estimateNodeSize({ type });
+        const flowCenter = screenToFlowPosition(getVisibleCanvasCenter());
+        const visibleArea = computeVisibleFlowRect(getCanvasScreenRect(), getViewport());
+        return {
+          desired: {
+            x: Math.round(flowCenter.x - size.width / 2),
+            y: Math.round(flowCenter.y - size.height / 2)
+          },
+          visibleArea
+        };
+      } catch {
+        return { desired: { x: 245, y: 120 }, visibleArea: undefined };
+      }
+    },
+    [screenToFlowPosition, getViewport]
+  );
 
   const handleDragStart = (e: React.DragEvent, nodeType: BpmnNodeType) => {
     if (!isItemEnabled(nodeType)) {
@@ -107,7 +122,11 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
 
   const handleItemClick = (type: BpmnNodeType) => {
     if (!isItemEnabled(type)) return;
-    addNode(type, getCanvasCenter());
+    const { desired, visibleArea } = getVisiblePlacementContext(type);
+    addNode(type, desired, undefined, visibleArea);
+    if (type !== 'PoolLane') {
+      openPropertiesForSelection({ focusField: 'title' });
+    }
     // En tablet el panel tapa el lienzo: se cierra para ver el nodo nuevo.
     if (isDrawer) onClose?.();
   };
@@ -118,6 +137,7 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
       <aside className="w-14 h-full bg-theme-surface border-r border-theme-border flex flex-col items-center py-3 space-y-3 shrink-0 select-none transition-all shadow-lg z-20">
         <button
           onClick={() => setIsCollapsed(false)}
+          aria-label="Expandir Paleta de Modelado"
           className="p-2 rounded-lg bg-theme-surface-subtle hover:bg-theme-surface-hover text-theme-accent border border-theme-border transition-colors shadow-sm"
           title="Expandir Paleta de Modelado"
         >
@@ -135,9 +155,7 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
                 key={item.type}
                 draggable={enabled}
                 onDragStart={(e) => handleDragStart(e, item.type)}
-                onClick={() => {
-                  if (enabled) addNode(item.type, getCanvasCenter());
-                }}
+                onClick={() => handleItemClick(item.type)}
                 className={`p-2 rounded-lg border transition-transform ${
                   enabled
                     ? `cursor-grab active:cursor-grabbing hover:scale-110 ${item.bgClass} ${item.colorClass}`

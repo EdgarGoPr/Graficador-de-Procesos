@@ -6,9 +6,11 @@ import {
   Download,
   ShieldCheck,
   Server,
-  Scale
+  Scale,
+  Table as TableIcon
 } from 'lucide-react';
 import { useUiStore } from '../../store/useUiStore';
+import { EmptyProjectState } from '../common/EmptyProjectState';
 
 export const SipocMatrixView: React.FC = () => {
   const { currentProject } = useProjectStore();
@@ -81,9 +83,11 @@ export const SipocMatrixView: React.FC = () => {
 
   if (!currentProject) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-theme-bg text-theme-text-muted">
-        No hay proyecto seleccionado para generar la matriz SIPOC.
-      </div>
+      <EmptyProjectState
+        icon={TableIcon}
+        title="Matriz SIPOC sin proyecto abierto"
+        description="Abrí un proceso para consultar automáticamente proveedores, insumos, actividades, entregables y clientes."
+      />
     );
   }
 

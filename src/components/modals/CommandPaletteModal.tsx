@@ -26,8 +26,12 @@ import {
   Network,
   Users,
   X,
-  ArrowRight
+  ArrowRight,
+  Pencil
 } from 'lucide-react';
+import { PermissionService } from '../../services/permissionService';
+import { isProcessReadOnly } from '../../services/processVersionManager';
+import { useAuthStore } from '../../store/useAuthStore';
 
 export const CommandPaletteModal: React.FC = () => {
   const {
@@ -40,9 +44,11 @@ export const CommandPaletteModal: React.FC = () => {
     setInteractiveTourActive,
     setExportCenterModalOpen,
     setAutoLayoutPromptOpen,
+    setEditProjectModalOpen,
     showNotification
   } = useUiStore();
 
+  const { currentUser } = useAuthStore();
   const { currentProject, projectList, openProject, setProjectData, pushSnapshot } = useProjectStore();
   const { orgChartList, openOrgChart, loadOrgChartList } = useOrgChartStore();
   const [query, setQuery] = useState('');
@@ -201,7 +207,20 @@ export const CommandPaletteModal: React.FC = () => {
         category: 'Documentación & Exportación',
         icon: Download,
         run: () => setExportCenterModalOpen(true)
-      }
+      },
+      ...(currentProject &&
+      PermissionService.canUserManageProjectParticipants(currentUser, currentProject.documentControl) &&
+      !isProcessReadOnly(currentProject)
+        ? [
+            {
+              id: 'act_edit_project_meta',
+              title: 'Editar ficha del proceso actual (Título, código, autor y unidad)',
+              category: 'Proyecto',
+              icon: Pencil,
+              run: () => setEditProjectModalOpen(true)
+            }
+          ]
+        : [])
     ];
 
     const projectActions = projectList.slice(0, 12).map((p) => {

@@ -3,10 +3,12 @@ import { AppThemeId, ThemeColors, PRESET_THEMES, applyThemeToDocument } from '..
 import { useExportIsDark } from '../components/export/ExportRenderContext';
 import { getLayoutMode } from '../hooks/useBreakpoint';
 import { SheetSnap } from '../utils/bottomSheetSnap';
+import { readPanelPreferences, writePanelPreferences } from '../utils/panelPreferences';
 
 export type ActiveView = 'DASHBOARD' | 'CANVAS' | 'FLOWCHART' | 'SIPOC' | 'RACI' | 'REPORT' | 'ORG_DASHBOARD' | 'ORG_EDITOR';
 export type ThemeMode = 'dark' | 'light';
 export type RightPanelTab = 'PROPERTIES' | 'NAVIGATOR';
+export type AuditFocusField = 'title' | 'roleName' | 'itSystem' | 'slaDuration' | 'riskMitigation' | 'conditionText';
 
 interface UiStoreState {
   activeView: ActiveView;
@@ -15,7 +17,11 @@ interface UiStoreState {
   baseThemeId: AppThemeId; // Temática base activa sobre la cual se aplican personalizaciones
   customThemeColors: ThemeColors;
   isPropertiesPanelOpen: boolean;
+  isPaletteCollapsed: boolean;
+  preferencesUserId: string | null;
   activeRightTab: RightPanelTab;
+  pendingFocusField: AuditFocusField | null;
+  canReturnToQualityAudit: boolean;
   /** Altura de la hoja inferior de Propiedades/Navegador en móvil (PST-118). */
   rightSheetSnap: SheetSnap;
   /** Paleta de modelado abierta como hoja (móvil) o panel superpuesto (tablet) (PST-118). */
@@ -32,6 +38,8 @@ interface UiStoreState {
     action?: { label: string; onClick: () => void };
     secondaryAction?: { label: string; onClick: () => void };
   } | null;
+  isNewProjectModalOpen: boolean;
+  isEditProjectModalOpen: boolean;
   isThemeModalOpen: boolean;
   isQualityAuditModalOpen: boolean;
   isExportCenterModalOpen: boolean;
@@ -53,6 +61,8 @@ interface UiStoreState {
   setAppTheme: (themeId: AppThemeId) => void;
   updateCustomTheme: (updates: Partial<ThemeColors>) => void;
   setCanvasBgColor: (color: string) => void;
+  setNewProjectModalOpen: (open: boolean) => void;
+  setEditProjectModalOpen: (open: boolean) => void;
   setThemeModalOpen: (open: boolean) => void;
   setQualityAuditModalOpen: (open: boolean) => void;
   setExportCenterModalOpen: (open: boolean) => void;
@@ -70,12 +80,16 @@ interface UiStoreState {
   setAutoLayoutPromptOpen: (open: boolean) => void;
   toggleTheme: () => void;
   togglePropertiesPanel: () => void;
-  setPropertiesPanelOpen: (open: boolean) => void;
+  setPropertiesPanelOpen: (open: boolean, options?: { persist?: boolean }) => void;
+  setPaletteCollapsed: (collapsed: boolean, options?: { persist?: boolean }) => void;
+  applyUserPanelPreferences: (userId?: string | null) => void;
   setActiveRightTab: (tab: RightPanelTab) => void;
   setRightSheetSnap: (snap: SheetSnap) => void;
   setPaletteDrawerOpen: (open: boolean) => void;
   /** Al seleccionar un nodo o conector: pestaña Propiedades, panel abierto y hoja al 40 %. */
-  openPropertiesForSelection: () => void;
+  openPropertiesForSelection: (options?: { focusField?: AuditFocusField; returnToQualityAudit?: boolean }) => void;
+  clearPendingFocusField: () => void;
+  setCanReturnToQualityAudit: (value: boolean) => void;
   setMinimapVisible: (visible: boolean) => void;
   setConnectMode: (active: boolean) => void;
   setConnectSource: (nodeId: string | null) => void;
@@ -141,9 +155,13 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   currentThemeId: initialData.themeId,
   baseThemeId: initialData.baseId,
   customThemeColors: initialData.customColors,
-  // Por debajo de escritorio el lienzo arranca a pantalla completa (PST-118).
-  isPropertiesPanelOpen: getLayoutMode() === 'desktop',
-  activeRightTab: 'NAVIGATOR',
+  // Panel derecho cerrado por defecto al abrir proyectos; recuerda la preferencia del usuario (PST-207 · 1.3).
+  isPropertiesPanelOpen: false,
+  isPaletteCollapsed: false,
+  preferencesUserId: null,
+  activeRightTab: 'PROPERTIES',
+  pendingFocusField: null,
+  canReturnToQualityAudit: false,
   rightSheetSnap: 'peek',
   isPaletteDrawerOpen: false,
   isMinimapVisible: false,
@@ -151,6 +169,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   connectSourceId: null,
   activeSubProcessNodeId: null,
   activeNotification: null,
+  isNewProjectModalOpen: false,
+  isEditProjectModalOpen: false,
   isThemeModalOpen: false,
   isQualityAuditModalOpen: false,
   isExportCenterModalOpen: false,
@@ -223,6 +243,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     get().updateCustomTheme({ canvasBg: color });
   },
 
+  setNewProjectModalOpen: (open) => set({ isNewProjectModalOpen: open }),
+  setEditProjectModalOpen: (open) => set({ isEditProjectModalOpen: open }),
   setThemeModalOpen: (open) => set({ isThemeModalOpen: open }),
   setQualityAuditModalOpen: (open) => set({ isQualityAuditModalOpen: open }),
   setExportCenterModalOpen: (open) => set({ isExportCenterModalOpen: open }),
@@ -249,22 +271,50 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   togglePropertiesPanel: () =>
     set((state) => {
       const open = !state.isPropertiesPanelOpen;
+      if (getLayoutMode() === 'desktop') {
+        writePanelPreferences(state.preferencesUserId, { rightPanelOpen: open });
+      }
       return open && getLayoutMode() !== 'desktop'
         ? { isPropertiesPanelOpen: true, isPaletteDrawerOpen: false }
         : { isPropertiesPanelOpen: open };
     }),
-  setPropertiesPanelOpen: (open) =>
+  setPropertiesPanelOpen: (open, options) => {
+    const { preferencesUserId } = get();
+    if (options?.persist && getLayoutMode() === 'desktop') {
+      writePanelPreferences(preferencesUserId, { rightPanelOpen: open });
+    }
     set(
       open && getLayoutMode() !== 'desktop'
         ? { isPropertiesPanelOpen: true, isPaletteDrawerOpen: false }
         : { isPropertiesPanelOpen: open }
-    ),
+    );
+  },
+  setPaletteCollapsed: (collapsed, options) => {
+    const { preferencesUserId } = get();
+    if (options?.persist !== false && getLayoutMode() === 'desktop') {
+      writePanelPreferences(preferencesUserId, { paletteCollapsed: collapsed });
+    }
+    set({ isPaletteCollapsed: collapsed });
+  },
+  applyUserPanelPreferences: (userId) => {
+    const effectiveUserId = userId ?? get().preferencesUserId ?? null;
+    const prefs = readPanelPreferences(effectiveUserId);
+    const isDesktop = getLayoutMode() === 'desktop';
+    set({
+      preferencesUserId: effectiveUserId,
+      isPropertiesPanelOpen: isDesktop ? (prefs.rightPanelOpen ?? false) : false,
+      isPaletteCollapsed: isDesktop ? (prefs.paletteCollapsed ?? false) : false
+    });
+  },
   setActiveRightTab: (tab) =>
-    set(
-      getLayoutMode() !== 'desktop'
+    set((state) => {
+      if (getLayoutMode() === 'desktop') {
+        writePanelPreferences(state.preferencesUserId, { rightPanelOpen: true });
+      }
+      return getLayoutMode() !== 'desktop'
         ? { activeRightTab: tab, isPropertiesPanelOpen: true, isPaletteDrawerOpen: false }
-        : { activeRightTab: tab, isPropertiesPanelOpen: true }
-    ),
+        : { activeRightTab: tab, isPropertiesPanelOpen: true };
+    }),
   setRightSheetSnap: (snap) => set({ rightSheetSnap: snap }),
   setPaletteDrawerOpen: (open) =>
     set(
@@ -272,12 +322,21 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
         ? { isPaletteDrawerOpen: true, isPropertiesPanelOpen: false }
         : { isPaletteDrawerOpen: open }
     ),
-  openPropertiesForSelection: () =>
-    set(
-      getLayoutMode() !== 'desktop'
-        ? { activeRightTab: 'PROPERTIES', isPropertiesPanelOpen: true, isPaletteDrawerOpen: false, rightSheetSnap: 'peek' }
-        : { activeRightTab: 'PROPERTIES', isPropertiesPanelOpen: true }
-    ),
+  openPropertiesForSelection: (options) =>
+    set((state) => ({
+      activeRightTab: 'PROPERTIES',
+      isPropertiesPanelOpen: true,
+      ...(getLayoutMode() !== 'desktop'
+        ? { isPaletteDrawerOpen: false, rightSheetSnap: 'peek' as const }
+        : {}),
+      pendingFocusField: options?.focusField ?? state.pendingFocusField,
+      canReturnToQualityAudit:
+        options?.returnToQualityAudit !== undefined
+          ? options.returnToQualityAudit
+          : state.canReturnToQualityAudit
+    })),
+  clearPendingFocusField: () => set({ pendingFocusField: null }),
+  setCanReturnToQualityAudit: (value) => set({ canReturnToQualityAudit: value }),
   setMinimapVisible: (visible) => set({ isMinimapVisible: visible }),
   setConnectMode: (active) => set({ isConnectMode: active, connectSourceId: null }),
   setConnectSource: (nodeId) => set({ connectSourceId: nodeId }),

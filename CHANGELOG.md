@@ -1,5 +1,24 @@
 # CHANGELOG – ProcesStudio
 
+## 3.20.0 – Etapa 1 de Usabilidad: Accesos Visibles, Menú «Proyecto», Apertura Legible, Auditor Recursivo y Navegación Fija (2026-12-28) · `PST-207`
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **MINOR** retrocompatible (`feat`).
+
+**Qué cambió**
+- **1.1 Encabezado sin recortes desde `1024 px` ([Header.tsx](src/components/layout/Header.tsx), [LogoPS.tsx](src/components/common/LogoPS.tsx)):** se eliminaron los anchos fijos (`lg:max-w-[260px]` / `min-w-[200px]`) que ocultaban el lápiz de ficha y `Salud PDF` a `1366 px`; ahora el título usa truncado elástico con tooltip manteniendo siempre visibles código, título, lápiz y `Salud PDF` y ocultando primero subtítulo del logo y badges secundarios.
+- **1.2 Menú «Proyecto» agrupado (`Header.tsx`, `CommandPaletteModal.tsx`):** reemplaza los 4 botones de solo ícono por el menú desplegable **«Proyecto»** (Exportar, Permisos y participantes, Compartir link, Editar ficha y Guardar nueva versión con ícono y descripción) dejando aparte Deshacer/Rehacer y el estado de **Guardado** (`Guardado` / `Guardar` / `Guardando...`). Quita «Editar ficha» de «Herramientas» en escritorio y móvil y lo mantiene en «Proyecto», lápiz, menú `⋯` y `Ctrl+K`.
+- **1.3 Apertura del lienzo legible y preferencias por usuario (`panelPreferences.ts`, `canvasViewport.ts`, `useUiStore.ts`, `useProjectStore.ts`, `ProcessCanvas.tsx`, `RightSidebar.tsx`, `SidebarPalette.tsx`):**
+  - El panel derecho arranca cerrado al abrir proyectos en escritorio (recordando por usuario en `localStorage` si lo dejó abierto/cerrado, igual que el colapso de la paleta) y se abre en **Propiedades** al seleccionar un elemento.
+  - Al abrir, calcula el encuadre descontando paneles visibles con zoom mínimo `0.6`: encuadra todo el flujo si cabe a `>= 0.6`, o centra el Evento de Inicio si es más ancho; **«Ajustar»** sigue mostrando todo el diagrama.
+- **1.4 «Corregir» del Auditor de Calidad en todo el árbol (`qualityLinter.ts`, `QualityAuditModal.tsx`, `PropertiesPanel.tsx`):**
+  - Nuevo evaluador recursivo `runProjectQualityAudit` sobre raíz + subprocesos internos (sin seguir enlaces a otros proyectos), mostrando la ruta legible (`PRC-... › SUB-01 › SUB-02`) y filtro **`Todo el proceso` / `Solo este nivel`** (puntaje global calculado sobre todo el árbol y aclarado en pantalla; **«Salud PDF»** conserva sin cambios su cálculo actual en `calculateProcessReadinessScore`).
+  - **«Corregir»** cierra el Auditor, navega hasta el nivel del hallazgo, acerca la vista (`zoom >= 0.9`), abre **Propiedades**, enfoca automáticamente el campo faltante y muestra **«Volver al Auditor de Calidad»**.
+- **1.5 Agregar elementos sin superposición (`layoutGeometry.ts`, `useCanvasStore.ts`, `SidebarPalette.tsx`, `MobilePaletteFab.tsx`, `ProcessCanvas.tsx`):** `placeNodeWithoutOverlap` prioriza espacio libre dentro del rectángulo visible del viewport y soporta carriles bajos sin atascos; al agregar desde paleta/móvil/drop selecciona el nodo, abre **Propiedades**, enfoca el título y permite deshacerlo con un solo `Ctrl+Z`.
+- **1.6 Pantallas sin proyecto abierto (`EmptyProjectState.tsx`, `EditorLayout.tsx`, `ProcessCanvas.tsx`, `SipocMatrixView.tsx`, `RaciMatrixView.tsx`, `FlowchartView.tsx`, `TechnicalReportView.tsx`, `App.tsx`):** oculta la paleta en Lienzo sin proyecto y muestra explicación clara con botones **«Elegir proyecto»** y **«Nuevo proyecto»** en Lienzo, Manual PDF, SIPOC, RACI y Flujograma.
+- **1.7 «Volver» fijo en migas (`SubProcessBreadcrumbs.tsx`, `PublicSharedProjectView.tsx`):** saca el botón **«Volver»** fuera del contenedor `overflow-x-auto` para que el desplazamiento de las migas nunca lo oculte en niveles 2 y 3 tanto en `390 px` como en `1366 px`.
+- **1.8 Doble clic lento en Fin y Subproceso en `/compartido/<token>` (`PublicSharedProjectView.tsx`):** amplía la tolerancia de doble clic a `400 ms`, reubica suavemente el lienzo si `<aside>` cubriría al nodo seleccionado y agrega botón explícito **«Volver al nivel anterior»** en el panel de detalle de Fin dentro de subprocesos.
+- **Pruebas:** nuevos tests unitarios en `tests-client/stage1Usability.test.ts` (zoom mínimo 0.6, preferencias por usuario, 5 inserciones seguidas sin superposición y auditoría recursiva multinivel).
+
 ## 3.19.1 – Truncado Independiente del Zoom, Doble Clic Seguro en Fin, Handles Ocultos en Vista Pública y Descripción en Control de Calidad (2026-12-28) · `PST-206`
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (`fix`).

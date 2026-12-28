@@ -82,10 +82,118 @@ export function getVisibleCanvasCenter(): { x: number; y: number } {
   return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
 }
 
+export interface ViewportBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Rectángulo en pantalla de la zona libre actual (descuenta paneles superpuestos). */
+export function getVisibleCanvasScreenRect(): ScreenRect {
+  return computeVisibleCanvasRect(getCanvasScreenRect(), readObstructions());
+}
+
+/** Convierte un viewport + dimensiones visibles a rectángulo en coordenadas del flujo. */
+export function computeVisibleFlowRect(
+  canvasRect: ScreenRect,
+  viewport: { x: number; y: number; zoom: number },
+  obstructions?: CanvasObstructions
+): { minX: number; minY: number; maxX: number; maxY: number } {
+  const visible = computeVisibleCanvasRect(canvasRect, obstructions);
+  const zoom = viewport.zoom > 0 ? viewport.zoom : 1;
+  return {
+    minX: (visible.left - canvasRect.left - viewport.x) / zoom,
+    minY: (visible.top - canvasRect.top - viewport.y) / zoom,
+    maxX: (visible.right - canvasRect.left - viewport.x) / zoom,
+    maxY: (visible.bottom - canvasRect.top - viewport.y) / zoom
+  };
+}
+
+/**
+ * Calcula el viewport óptimo al abrir un proyecto o entrar a un subproceso (PST-207 · 1.3):
+ * - Descuenta paneles/obstrucciones para medir el espacio libre real;
+ * - Mantiene un zoom mínimo legible (`minReadableZoom = 0.6`);
+ * - Si el diagrama completo entra a >= 0.6 lo encuadra entero; si no, encuadra el Evento de Inicio
+ *   (o nodo más a la izquierda) cómodamente a la izquierda con zoom 0.6.
+ */
+export function computeProjectOpenViewport(params: {
+  nodeBoxes: ViewportBox[];
+  startNodeBox?: ViewportBox | null;
+  canvasRect: ScreenRect;
+  obstructions?: CanvasObstructions;
+  minReadableZoom?: number;
+  maxZoom?: number;
+  padding?: number;
+}): { x: number; y: number; zoom: number; framedMode: 'fit_all' | 'start_event' } {
+  const {
+    nodeBoxes,
+    startNodeBox,
+    canvasRect,
+    obstructions,
+    minReadableZoom = 0.6,
+    maxZoom = 1,
+    padding = 0.1
+  } = params;
+
+  const visible = computeVisibleCanvasRect(canvasRect, obstructions);
+  const visW = Math.max(120, visible.right - visible.left);
+  const visH = Math.max(120, visible.bottom - visible.top);
+  const visLocalLeft = visible.left - canvasRect.left;
+  const visLocalTop = visible.top - canvasRect.top;
+
+  if (nodeBoxes.length === 0) {
+    return { x: visLocalLeft + 40, y: visLocalTop + 40, zoom: Math.min(maxZoom, Math.max(minReadableZoom, 0.85)), framedMode: 'fit_all' };
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let leftMost = nodeBoxes[0];
+
+  for (const b of nodeBoxes) {
+    if (b.x < minX) minX = b.x;
+    if (b.y < minY) minY = b.y;
+    if (b.x + b.width > maxX) maxX = b.x + b.width;
+    if (b.y + b.height > maxY) maxY = b.y + b.height;
+    if (b.x < leftMost.x) leftMost = b;
+  }
+
+  const diagW = Math.max(1, maxX - minX);
+  const diagH = Math.max(1, maxY - minY);
+  const fitZoom = Math.min(
+    (visW * (1 - 2 * padding)) / diagW,
+    (visH * (1 - 2 * padding)) / diagH,
+    maxZoom
+  );
+
+  if (fitZoom >= minReadableZoom) {
+    const diagramCenterX = (minX + maxX) / 2;
+    const diagramCenterY = (minY + maxY) / 2;
+    return {
+      zoom: fitZoom,
+      x: visLocalLeft + visW / 2 - diagramCenterX * fitZoom,
+      y: visLocalTop + visH / 2 - diagramCenterY * fitZoom,
+      framedMode: 'fit_all'
+    };
+  }
+
+  const anchor = startNodeBox || leftMost;
+  const anchorCenterY = anchor.y + anchor.height / 2;
+  const leftMargin = Math.max(40, Math.min(96, visW * 0.08));
+  return {
+    zoom: minReadableZoom,
+    x: visLocalLeft + leftMargin - anchor.x * minReadableZoom,
+    y: visLocalTop + visH / 2 - anchorCenterY * minReadableZoom,
+    framedMode: 'start_event'
+  };
+}
+
 /**
  * Punto a pasar a `setCenter` para enfocar `target` cuando el panel de Propiedades está
  * (o se está por abrir) en su posición por defecto: hoja al 40 % en móvil, panel derecho en tablet.
- * En escritorio devuelve `target` sin cambios.
+ * En escritorio devuelve `target` sin cambios (porque el panel encoge `.react-flow` en flex).
  */
 export function getFocusCenterWithPanelOpen(target: { x: number; y: number }, zoom: number): { x: number; y: number } {
   const mode = getLayoutMode();

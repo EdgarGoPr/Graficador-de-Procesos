@@ -204,6 +204,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         }
       }
       useCanvasStore.getState().clearSelection();
+      const uiStore = useUiStore.getState();
+      uiStore.setCanReturnToQualityAudit?.(false);
+      uiStore.clearPendingFocusField?.();
+      uiStore.applyUserPanelPreferences?.(authState.currentUser?.id || null);
       set({
         currentProject: project,
         lastSavedAt: project.documentControl.updatedAt,
@@ -594,6 +598,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       const nextProject = migrateProjectEdgeControlPoints(res.project);
       await useAuthStore.getState().acquireCanvasLock(res.fileName, nextProject.documentControl);
       useCanvasStore.getState().clearSelection();
+      const uiStore = useUiStore.getState();
+      uiStore.setCanReturnToQualityAudit?.(false);
+      uiStore.clearPendingFocusField?.();
+      uiStore.applyUserPanelPreferences?.(useAuthStore.getState().currentUser?.id || null);
       set({
         currentProject: nextProject,
         lastSavedAt: nextProject.documentControl.updatedAt,
@@ -642,6 +650,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const { currentProject } = get();
     if (currentProject?.fileName === fileName) {
       useCanvasStore.getState().clearSelection();
+      const uiStore = useUiStore.getState();
+      uiStore.setCanReturnToQualityAudit?.(false);
+      uiStore.clearPendingFocusField?.();
       set({ currentProject: null });
     }
     await get().refreshProjectList();

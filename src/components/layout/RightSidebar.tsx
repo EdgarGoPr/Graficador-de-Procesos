@@ -151,7 +151,8 @@ export const RightSidebar: React.FC = () => {
         <RightPanelTabs />
 
         <button
-          onClick={() => setPropertiesPanelOpen(false)}
+          onClick={() => setPropertiesPanelOpen(false, { persist: true })}
+          aria-label="Cerrar panel lateral"
           className="p-1.5 rounded-lg hover:bg-theme-surface text-theme-text-muted hover:text-theme-text transition-colors"
           title="Contraer / Cerrar panel lateral"
         >

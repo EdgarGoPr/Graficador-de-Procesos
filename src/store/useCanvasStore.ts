@@ -226,7 +226,8 @@ interface CanvasStoreState {
   getActiveGraph: () => { nodes: Node<BpmnNodeData>[]; edges: Edge<SequenceFlowData>[] };
   setActiveGraph: (nodes: Node<BpmnNodeData>[], edges: Edge<SequenceFlowData>[]) => void;
   pendingFocusNodeId: string | null;
-  setPendingFocusNodeId: (id: string | null) => void;
+  pendingFocusZoom: number | null;
+  setPendingFocusNodeId: (id: string | null, zoom?: number | null) => void;
   lastCreatedNodeId: string | null;
   clearLastCreatedNodeId: () => void;
 
@@ -266,7 +267,12 @@ interface CanvasStoreState {
   decompressSubProcess: (subProcessNodeId: string) => { success: boolean; error?: string };
 
   // Node Manipulation
-  addNode: (nodeType: BpmnNodeType, position: { x: number; y: number }, laneId?: string) => void;
+  addNode: (
+    nodeType: BpmnNodeType,
+    position: { x: number; y: number },
+    laneId?: string,
+    visibleArea?: { minX: number; minY: number; maxX: number; maxY: number }
+  ) => void;
   addConnectedNode: (sourceNodeId: string, nodeType: BpmnNodeType, targetPosition?: { x: number; y: number }) => string | undefined;
   updateNodeData: (nodeId: string, updates: Partial<BpmnNodeData>) => void;
   applyCardStyleToScope: (targetNodeId: string, scope: 'single' | 'same_type' | 'all', styleChanges: Partial<BpmnNodeData>) => void;
@@ -307,7 +313,9 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
   measuredNodeSizes: {},
   subProcessPath: [],
   pendingFocusNodeId: null,
-  setPendingFocusNodeId: (id: string | null) => set({ pendingFocusNodeId: id }),
+  pendingFocusZoom: null,
+  setPendingFocusNodeId: (id: string | null, zoom: number | null = null) =>
+    set({ pendingFocusNodeId: id, pendingFocusZoom: zoom }),
   lastCreatedNodeId: null,
   clearLastCreatedNodeId: () => set({ lastCreatedNodeId: null }),
 
@@ -1104,7 +1112,12 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     return { success: true };
   },
 
-  addNode: (nodeType: BpmnNodeType, position: { x: number; y: number }, laneId?: string) => {
+  addNode: (
+    nodeType: BpmnNodeType,
+    position: { x: number; y: number },
+    laneId?: string,
+    visibleArea?: { minX: number; minY: number; maxX: number; maxY: number }
+  ) => {
     const projectStore = useProjectStore.getState();
     const currentProject = projectStore.currentProject;
     if (!currentProject) return;
@@ -1117,7 +1130,14 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     const targetLaneId = detectedLaneId || firstLane?.id || 'lane-default';
     const targetLane = currentProject.pools[0]?.lanes.find(l => l.id === targetLaneId);
     const measuredSizes = get().measuredNodeSizes;
-    const finalPosition = placeNodeWithoutOverlap(position, nodeType, active.nodes, targetLaneId, measuredSizes);
+    const finalPosition = placeNodeWithoutOverlap(
+      position,
+      nodeType,
+      active.nodes,
+      targetLaneId,
+      measuredSizes,
+      visibleArea
+    );
 
     // Hierarchical Standard ID
     const currentPath = get().subProcessPath;

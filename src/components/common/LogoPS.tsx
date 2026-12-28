@@ -6,6 +6,8 @@ interface LogoPSProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   showText?: boolean;
   showSubtitle?: boolean;
+  textClassName?: string;
+  subtitleClassName?: string;
   themeOverride?: AppThemeId;
   className?: string;
 }
@@ -14,6 +16,8 @@ export const LogoPS: React.FC<LogoPSProps> = ({
   size = 'md',
   showText = true,
   showSubtitle,
+  textClassName = '',
+  subtitleClassName = '',
   themeOverride,
   className = ''
 }) => {
@@ -171,7 +175,7 @@ export const LogoPS: React.FC<LogoPSProps> = ({
 
       {/* Logotipo Tipográfico: ProcesStudio + PLATAFORMA DE PROCESOS */}
       {showText && (
-        <div className="flex flex-col justify-center leading-none">
+        <div className={`flex flex-col justify-center leading-none ${textClassName}`}>
           <div className={`font-extrabold tracking-tight flex items-baseline ${currentSize.title}`}>
             <span style={{ color: wordPrimary }} className="not-italic font-extrabold">
               Proces
@@ -183,7 +187,7 @@ export const LogoPS: React.FC<LogoPSProps> = ({
           {shouldShowSubtitle && (
             <span
               style={{ color: subtitleColor }}
-              className={`uppercase font-normal whitespace-nowrap ${currentSize.sub}`}
+              className={`uppercase font-normal whitespace-nowrap ${currentSize.sub} ${subtitleClassName}`}
             >
               PLATAFORMA DE PROCESOS
             </span>

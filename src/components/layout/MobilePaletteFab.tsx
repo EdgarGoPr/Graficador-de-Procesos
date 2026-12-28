@@ -8,12 +8,17 @@ import { useUiStore } from '../../store/useUiStore';
 import { BpmnNodeType } from '../../types/process';
 import { BottomSheet } from '../common/BottomSheet';
 import { SheetSnap } from '../../utils/bottomSheetSnap';
-import { getVisibleCanvasCenter } from '../../utils/canvasViewport';
+import {
+  computeVisibleFlowRect,
+  getCanvasScreenRect,
+  getVisibleCanvasCenter
+} from '../../utils/canvasViewport';
+import { estimateNodeSize } from '../../utils/layoutGeometry';
 import { PALETTE_GROUPS, isPaletteItemEnabled } from './paletteItems';
 
 /**
  * Paleta de modelado en móvil (PST-118): botón flotante "+" que abre una hoja inferior con
- * los elementos en grilla. Al tocar uno, el nodo se crea en el centro de la vista actual.
+ * los elementos en grilla. Al tocar uno, el nodo se crea en un espacio libre visible.
  */
 export const MobilePaletteFab: React.FC = () => {
   const { addNode, addLane } = useCanvasStore();
@@ -23,9 +28,10 @@ export const MobilePaletteFab: React.FC = () => {
     isPaletteDrawerOpen,
     setPaletteDrawerOpen,
     isPropertiesPanelOpen,
-    rightSheetSnap
+    rightSheetSnap,
+    openPropertiesForSelection
   } = useUiStore();
-  const { screenToFlowPosition, setCenter, getZoom, getInternalNode } = useReactFlow();
+  const { screenToFlowPosition, setCenter, getViewport, getZoom, getInternalNode } = useReactFlow();
   const [snap, setSnap] = useState<SheetSnap>('full');
 
   const isReadOnly = currentCanvasPermission === 'READ_ONLY';
@@ -51,7 +57,17 @@ export const MobilePaletteFab: React.FC = () => {
     setPaletteDrawerOpen(false);
     const center = getVisibleCanvasCenter();
     const flowPos = screenToFlowPosition(center);
-    addNode(type, { x: Math.round(flowPos.x), y: Math.round(flowPos.y) });
+    const size = estimateNodeSize({ type });
+    const visibleArea = computeVisibleFlowRect(getCanvasScreenRect(), getViewport());
+    addNode(
+      type,
+      { x: Math.round(flowPos.x - size.width / 2), y: Math.round(flowPos.y - size.height / 2) },
+      undefined,
+      visibleArea
+    );
+    if (type !== 'PoolLane') {
+      openPropertiesForSelection({ focusField: 'title' });
+    }
     // `addNode` selecciona el nodo nuevo (y puede correrlo para no superponerlo): se lo enfoca.
     requestAnimationFrame(() => focusNode(useCanvasStore.getState().selectedNodeId));
   };

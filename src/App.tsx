@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { useProjectStore } from './store/useProjectStore';
 import { useOrgChartStore } from './store/useOrgChartStore';
@@ -59,10 +59,11 @@ const AuthenticatedApp: React.FC = () => {
     isSimulationModalOpen,
     setSimulationModalOpen,
     isVersionDiffModalOpen,
-    setVersionDiffModalOpen
+    setVersionDiffModalOpen,
+    isNewProjectModalOpen,
+    setNewProjectModalOpen,
+    applyUserPanelPreferences
   } = useUiStore();
-
-  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
 
   useEffect(() => {
     initializeAuth();
@@ -71,6 +72,7 @@ const AuthenticatedApp: React.FC = () => {
   // Los datos se piden al servidor recién cuando hay una sesión válida.
   const sessionUserId = currentUser?.id || null;
   useEffect(() => {
+    applyUserPanelPreferences(sessionUserId);
     if (sessionUserId) {
       initialize();
       useOrgChartStore.getState().loadOrgChartList();
@@ -78,7 +80,7 @@ const AuthenticatedApp: React.FC = () => {
       useProjectStore.setState({ currentProject: null, projectList: [] });
       useOrgChartStore.getState().clearCurrentOrgChart();
     }
-  }, [sessionUserId, initialize]);
+  }, [sessionUserId, initialize, applyUserPanelPreferences]);
 
   // Guard de visualización estricta de lienzos y módulos habilitados para usuarios regulares
   useEffect(() => {
@@ -171,12 +173,12 @@ const AuthenticatedApp: React.FC = () => {
     <ErrorBoundary>
       <div className="h-dvh w-full flex flex-col bg-theme-bg text-theme-text overflow-hidden select-none transition-colors">
         {/* Top Header */}
-        <Header onOpenNewProjectModal={() => setIsNewProjectModalOpen(true)} />
+        <Header onOpenNewProjectModal={() => setNewProjectModalOpen(true)} />
 
         {/* Main Workspace Area */}
         <main className="flex-1 flex overflow-hidden relative">
           {activeView === 'DASHBOARD' && (
-            <ProjectDashboard onOpenNewModal={() => setIsNewProjectModalOpen(true)} />
+            <ProjectDashboard onOpenNewModal={() => setNewProjectModalOpen(true)} />
           )}
 
           {activeView === 'ORG_DASHBOARD' && <OrgChartDashboard />}
@@ -273,7 +275,7 @@ const AuthenticatedApp: React.FC = () => {
         {/* New Project Modal */}
         <NewProjectModal
           isOpen={isNewProjectModalOpen}
-          onClose={() => setIsNewProjectModalOpen(false)}
+          onClose={() => setNewProjectModalOpen(false)}
         />
 
         {/* Theme & Palette Customization Modal */}

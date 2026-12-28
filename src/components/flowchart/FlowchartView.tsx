@@ -23,8 +23,10 @@ import {
   GitGraph,
   ArrowDown,
   FileText,
-  Eye
+  Eye,
+  Workflow
 } from 'lucide-react';
+import { EmptyProjectState } from '../common/EmptyProjectState';
 
 const NODE_TYPES = {
   flowchartNode: FlowchartNode,
@@ -62,9 +64,11 @@ const FlowchartInternal: React.FC = () => {
 
   if (!currentProject) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-theme-bg text-theme-text-muted">
-        No hay proyecto seleccionado para generar el diagrama de flujo.
-      </div>
+      <EmptyProjectState
+        icon={Workflow}
+        title="Flujograma Secuencial sin proyecto abierto"
+        description="Abrí un proceso para visualizar su secuencia descendente automática lista para consultar o imprimir."
+      />
     );
   }
 

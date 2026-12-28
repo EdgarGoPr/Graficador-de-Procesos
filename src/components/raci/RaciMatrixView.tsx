@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   RotateCcw
 } from 'lucide-react';
+import { EmptyProjectState } from '../common/EmptyProjectState';
 
 const RACI_BADGES: Record<string, { label: string; full: string; bg: string; text: string; border: string }> = {
   'A/R': { label: 'A/R', full: 'Accountable & Responsible', bg: 'bg-sky-500/20', text: 'text-sky-400', border: 'border-sky-500/40' },
@@ -38,9 +39,11 @@ export const RaciMatrixView: React.FC = () => {
 
   if (!currentProject || !matrixData) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-theme-bg text-theme-text-muted">
-        No hay proyecto seleccionado para generar la matriz RACI.
-      </div>
+      <EmptyProjectState
+        icon={Table}
+        title="Matriz RACI sin proyecto abierto"
+        description="Abrí un proceso para ver y ajustar las responsabilidades (A/R, R, A, C, I) por actividad y área."
+      />
     );
   }
 

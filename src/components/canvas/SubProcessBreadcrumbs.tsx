@@ -43,7 +43,7 @@ export const SubProcessBreadcrumbs: React.FC = () => {
     };
   }, []);
 
-  // Auto-desplazar la barra de migas hasta el nivel activo (crítico en 390 px con 3+ niveles, PST-206)
+  // Auto-desplazar solo la tira de migas hasta el nivel activo (manteniendo "Volver" fijo a la izquierda, PST-207 · 1.7)
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -76,11 +76,10 @@ export const SubProcessBreadcrumbs: React.FC = () => {
       className="absolute top-3 left-3 right-[4.25rem] max-lg:[@media(max-height:520px)]:right-[24rem] lg:left-4 lg:right-auto z-30 flex flex-col items-start gap-1 pointer-events-none"
     >
       <div
-        ref={scrollContainerRef}
-        className="pointer-events-auto flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3.5 pt-1.5 pb-2 rounded-xl shadow-xl space-x-1.5 text-xs select-none animate-in fade-in slide-in-from-top-2 duration-200 max-w-full lg:max-w-[560px] overflow-x-auto breadcrumbs-scrollbar"
+        className="pointer-events-auto flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3 pt-1.5 pb-2 rounded-xl shadow-xl gap-1.5 text-xs select-none animate-in fade-in slide-in-from-top-2 duration-200 max-w-full lg:max-w-[580px]"
         title="Navegación de Procesos (Desplaza horizontalmente con la rueda del ratón)"
       >
-        {/* Botón Volver a la izquierda de P01N00 (PST-058) */}
+        {/* Botón Volver fijo a la izquierda, fuera del contenedor scrollable (PST-207 · 1.7) */}
         <button
           type="button"
           disabled={isAtRoot}
@@ -102,8 +101,12 @@ export const SubProcessBreadcrumbs: React.FC = () => {
           <span>Volver</span>
         </button>
 
-        <div className="w-[1px] h-4 bg-theme-border/80 mx-1 shrink-0" />
+        <div className="w-[1px] h-4 bg-theme-border/80 mx-0.5 shrink-0" />
 
+        <div
+          ref={scrollContainerRef}
+          className="relative flex-1 min-w-0 flex items-center space-x-1.5 overflow-x-auto breadcrumbs-scrollbar"
+        >
         {allProcesses.map((proc, index) => {
           const isCurrent = isAtRoot
             ? proc.id === 'root'
@@ -215,6 +218,7 @@ export const SubProcessBreadcrumbs: React.FC = () => {
             </React.Fragment>
           );
         })}
+        </div>
       </div>
 
       {/* Viñeta flotante de título en hover */}

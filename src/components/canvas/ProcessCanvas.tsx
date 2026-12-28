@@ -11,7 +11,8 @@ import {
   Node
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Plus } from 'lucide-react';
+import { Plus, GitGraph } from 'lucide-react';
+import { EmptyProjectState } from '../common/EmptyProjectState';
 
 import { useProjectStore } from '../../store/useProjectStore';
 import { useCanvasStore } from '../../store/useCanvasStore';
@@ -29,7 +30,7 @@ import { QuickAddNodeToolbar } from './QuickAddNodeToolbar';
 import { getGraphForPath } from '../../store/useCanvasStore';
 import { BpmnNodeType, BpmnNodeData } from '../../types/process';
 import { getLayoutMode, useLayoutMode, useIsCoarsePointer } from '../../hooks/useBreakpoint';
-import { getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
+import { computeProjectOpenViewport, getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
 import { estimateNodeSize } from '../../utils/layoutGeometry';
 
 const ProcessCanvasInternal: React.FC = () => {
@@ -58,6 +59,9 @@ const ProcessCanvasInternal: React.FC = () => {
     getActiveGraph,
     isCanvasLocked,
     subProcessPath,
+    pendingFocusNodeId,
+    pendingFocusZoom,
+    setPendingFocusNodeId,
     lastCreatedNodeId,
     clearLastCreatedNodeId
   } = useCanvasStore();
@@ -69,7 +73,6 @@ const ProcessCanvasInternal: React.FC = () => {
   } = useAuthStore();
 
   const {
-    setPropertiesPanelOpen,
     openPropertiesForSelection,
     currentThemeId,
     customThemeColors,
@@ -126,9 +129,11 @@ const ProcessCanvasInternal: React.FC = () => {
       });
 
       addNode(nodeType, position);
-      setPropertiesPanelOpen(true);
+      if (nodeType !== 'PoolLane') {
+        openPropertiesForSelection({ focusField: 'title' });
+      }
     },
-    [currentCanvasPermission, screenToFlowPosition, addNode, setPropertiesPanelOpen, showNotification]
+    [currentCanvasPermission, screenToFlowPosition, addNode, openPropertiesForSelection, showNotification]
   );
 
   const handleConnect = useCallback(
@@ -445,7 +450,9 @@ const ProcessCanvasInternal: React.FC = () => {
     return getGraphForPath(currentProject, subProcessPath);
   }, [currentProject, subProcessPath]);
 
-  // Intelligent auto-centering or left-aligning the first StartEvent when entering a subprocess, parent process, or root (PST-057)
+  // Encuadre inteligente al abrir proyecto o cambiar de nivel (PST-057 / PST-207 · 1.3):
+  // - Zoom mínimo 0.6 descontando el espacio ocupado por paneles abiertos;
+  // - Si el diagrama completo no entra a >= 0.6, encuadra el Evento de Inicio (o primer nodo).
   useEffect(() => {
     const projId = currentProject?.documentControl?.documentCode || currentProject?.fileName || 'default';
     const subPathStr =
@@ -456,93 +463,95 @@ const ProcessCanvasInternal: React.FC = () => {
     const wasFullKey = prevSubProcessPathRef.current;
     prevSubProcessPathRef.current = currentFullKey;
 
-    // Trigger only when the navigation level or active project actually changes
     if (wasFullKey === currentFullKey) {
       return;
     }
 
     const timer = setTimeout(() => {
+      const canvasState = useCanvasStore.getState();
+      // Si viene un enfoque pendiente (ej. «Corregir» del Auditor o volver de subproceso), lo resuelve el efecto dedicado
+      if (canvasState.pendingFocusNodeId) {
+        return;
+      }
+
       const currentProj = useProjectStore.getState().currentProject;
-      const currentPath = useCanvasStore.getState().subProcessPath;
-      const graph = getGraphForPath(currentProj, currentPath);
-      const processNodes = (graph?.nodes || []).filter((n) => n.type !== 'PoolLane');
-      if (processNodes.length === 0) return;
+      const graph = getGraphForPath(currentProj, canvasState.subProcessPath);
+      const allNodes = graph?.nodes || [];
+      const processNodes = allNodes.filter((n) => n.type !== 'PoolLane');
+      const targetNodes = processNodes.length > 0 ? processNodes : allNodes;
+      if (targetNodes.length === 0) return;
+
+      const measuredSizes = canvasState.measuredNodeSizes;
+      const toBox = (n: Node<BpmnNodeData>) => {
+        const size = estimateNodeSize(n, measuredSizes);
+        return { x: n.position.x, y: n.position.y, width: size.width, height: size.height };
+      };
+      const nodeBoxes = targetNodes.map(toBox);
+      const startNodes = processNodes
+        .filter((n) => n.type === 'StartEvent')
+        .sort((a, b) => a.position.x - b.position.x);
+      const startNode =
+        startNodes[0] ||
+        processNodes.slice().sort((a, b) => a.position.x - b.position.x)[0] ||
+        targetNodes[0];
 
       const wrapperRect = reactFlowWrapper.current?.getBoundingClientRect();
-      const viewportWidth = wrapperRect?.width || window.innerWidth;
-      const viewportHeight = wrapperRect?.height || window.innerHeight;
+      const canvasRect =
+        wrapperRect && wrapperRect.width > 0 && wrapperRect.height > 0
+          ? { left: wrapperRect.left, top: wrapperRect.top, right: wrapperRect.right, bottom: wrapperRect.bottom }
+          : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
 
-      const currentViewport = getViewport();
-      const zoom = currentViewport.zoom || 1;
+      const bottomObs = Array.from(document.querySelectorAll('[data-canvas-obstruction="bottom"]')).map(
+        (el) => el.getBoundingClientRect().top
+      );
+      const rightObs = Array.from(document.querySelectorAll('[data-canvas-obstruction="right"]')).map(
+        (el) => el.getBoundingClientRect().left
+      );
 
-      // Check if returning to a specific subProcess card (PST-058)
-      const pendingFocusId = useCanvasStore.getState().pendingFocusNodeId;
-      if (pendingFocusId) {
-        useCanvasStore.getState().setPendingFocusNodeId(null);
-        const focusNode = processNodes.find((n) => n.id === pendingFocusId);
-        if (focusNode) {
-          const focusW = (focusNode.measured?.width || focusNode.width || (focusNode.type === 'SubProcess' ? 240 : 210)) as number;
-          const focusH = (focusNode.measured?.height || focusNode.height || (focusNode.type === 'SubProcess' ? 120 : 120)) as number;
-          const nodeCenterX = focusNode.position.x + focusW / 2;
-          const nodeCenterY = focusNode.position.y + focusH / 2;
-          setCenter(nodeCenterX, nodeCenterY, { zoom, duration: 450 });
-          selectNode(focusNode.id);
-          return;
-        }
-      }
+      const nextViewport = computeProjectOpenViewport({
+        nodeBoxes,
+        startNodeBox: startNode ? toBox(startNode) : null,
+        canvasRect,
+        obstructions: { bottomTops: bottomObs, rightLefts: rightObs },
+        minReadableZoom: 0.6,
+        maxZoom: 1,
+        padding: 0.1
+      });
 
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-
-      for (const n of processNodes) {
-        const w = (n.measured?.width || n.width || (n.type === 'StartEvent' || n.type === 'EndEvent' ? 96 : 210)) as number;
-        const h = (n.measured?.height || n.height || (n.type === 'StartEvent' || n.type === 'EndEvent' ? 96 : 120)) as number;
-        const x = n.position.x;
-        const y = n.position.y;
-        if (x < minX) minX = x;
-        if (x + w > maxX) maxX = x + w;
-        if (y < minY) minY = y;
-        if (y + h > maxY) maxY = y + h;
-      }
-
-      const diagramWidth = maxX - minX;
-      // Available width at current zoom, reserving comfortable margins
-      const availableWidth = (viewportWidth - 180) / zoom;
-      const isTooLong = diagramWidth > availableWidth;
-
-      if (!isTooLong) {
-        // Fits comfortably: center the entire diagram bounding box smoothly
-        const centerX = (minX + maxX) / 2;
-        const centerY = (minY + maxY) / 2;
-        setCenter(centerX, centerY, { zoom, duration: 400 });
-      } else {
-        // Diagram is too long horizontally for the current zoom:
-        // Position the first StartEvent vertically centered and on the left
-        const startNodes = processNodes.filter((n) => n.type === 'StartEvent');
-        const startNode =
-          startNodes.length > 0
-            ? startNodes.sort((a, b) => a.position.x - b.position.x)[0]
-            : processNodes.slice().sort((a, b) => a.position.x - b.position.x)[0];
-
-        const startW = (startNode.measured?.width || startNode.width || 96) as number;
-        const startH = (startNode.measured?.height || startNode.height || 96) as number;
-        const nodeCenterX = startNode.position.x + startW / 2;
-        const nodeCenterY = startNode.position.y + startH / 2;
-
-        const desiredScreenX = Math.max(140, Math.min(180, viewportWidth * 0.12));
-        const desiredScreenY = viewportHeight / 2;
-
-        const nextX = desiredScreenX - nodeCenterX * zoom;
-        const nextY = desiredScreenY - nodeCenterY * zoom;
-
-        setViewport({ x: nextX, y: nextY, zoom }, { duration: 400 });
-      }
-    }, 60);
+      setViewport({ x: nextViewport.x, y: nextViewport.y, zoom: nextViewport.zoom }, { duration: 350 });
+    }, 80);
 
     return () => clearTimeout(timer);
-  }, [subProcessPath, currentProject?.documentControl?.documentCode, setCenter, setViewport, getViewport]);
+  }, [subProcessPath, currentProject?.documentControl?.documentCode, currentProject?.fileName, setViewport]);
+
+  // Enfoque directo sobre un nodo (retorno desde subproceso PST-058 o botón «Corregir» del Auditor PST-207 · 1.4)
+  useEffect(() => {
+    if (!pendingFocusNodeId) return;
+    const targetId = pendingFocusNodeId;
+    const requestedZoom = pendingFocusZoom;
+
+    const timer = setTimeout(() => {
+      const state = useCanvasStore.getState();
+      const currentProj = useProjectStore.getState().currentProject;
+      const graph = getGraphForPath(currentProj, state.subProcessPath);
+      const focusNode = (graph?.nodes || []).find((n) => n.id === targetId);
+      setPendingFocusNodeId(null, null);
+      if (!focusNode) return;
+
+      const size = estimateNodeSize(focusNode, state.measuredNodeSizes);
+      const currentZoom = getViewport().zoom || 1;
+      const effectiveZoom = requestedZoom ? Math.max(currentZoom, requestedZoom) : currentZoom;
+      const rawCenter = {
+        x: focusNode.position.x + size.width / 2,
+        y: focusNode.position.y + size.height / 2
+      };
+      const targetCenter = getFocusCenterWithPanelOpen(rawCenter, effectiveZoom);
+      setCenter(targetCenter.x, targetCenter.y, { zoom: effectiveZoom, duration: 400 });
+      selectNode(focusNode.id);
+    }, 90);
+
+    return () => clearTimeout(timer);
+  }, [pendingFocusNodeId, pendingFocusZoom, subProcessPath, setPendingFocusNodeId, getViewport, setCenter, selectNode]);
 
   // U1: al agregar una figura, conservar el zoom actual y solo desplazar si quedó fuera de vista
   useEffect(() => {
@@ -622,9 +631,11 @@ const ProcessCanvasInternal: React.FC = () => {
 
   if (!currentProject) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-theme-bg text-theme-text-muted">
-        No hay proyecto cargado.
-      </div>
+      <EmptyProjectState
+        icon={GitGraph}
+        title="Todavía no hay ningún proyecto abierto"
+        description="Elegí un proceso existente desde el panel o creá uno nuevo para comenzar a modelar en el lienzo BPMN."
+      />
     );
   }
 
@@ -746,8 +757,7 @@ const ProcessCanvasInternal: React.FC = () => {
         zoomOnDoubleClick={!isCompact}
         connectionRadius={isCoarsePointer ? 40 : 20}
         preventScrolling={true}
-        fitView
-        fitViewOptions={{ padding: 0.1, maxZoom: 1, ...(isCompact ? { minZoom: 0.35 } : {}) }}
+        defaultViewport={{ x: 40, y: 40, zoom: 0.75 }}
         minZoom={0.1}
         maxZoom={2.5}
         style={{ backgroundColor: activeColors.canvasBg }}

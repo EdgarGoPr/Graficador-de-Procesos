@@ -1,5 +1,6 @@
 import { Node, Edge } from '@xyflow/react';
 import { BpmnNodeData, SequenceFlowData, PoolDefinition } from '../types/process';
+import type { ProcessProjectFile } from '../types/project';
 import { estimateEdgeEndpointsFromNodes, resolveEdgeControlPoints, type CanvasPoint } from '../utils/edgeControlPoints';
 
 function orientation(a: CanvasPoint, b: CanvasPoint, c: CanvasPoint): number {
@@ -46,6 +47,13 @@ function hasEdgeSelfLoopOrReversal(pts: CanvasPoint[], source: CanvasPoint, targ
 
 export type IssueSeverity = 'CRITICAL' | 'WARNING' | 'SUGGESTION';
 export type IssueCategory = 'TOPOLOGY' | 'BPMN_STANDARDS' | 'ISO_9001_QUALITY' | 'OPERATIONAL_RISK';
+export type AuditFocusField = 'title' | 'roleName' | 'itSystem' | 'slaDuration' | 'riskMitigation' | 'conditionText';
+
+export interface AuditPathStep {
+  id: string;
+  title: string;
+  standardId: string;
+}
 
 export interface QualityIssue {
   id: string;
@@ -57,6 +65,32 @@ export interface QualityIssue {
   nodeId?: string;
   nodeTitle?: string;
   suggestion: string;
+  /** Ruta de subprocesos internos donde vive este elemento ([] = proceso raíz). */
+  subProcessPath?: AuditPathStep[];
+  /** Ruta legible del nivel (ej. "PRC-5401 › SUB-01 › SUB-02"). */
+  levelLabel?: string;
+  /** Verdadero si el hallazgo pertenece al nivel que el usuario está mirando actualmente. */
+  isCurrentLevel?: boolean;
+  /** Campo sugerido a enfocar en Propiedades al pulsar "Corregir". */
+  focusField?: AuditFocusField;
+}
+
+export function resolveAuditFocusField(code: string): AuditFocusField {
+  switch (code) {
+    case 'WARN-QUAL-001':
+      return 'roleName';
+    case 'SUGG-QUAL-002':
+      return 'itSystem';
+    case 'SUGG-QUAL-003':
+      return 'slaDuration';
+    case 'WARN-RSK-001':
+      return 'riskMitigation';
+    case 'WARN-BPMN-003':
+      return 'conditionText';
+    case 'WARN-QUAL-002':
+    default:
+      return 'title';
+  }
 }
 
 export interface QualityAuditReport {
@@ -261,8 +295,12 @@ export function runQualityAudit(
       }
     }
 
-    // F. Task missing Role
-    if (isTask && (!data.roleName || data.roleName.trim() === '' || data.roleName === 'Responsable de Área')) {
+    // F. Task missing Role (acepta roleName específico o responsible definido explícitamente)
+    const rawRole = (data.roleName || '').trim();
+    const rawResponsible = (data.responsible || '').trim();
+    const effectiveRole =
+      rawRole && rawRole !== 'Responsable de Área' ? rawRole : rawResponsible || rawRole;
+    if (isTask && (!effectiveRole || effectiveRole === 'Responsable de Área')) {
       issues.push({
         id: `task-no-role-${node.id}`,
         code: 'WARN-QUAL-001',
@@ -502,7 +540,10 @@ export function runQualityAudit(
     grade,
     gradeLabel,
     gradeColor,
-    issues,
+    issues: issues.map((issue) => ({
+      ...issue,
+      focusField: issue.focusField || resolveAuditFocusField(issue.code)
+    })),
     criticalCount,
     warningCount,
     suggestionCount,
@@ -518,5 +559,161 @@ export function runQualityAudit(
       totalRisks,
       unmitigatedRisks
     }
+  };
+}
+
+const MAX_AUDIT_DEPTH = 10;
+
+function extractChildSubProcessGraph(
+  subNode: Node<BpmnNodeData>
+): { nodes: Node<BpmnNodeData>[]; edges: Edge<SequenceFlowData>[] } | null {
+  const data = subNode.data;
+  if (!data) return null;
+  // Nunca seguir enlaces externos a otros proyectos (PST-207 · 1.4)
+  if (data.subProcessCanvas && Array.isArray(data.subProcessCanvas.nodes)) {
+    return {
+      nodes: data.subProcessCanvas.nodes,
+      edges: data.subProcessCanvas.edges || []
+    };
+  }
+  if (data.compressedSnapshot && Array.isArray(data.compressedSnapshot.nodes) && data.compressedSnapshot.nodes.length > 0) {
+    const snap = data.compressedSnapshot;
+    return {
+      nodes: snap.nodes.map((sn) => ({
+        id: sn.id,
+        type: sn.type || (sn.data?.nodeType as any) || 'UserTask',
+        position: { x: sn.relativeX, y: sn.relativeY },
+        style: sn.width && sn.height ? { width: sn.width, height: sn.height } : undefined,
+        data: sn.data
+      })),
+      edges: (snap.internalEdges || []).map((se) => ({
+        id: se.id,
+        source: se.source,
+        target: se.target,
+        type: 'sequenceFlow',
+        data: se.data
+      }))
+    };
+  }
+  return null;
+}
+
+/**
+ * Audita recursivamente todo el árbol del proyecto: proceso raíz y todos sus subprocesos internos
+ * (sin seguir enlaces hacia otros proyectos). El puntaje global contempla todos los niveles y
+ * no varía al filtrar en la UI por el nivel actual (PST-207 · 1.4).
+ */
+export function runProjectQualityAudit(
+  project: ProcessProjectFile,
+  activeSubProcessPath: AuditPathStep[] = []
+): QualityAuditReport {
+  const rootCode =
+    project.documentControl?.documentCode?.trim() ||
+    project.documentControl?.documentTitle?.trim() ||
+    'Proceso Principal';
+  const activeKey = activeSubProcessPath.map((s) => s.id).join('>');
+
+  const allIssues: QualityIssue[] = [];
+  const totalStats = {
+    totalNodes: 0,
+    projectNodeCount: 0,
+    excludedLaneCount: 0,
+    excludedNoteCount: 0,
+    totalEdges: 0,
+    totalTasks: 0,
+    totalGateways: 0,
+    totalCheckpoints: 0,
+    totalRisks: 0,
+    unmitigatedRisks: 0
+  };
+
+  const visitedSubIds = new Set<string>();
+
+  const visitLevel = (
+    nodes: Node<BpmnNodeData>[],
+    edges: Edge<SequenceFlowData>[],
+    path: AuditPathStep[],
+    depth: number
+  ) => {
+    const levelReport = runQualityAudit(nodes, edges, project.pools);
+    const levelKey = path.map((s) => s.id).join('>');
+    const levelLabel = [rootCode, ...path.map((s) => s.standardId || s.title)].join(' › ');
+    const isCurrentLevel = levelKey === activeKey;
+
+    totalStats.totalNodes += levelReport.stats.totalNodes;
+    totalStats.projectNodeCount += levelReport.stats.projectNodeCount;
+    totalStats.excludedLaneCount += levelReport.stats.excludedLaneCount;
+    totalStats.excludedNoteCount += levelReport.stats.excludedNoteCount;
+    totalStats.totalEdges += levelReport.stats.totalEdges;
+    totalStats.totalTasks += levelReport.stats.totalTasks;
+    totalStats.totalGateways += levelReport.stats.totalGateways;
+    totalStats.totalCheckpoints += levelReport.stats.totalCheckpoints;
+    totalStats.totalRisks += levelReport.stats.totalRisks;
+    totalStats.unmitigatedRisks += levelReport.stats.unmitigatedRisks;
+
+    for (const issue of levelReport.issues) {
+      allIssues.push({
+        ...issue,
+        id: `${levelKey || 'root'}::${issue.id}`,
+        subProcessPath: path,
+        levelLabel,
+        isCurrentLevel,
+        focusField: issue.focusField || resolveAuditFocusField(issue.code)
+      });
+    }
+
+    if (depth >= MAX_AUDIT_DEPTH) return;
+    for (const node of nodes) {
+      if (node.type !== 'SubProcess' || visitedSubIds.has(node.id)) continue;
+      const childGraph = extractChildSubProcessGraph(node);
+      if (!childGraph) continue;
+      visitedSubIds.add(node.id);
+      const nextStep: AuditPathStep = {
+        id: node.id,
+        title: node.data?.title || 'Subproceso',
+        standardId: node.data?.standardId || 'SUB'
+      };
+      visitLevel(childGraph.nodes, childGraph.edges, [...path, nextStep], depth + 1);
+    }
+  };
+
+  visitLevel(project.nodes || [], project.edges || [], [], 0);
+
+  const criticalCount = allIssues.filter((i) => i.severity === 'CRITICAL').length;
+  const warningCount = allIssues.filter((i) => i.severity === 'WARNING').length;
+  const suggestionCount = allIssues.filter((i) => i.severity === 'SUGGESTION').length;
+
+  let healthScore = 100 - criticalCount * 15 - warningCount * 5;
+  if (totalStats.totalNodes === 0) healthScore = 100;
+  healthScore = Math.max(0, Math.min(100, healthScore));
+
+  let grade: QualityAuditReport['grade'] = 'EXCELLENT';
+  let gradeLabel = 'Excelente Calidad Normativa';
+  let gradeColor = '#10B981';
+
+  if (criticalCount > 0 && (healthScore < 50 || criticalCount > 2)) {
+    grade = 'CRITICAL';
+    gradeLabel = 'No Conforme para Auditoría';
+    gradeColor = '#EF4444';
+  } else if (healthScore < 75 || criticalCount > 0) {
+    grade = 'NEEDS_IMPROVEMENT';
+    gradeLabel = 'Requiere Correcciones';
+    gradeColor = '#F59E0B';
+  } else if (healthScore < 90 || warningCount > 0) {
+    grade = 'GOOD';
+    gradeLabel = 'Buena Conformidad Operativa';
+    gradeColor = '#3B82F6';
+  }
+
+  return {
+    healthScore,
+    grade,
+    gradeLabel,
+    gradeColor,
+    issues: allIssues,
+    criticalCount,
+    warningCount,
+    suggestionCount,
+    stats: totalStats
   };
 }

@@ -1851,6 +1851,15 @@ function generateExcel() {
       criteriosAceptacion: '1. useAdaptiveNodeTextClamp mide solo en px CSS locales (offsetHeight/clientHeight/ResizeObserver + document.fonts.ready) sin getBoundingClientRect y hasExplicitNodeHeight evita truncar/encoger tarjetas auto-alto.\n2. PublicSharedProjectView demora 250 ms la apertura del panel al pulsar SubProcess o EndEvent en subprocesos y cancela ante doble clic.\n3. Los 8 nodos ocultan handles con opacity:0, pointer-events:none e isConnectable={false} cuando isExportRender es true.\n4. QualityCheckpointNode renderiza descripción y título completo sin max-h-[45%], ExportStage/PNG emite ... literal, imageExportService elimina tope de 4 líneas y las migas hacen scroll al nivel activo.\n5. Validado en tests-client/adaptiveLineClamp.test.ts (V 03.19.01).',
       fechaImplementacion: '2026-12-28',
       estado: 'Implementado / Producción'
+    },
+    {
+      id: 'PST-207',
+      modulo: 'Usabilidad Etapa 1 — Encabezado, Menú Proyecto, Lienzo, Auditor Multinivel y Navegación',
+      titulo: 'Accesos visibles sin recortes, menú Proyecto agrupado, apertura zoom >= 0.6, Auditor recursivo con Corregir y Volver fijo',
+      historiaUsuario: 'Como usuario de ProcesStudio en escritorio y móvil, quiero ver siempre el código/nombre y acciones del proyecto sin botones cortados, abrir diagramas a zoom legible, insertar nodos en espacio libre enfocados en título y navegar/auditar subprocesos sin trabas.',
+      criteriosAceptacion: '1. Header flexible desde 1024 px con menú Proyecto agrupado, estado de Guardado aparte y Editar ficha quitado de Herramientas.\n2. Apertura del lienzo con panel derecho cerrado por defecto (preferencia persistida por usuario) y zoom mínimo 0.6 encuadrando Inicio cuando no entra completo.\n3. runProjectQualityAudit recorre todo el árbol interno, filtra Todo el proceso / Solo este nivel y Corregir navega, acerca, abre Propiedades, enfoca el campo y permite Volver al Auditor.\n4. Agregar elementos ubica en área libre visible con Propiedades y título enfocado en 1 Ctrl+Z; vistas sin proyecto muestran EmptyProjectState sin paleta activa.\n5. Botón Volver fijo a la izquierda de migas en Lienzo y /compartido, doble clic lento 400 ms con paneo seguro y tests en stage1Usability.test.ts (V 03.20.00).',
+      fechaImplementacion: '2026-12-28',
+      estado: 'Implementado / Producción'
     }
   );
   console.log('📊 Generando archivo Excel de Historias de Usuario...');

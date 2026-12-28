@@ -132,6 +132,7 @@ function formatSlaText(data: BpmnNodeData): string | null {
 interface ViewerCanvasProps {
   project: PublicSharedProject;
   subProcessPath: SharedSubProcessPathItem[];
+  selectedNodeId: string | null;
   isDark: boolean;
   dotGridColor: string;
   onSelectNode: (node: Node<BpmnNodeData> | null) => void;
@@ -143,6 +144,7 @@ interface ViewerCanvasProps {
 const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
   project,
   subProcessPath,
+  selectedNodeId,
   isDark,
   dotGridColor,
   onSelectNode,
@@ -150,7 +152,8 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
   onLeaveSubProcess,
   onJumpToPathIndex
 }) => {
-  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const { zoomIn, zoomOut, fitView, setCenter, getViewport } = useReactFlow();
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
 
   const activeGraph = useMemo(
     () => resolveSharedGraphForPath(project, subProcessPath),
@@ -181,7 +184,7 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
   );
   const prevLevelKeyRef = useRef<string | null>(null);
   const clickTimerRef = useRef<number | null>(null);
-  const breadcrumbsNavRef = useRef<HTMLElement | null>(null);
+  const breadcrumbsNavRef = useRef<HTMLDivElement | null>(null);
 
   const clearPendingClickTimer = useCallback(() => {
     if (clickTimerRef.current !== null) {
@@ -218,6 +221,43 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
     return () => window.cancelAnimationFrame(raf);
   }, [subProcessPath]);
 
+  // Si el panel lateral cubre el nodo recién seleccionado (por ej. Fin a la derecha o abajo en móvil),
+  // desplazar suavemente la vista para que el nodo siga visible y accesible (PST-207 · 1.8)
+  useEffect(() => {
+    if (!selectedNodeId) return;
+    const targetNode = activeGraph.nodes.find((n) => n.id === selectedNodeId);
+    if (!targetNode || !wrapperRef.current) return;
+
+    const raf = window.requestAnimationFrame(() => {
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const vp = getViewport();
+      const zoom = vp.zoom || 1;
+      const nodeW = Number(targetNode.measured?.width ?? targetNode.width ?? 180);
+      const nodeH = Number(targetNode.measured?.height ?? targetNode.height ?? 100);
+      const screenLeft = rect.left + vp.x + targetNode.position.x * zoom;
+      const screenTop = rect.top + vp.y + targetNode.position.y * zoom;
+      const screenRight = screenLeft + nodeW * zoom;
+      const screenBottom = screenTop + nodeH * zoom;
+
+      const isMobile = window.innerWidth < 768;
+      const safeBottom = isMobile ? window.innerHeight * 0.35 : rect.bottom;
+      const needsRecenter =
+        screenLeft < rect.left + 16 ||
+        screenRight > rect.right - 16 ||
+        screenTop < rect.top + 16 ||
+        screenBottom > safeBottom - 12;
+
+      if (needsRecenter) {
+        const flowCenterX = targetNode.position.x + nodeW / 2;
+        const rawCenterY = targetNode.position.y + nodeH / 2;
+        const offsetY = isMobile ? ((rect.bottom - safeBottom) / 2) / zoom : 0;
+        setCenter(flowCenterX, rawCenterY + offsetY, { zoom, duration: 240 });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [selectedNodeId, activeGraph.nodes, getViewport, setCenter]);
+
   const handleNodeClick = useCallback(
     (_e: React.MouseEvent, rawNode: Node) => {
       const node = rawNode as Node<BpmnNodeData>;
@@ -226,11 +266,11 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
         nodeType === 'SubProcess' || (nodeType === 'EndEvent' && subProcessPath.length > 0);
       clearPendingClickTimer();
       if (needsDoubleClickWindow) {
-        // Evitar que el panel tape o desplace Fin/Subproceso antes del 2.º clic del doble clic (PST-206)
+        // Tolerar doble clic lento (400 ms) sin que el panel tape Fin o Subproceso antes del 2.º clic (PST-207 · 1.8)
         clickTimerRef.current = window.setTimeout(() => {
           clickTimerRef.current = null;
           onSelectNode(node);
-        }, 250);
+        }, 400);
       } else {
         onSelectNode(node);
       }
@@ -271,7 +311,7 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
   }, [fitView]);
 
   return (
-    <div className="relative flex-1 h-full w-full overflow-hidden">
+    <div ref={wrapperRef} className="relative flex-1 h-full w-full overflow-hidden">
       <ExportRenderContext.Provider
         value={{
           isExport: true,
@@ -312,12 +352,11 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
         </ReactFlow>
       </ExportRenderContext.Provider>
 
-      {/* Migas de pan solo lectura al navegar dentro de subprocesos */}
+      {/* Migas de pan solo lectura al navegar dentro de subprocesos ("Volver" fijo a la izquierda, PST-207 · 1.7) */}
       {subProcessPath.length > 0 && (
         <nav
-          ref={breadcrumbsNavRef}
           aria-label="Ruta de subprocesos"
-          className="absolute top-3 left-3 right-3 sm:right-auto z-20 flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-xl gap-1.5 text-xs select-none max-w-[calc(100%-24px)] lg:max-w-[640px] overflow-x-auto"
+          className="absolute top-3 left-3 right-3 sm:right-auto z-20 flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-xl gap-1.5 text-xs select-none max-w-[calc(100%-24px)] lg:max-w-[640px]"
         >
           <button
             type="button"
@@ -329,41 +368,46 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
             <span>Volver</span>
           </button>
           <div className="w-[1px] h-4 bg-theme-border/80 mx-0.5 shrink-0" />
-          <button
-            type="button"
-            onClick={() => onJumpToPathIndex(-1)}
-            className="flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-md text-[11px] font-semibold text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-subtle transition-colors shrink-0 cursor-pointer"
-            title={`Volver al proceso principal: ${project.title}`}
+          <div
+            ref={breadcrumbsNavRef}
+            className="relative flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto breadcrumbs-scrollbar"
           >
-            <Home className="w-3 h-3 text-theme-accent shrink-0" />
-            <span className="truncate max-w-[140px]">{project.code || 'Inicio'}</span>
-          </button>
-          {subProcessPath.map((step, idx) => {
-            const isLast = idx === subProcessPath.length - 1;
-            return (
-              <React.Fragment key={step.id}>
-                <ChevronRight className="w-3.5 h-3.5 text-theme-text-muted/60 shrink-0" />
-                <button
-                  type="button"
-                  disabled={isLast}
-                  data-active-crumb={isLast ? 'true' : undefined}
-                  onClick={() => {
-                    if (!isLast) onJumpToPathIndex(idx);
-                  }}
-                  title={step.title}
-                  className={`flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-md text-[11px] font-semibold max-w-[190px] shrink-0 transition-colors ${
-                    isLast
-                      ? 'bg-indigo-500/15 border border-indigo-500/35 text-indigo-800 dark:text-indigo-300 font-bold cursor-default'
-                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-subtle cursor-pointer'
-                  }`}
-                >
-                  <Layers className="w-3 h-3 shrink-0" />
-                  <span className="font-mono text-[10px] shrink-0">{step.standardId}</span>
-                  <span className="truncate">{step.title}</span>
-                </button>
-              </React.Fragment>
-            );
-          })}
+            <button
+              type="button"
+              onClick={() => onJumpToPathIndex(-1)}
+              className="flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-md text-[11px] font-semibold text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-subtle transition-colors shrink-0 cursor-pointer"
+              title={`Volver al proceso principal: ${project.title}`}
+            >
+              <Home className="w-3 h-3 text-theme-accent shrink-0" />
+              <span className="truncate max-w-[140px]">{project.code || 'Inicio'}</span>
+            </button>
+            {subProcessPath.map((step, idx) => {
+              const isLast = idx === subProcessPath.length - 1;
+              return (
+                <React.Fragment key={step.id}>
+                  <ChevronRight className="w-3.5 h-3.5 text-theme-text-muted/60 shrink-0" />
+                  <button
+                    type="button"
+                    disabled={isLast}
+                    data-active-crumb={isLast ? 'true' : undefined}
+                    onClick={() => {
+                      if (!isLast) onJumpToPathIndex(idx);
+                    }}
+                    title={step.title}
+                    className={`flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-md text-[11px] font-semibold max-w-[190px] shrink-0 transition-colors ${
+                      isLast
+                        ? 'bg-indigo-500/15 border border-indigo-500/35 text-indigo-800 dark:text-indigo-300 font-bold cursor-default'
+                        : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-subtle cursor-pointer'
+                    }`}
+                  >
+                    <Layers className="w-3 h-3 shrink-0" />
+                    <span className="font-mono text-[10px] shrink-0">{step.standardId}</span>
+                    <span className="truncate">{step.title}</span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
         </nav>
       )}
 
@@ -627,6 +671,7 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
           <PublicViewerCanvasInternal
             project={project}
             subProcessPath={subProcessPath}
+            selectedNodeId={selectedNode?.id ?? null}
             isDark={isDark}
             dotGridColor={themeColors.dotGridColor}
             onSelectNode={setSelectedNode}
@@ -678,6 +723,24 @@ export const PublicSharedProjectView: React.FC<PublicSharedProjectViewProps> = (
                   </p>
                 </div>
               )}
+
+              {/* Evento de Fin dentro de un subproceso: acceso directo para volver al padre */}
+              {(selectedData.nodeType === 'EndEvent' || selectedNode.type === 'EndEvent') &&
+                subProcessPath.length > 0 && (
+                  <div className="p-3 rounded-xl bg-theme-surface-subtle border border-theme-border space-y-2">
+                    <button
+                      type="button"
+                      onClick={handleLeaveSubProcess}
+                      className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-theme-accent hover:bg-theme-accent-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                      <span>Volver al nivel anterior</span>
+                    </button>
+                    <p className="text-[11px] text-theme-text-muted leading-snug">
+                      También podés hacer doble clic sobre este Evento de Fin para subir al proceso padre.
+                    </p>
+                  </div>
+                )}
 
               {/* Subproceso: acceso al diagrama interno (o aviso si solo es referencia externa) */}
               {(selectedData.nodeType === 'SubProcess' || selectedNode.type === 'SubProcess') && (
