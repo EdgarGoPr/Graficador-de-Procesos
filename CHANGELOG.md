@@ -1,5 +1,17 @@
 # CHANGELOG – ProcesStudio
 
+## 3.20.2 – Cierre QA Etapa 1: Área Visible Predictiva al Insertar, Agrupación de Escritura en Deshacer y Recalculo de Fuentes en `/compartido` (`PST-207`)
+
+Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (`fix`).
+
+**Qué cambió**
+- **1. Elementos nuevos visibles y dentro del carril al insertar desde la paleta o móvil (`canvasViewport.ts`, `layoutGeometry.ts`, `useCanvasStore.ts`, `SidebarPalette.tsx`, `MobilePaletteFab.tsx`, `ProcessCanvas.tsx`, `SubProcessBreadcrumbs.tsx`, `PublicSharedProjectView.tsx`):**
+  - `computeProjectedInsertionArea` calcula el rectángulo útil **predictivo** descontando el panel derecho aunque aún esté cerrado (`DESKTOP_RIGHT_PANEL_WIDTH - DESKTOP_RIGHT_DOCK_WIDTH = 312 px` en escritorio), la franja de migas (`data-canvas-breadcrumbs="true"`), minimapa (`.react-flow__minimap`) y avisos emergentes (`[role="status"]`), priorizando hueco libre en carril dentro del área visible y luego el hueco más cercano del mismo carril.
+  - Si tras el reacomodo el nodo nuevo queda fuera de vista o cubierto por un overlay, `computeViewportPanToRevealBox` desplaza el lienzo suavemente (`setViewport` con animación corta) **sin cambiar el zoom**. Se mantienen selección, apertura de Propiedades, foco en Título y `Ctrl+Z` en 1 paso.
+- **2. Historial de Deshacer agrupado al escribir (`historyManager.ts`, `useProjectStore.ts`, `useCanvasStore.ts`):** `pushToHistory` fusiona snapshots consecutivos con el mismo `mergeKey` dentro de una ventana de `1500 ms` conservando el estado previo al comienzo de la ráfaga de escritura en el mismo campo.
+- **3. Recalculo de `QualityCheckpointEvent` al terminar de cargar fuentes en `/compartido` (`useAdaptiveNodeTextClamp.ts`):** escucha `document.fonts.ready` y el evento `'loadingdone'` de `document.fonts` ejecutando la medición tras `requestAnimationFrame` para evitar quedar atascado en 3 líneas al abrir la vista pública.
+- **Pruebas:** nuevos casos en `tests-client/stage1Usability.test.ts`.
+
 ## 3.20.1 – Cierre QA Etapa 1: Encabezado sin Solapamiento (`1024–1920 px`), `Ctrl+Z` en Título Vacío, Reapertura Panel Derecho y Ajustes (`PST-207`)
 
 Rama: `main`. **Sin migraciones SQL.** Incremento **PATCH** (`fix`).

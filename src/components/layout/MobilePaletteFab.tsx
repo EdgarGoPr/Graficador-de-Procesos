@@ -6,12 +6,13 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useUiStore } from '../../store/useUiStore';
 import { BpmnNodeType } from '../../types/process';
+import { getLayoutMode } from '../../hooks/useBreakpoint';
 import { BottomSheet } from '../common/BottomSheet';
 import { SheetSnap } from '../../utils/bottomSheetSnap';
 import {
-  computeVisibleFlowRect,
+  computeProjectedInsertionArea,
   getCanvasScreenRect,
-  getVisibleCanvasCenter
+  readCanvasUiOverlays
 } from '../../utils/canvasViewport';
 import { estimateNodeSize } from '../../utils/layoutGeometry';
 import { PALETTE_GROUPS, isPaletteItemEnabled } from './paletteItems';
@@ -31,45 +32,42 @@ export const MobilePaletteFab: React.FC = () => {
     rightSheetSnap,
     openPropertiesForSelection
   } = useUiStore();
-  const { screenToFlowPosition, setCenter, getViewport, getZoom, getInternalNode } = useReactFlow();
+  const { screenToFlowPosition, getViewport } = useReactFlow();
   const [snap, setSnap] = useState<SheetSnap>('full');
 
   const isReadOnly = currentCanvasPermission === 'READ_ONLY';
   const isCommentsOnly = currentCanvasPermission === 'COMMENTS';
   const handleClose = useCallback(() => setPaletteDrawerOpen(false), [setPaletteDrawerOpen]);
 
-  const focusNode = useCallback(
-    (nodeId: string | null) => {
-      if (!nodeId) return;
-      const node = getInternalNode(nodeId);
-      if (!node) return;
-      const w = (node.measured?.width || node.width || 210) as number;
-      const h = (node.measured?.height || node.height || 120) as number;
-      const abs = node.internals.positionAbsolute;
-      setCenter(abs.x + w / 2, abs.y + h / 2, { zoom: getZoom(), duration: 300 });
-    },
-    [setCenter, getZoom, getInternalNode]
-  );
-
   const handleAdd = (type: BpmnNodeType) => {
     if (!isPaletteItemEnabled(type, currentCanvasPermission)) return;
-    // La hoja de la paleta se cierra: se mide el centro del lienzo sin ella.
     setPaletteDrawerOpen(false);
-    const center = getVisibleCanvasCenter();
-    const flowPos = screenToFlowPosition(center);
+    const canvasRect = getCanvasScreenRect();
+    const viewport = getViewport();
+    const projected = computeProjectedInsertionArea({
+      canvasRect,
+      viewport,
+      layoutMode: getLayoutMode(),
+      isRightPanelOpen: false,
+      viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
+      overlays: readCanvasUiOverlays()
+    });
+    const screenCenter = {
+      x: (projected.safeScreenRect.left + projected.safeScreenRect.right) / 2,
+      y: (projected.safeScreenRect.top + projected.safeScreenRect.bottom) / 2
+    };
+    const flowPos = screenToFlowPosition(screenCenter);
     const size = estimateNodeSize({ type });
-    const visibleArea = computeVisibleFlowRect(getCanvasScreenRect(), getViewport());
     addNode(
       type,
       { x: Math.round(flowPos.x - size.width / 2), y: Math.round(flowPos.y - size.height / 2) },
       undefined,
-      visibleArea
+      projected.visibleFlowArea,
+      projected.uiObstaclesFlow
     );
     if (type !== 'PoolLane') {
       openPropertiesForSelection({ focusField: 'title' });
     }
-    // `addNode` selecciona el nodo nuevo (y puede correrlo para no superponerlo): se lo enfoca.
-    requestAnimationFrame(() => focusNode(useCanvasStore.getState().selectedNodeId));
   };
 
   const handleAddLane = () => {

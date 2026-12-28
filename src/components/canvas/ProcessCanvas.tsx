@@ -30,7 +30,13 @@ import { QuickAddNodeToolbar } from './QuickAddNodeToolbar';
 import { getGraphForPath } from '../../store/useCanvasStore';
 import { BpmnNodeType, BpmnNodeData } from '../../types/process';
 import { getLayoutMode, useLayoutMode, useIsCoarsePointer } from '../../hooks/useBreakpoint';
-import { computeProjectOpenViewport, getFocusCenterWithPanelOpen } from '../../utils/canvasViewport';
+import {
+  computeProjectOpenViewport,
+  computeViewportPanToRevealBox,
+  getCanvasScreenRect,
+  getFocusCenterWithPanelOpen,
+  readCanvasUiOverlays
+} from '../../utils/canvasViewport';
 import { estimateNodeSize } from '../../utils/layoutGeometry';
 
 const ProcessCanvasInternal: React.FC = () => {
@@ -553,7 +559,8 @@ const ProcessCanvasInternal: React.FC = () => {
     return () => clearTimeout(timer);
   }, [pendingFocusNodeId, pendingFocusZoom, subProcessPath, setPendingFocusNodeId, getViewport, setCenter, selectNode]);
 
-  // U1: al agregar una figura, conservar el zoom actual y solo desplazar si quedó fuera de vista
+  // U1 / PST-207: al agregar una figura, conservar el zoom actual y desplazar si no entra completa
+  // en el área visible segura (descontando panel derecho ya abierto, migas, minimapa y aviso)
   useEffect(() => {
     if (!lastCreatedNodeId) return;
     const node = activeGraph?.nodes.find((n) => n.id === lastCreatedNodeId);
@@ -562,33 +569,30 @@ const ProcessCanvasInternal: React.FC = () => {
 
     const timer = setTimeout(() => {
       const vp = getViewport();
-      const zoom = vp.zoom || 1;
-      const rect = reactFlowWrapper.current?.getBoundingClientRect();
-      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const canvasRect = getCanvasScreenRect();
+      if (canvasRect.right - canvasRect.left <= 0 || canvasRect.bottom - canvasRect.top <= 0) return;
 
-      const size = estimateNodeSize(node);
-      const visLeft = -vp.x / zoom;
-      const visTop = -vp.y / zoom;
-      const visRight = visLeft + rect.width / zoom;
-      const visBottom = visTop + rect.height / zoom;
-      const pad = 32 / zoom;
+      const size = estimateNodeSize(node, useCanvasStore.getState().measuredNodeSizes);
+      const panViewport = computeViewportPanToRevealBox({
+        box: {
+          x: node.position.x,
+          y: node.position.y,
+          width: size.width,
+          height: size.height
+        },
+        canvasRect,
+        viewport: vp,
+        overlays: readCanvasUiOverlays(),
+        paddingPx: 20
+      });
 
-      const isVisible =
-        node.position.x >= visLeft + pad &&
-        node.position.x + size.width <= visRight - pad &&
-        node.position.y >= visTop + pad &&
-        node.position.y + size.height <= visBottom - pad;
-
-      if (!isVisible) {
-        setCenter(node.position.x + size.width / 2, node.position.y + size.height / 2, {
-          zoom,
-          duration: 250
-        });
+      if (panViewport) {
+        setViewport(panViewport, { duration: 260 });
       }
-    }, 30);
+    }, 100);
 
     return () => clearTimeout(timer);
-  }, [lastCreatedNodeId, activeGraph?.nodes, clearLastCreatedNodeId, getViewport, setCenter]);
+  }, [lastCreatedNodeId, activeGraph?.nodes, clearLastCreatedNodeId, getViewport, setViewport]);
 
   // Stable hierarchical sorting so sections/lanes are rendered in background (first in array),
   // and tasks, gateways, and events are rendered on top (foreground).

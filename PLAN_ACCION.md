@@ -960,9 +960,14 @@
 
 ---
 
-### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00` → Cierre QA `V 03.20.01`)
+### 7.1. Etapa 1 — Accesos Visibles y Tareas sin Recortes (`PST-207` · `V 03.20.00` → Cierre QA `V 03.20.01` / `V 03.20.02`)
 
-- **Estado:** ✅ **Implementado (`V 03.20.01`).** *(Nota: `calculateProcessReadinessScore` / «Salud PDF» conserva sin cambios su evaluación sobre la raíz).*
+- **Estado:** ✅ **Implementado (`V 03.20.02`).** *(Nota: `calculateProcessReadinessScore` / «Salud PDF» conserva sin cambios su evaluación sobre la raíz).*
+
+#### Cierre de observaciones QA (`V 03.20.02`)
+1. **Elementos nuevos dentro del carril y siempre visibles sin cambiar el zoom (`canvasViewport.ts`, `layoutGeometry.ts`, `useCanvasStore.ts`, `SidebarPalette.tsx`, `MobilePaletteFab.tsx`, `ProcessCanvas.tsx`, `SubProcessBreadcrumbs.tsx`, `PublicSharedProjectView.tsx`):** `computeProjectedInsertionArea` calcula el rectángulo visible **predictivo** descontando el panel derecho aunque aún esté cerrado (`DESKTOP_RIGHT_PANEL_WIDTH - DESKTOP_RIGHT_DOCK_WIDTH = 312 px` en escritorio), migas, minimapa y avisos; prioriza hueco en carril dentro del área segura y luego el más cercano del mismo carril. Si la tarjeta quedó fuera de vista o tapada por algún overlay tras el layout, `computeViewportPanToRevealBox` panea con animación corta conservando el zoom.
+2. **Agrupación de escritura continua en el historial de Undo (`historyManager.ts`, `useProjectStore.ts`, `useCanvasStore.ts`):** `pushToHistory` fusiona snapshots consecutivos con idéntico `mergeKey` dentro de `1500 ms` conservando el estado previo a la ráfaga.
+3. **Recalculo al terminar de cargar las fuentes en `/compartido` (`useAdaptiveNodeTextClamp.ts`):** dispara `measure()` vía `requestAnimationFrame` en `document.fonts.ready` y en el evento `'loadingdone'` de `document.fonts` para estabilizar las 4 líneas de `QualityCheckpointEvent`.
 
 #### Cierre de observaciones QA (`V 03.20.01`)
 1. **Encabezado sin solapamiento (`1024–1920 px`):** `Header.tsx` agrega `overflow-hidden` en el contenedor izquierdo y oculta progresivamente subtítulo (`>= 1760 px`), wordmark (`>= 1600 px`), badges secundarios (`>= 1680 px`), textos del menú (`>= 1400 px`) y texto de cuenta (`>= 1280 px` en `UserProfileMenu.tsx`), garantizando `>= 120 px` al título y clics limpios en código, lápiz, `Salud PDF` y cuenta.

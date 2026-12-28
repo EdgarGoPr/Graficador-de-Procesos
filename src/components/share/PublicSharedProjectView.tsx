@@ -355,6 +355,7 @@ const PublicViewerCanvasInternal: React.FC<ViewerCanvasProps> = ({
       {/* Migas de pan solo lectura al navegar dentro de subprocesos ("Volver" fijo a la izquierda, PST-207 · 1.7) */}
       {subProcessPath.length > 0 && (
         <nav
+          data-canvas-breadcrumbs="true"
           aria-label="Ruta de subprocesos"
           className="absolute top-3 left-3 right-3 sm:right-auto z-20 flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-xl gap-1.5 text-xs select-none max-w-[calc(100%-24px)] lg:max-w-[640px]"
         >

@@ -12,11 +12,12 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useReactFlow } from '@xyflow/react';
+import { getLayoutMode } from '../../hooks/useBreakpoint';
 import { PALETTE_GROUPS, isPaletteItemEnabled } from './paletteItems';
 import {
-  computeVisibleFlowRect,
+  computeProjectedInsertionArea,
   getCanvasScreenRect,
-  getVisibleCanvasCenter
+  readCanvasUiOverlays
 } from '../../utils/canvasViewport';
 import { estimateNodeSize } from '../../utils/layoutGeometry';
 
@@ -36,6 +37,7 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
   const {
     isPaletteCollapsed: isCollapsed,
     setPaletteCollapsed: setIsCollapsed,
+    isPropertiesPanelOpen,
     openPropertiesForSelection
   } = useUiStore();
   const { screenToFlowPosition, getViewport } = useReactFlow();
@@ -52,25 +54,39 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
   const [width, setWidth] = useState<number>(260);
   const isResizingRef = useRef<boolean>(false);
 
-  // Centro y área libre de la zona visible del lienzo (descuenta paneles)
+  // Centro y área libre proyectada del lienzo (descuenta panel derecho abierto, migas, minimapa y aviso)
   const getVisiblePlacementContext = useCallback(
     (type: BpmnNodeType) => {
       try {
         const size = estimateNodeSize({ type });
-        const flowCenter = screenToFlowPosition(getVisibleCanvasCenter());
-        const visibleArea = computeVisibleFlowRect(getCanvasScreenRect(), getViewport());
+        const canvasRect = getCanvasScreenRect();
+        const viewport = getViewport();
+        const projected = computeProjectedInsertionArea({
+          canvasRect,
+          viewport,
+          layoutMode: getLayoutMode(),
+          isRightPanelOpen: isPropertiesPanelOpen,
+          viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
+          overlays: readCanvasUiOverlays()
+        });
+        const screenCenter = {
+          x: (projected.safeScreenRect.left + projected.safeScreenRect.right) / 2,
+          y: (projected.safeScreenRect.top + projected.safeScreenRect.bottom) / 2
+        };
+        const flowCenter = screenToFlowPosition(screenCenter);
         return {
           desired: {
             x: Math.round(flowCenter.x - size.width / 2),
             y: Math.round(flowCenter.y - size.height / 2)
           },
-          visibleArea
+          visibleArea: projected.visibleFlowArea,
+          extraObstacles: projected.uiObstaclesFlow
         };
       } catch {
-        return { desired: { x: 245, y: 120 }, visibleArea: undefined };
+        return { desired: { x: 245, y: 120 }, visibleArea: undefined, extraObstacles: undefined };
       }
     },
-    [screenToFlowPosition, getViewport]
+    [screenToFlowPosition, getViewport, isPropertiesPanelOpen]
   );
 
   const handleDragStart = (e: React.DragEvent, nodeType: BpmnNodeType) => {
@@ -122,8 +138,8 @@ export const SidebarPalette: React.FC<SidebarPaletteProps> = ({ variant = 'sideb
 
   const handleItemClick = (type: BpmnNodeType) => {
     if (!isItemEnabled(type)) return;
-    const { desired, visibleArea } = getVisiblePlacementContext(type);
-    addNode(type, desired, undefined, visibleArea);
+    const { desired, visibleArea, extraObstacles } = getVisiblePlacementContext(type);
+    addNode(type, desired, undefined, visibleArea, extraObstacles);
     if (type !== 'PoolLane') {
       openPropertiesForSelection({ focusField: 'title' });
     }

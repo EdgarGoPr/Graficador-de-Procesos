@@ -365,12 +365,16 @@ export function placeNodeWithoutOverlap(
   laneId?: string,
   measuredSizes?: Record<string, Size>,
   visibleArea?: { minX: number; minY: number; maxX: number; maxY: number },
-  existingEdges?: Edge<SequenceFlowData>[]
+  existingEdges?: Edge<SequenceFlowData>[],
+  extraObstacles?: Box[]
 ): { x: number; y: number } {
   if (nodeType === 'PoolLane') return desired;
 
   const size = estimateNodeSize({ type: nodeType });
-  const obstacles = existingNodes.filter((n) => n.type !== 'PoolLane').map((n) => boxOf(n, measuredSizes));
+  const nodeObstacles = existingNodes.filter((n) => n.type !== 'PoolLane').map((n) => boxOf(n, measuredSizes));
+  const obstaclesInVisible = extraObstacles && extraObstacles.length > 0
+    ? [...nodeObstacles, ...extraObstacles]
+    : nodeObstacles;
   const edgeSegments =
     existingEdges && existingEdges.length > 0
       ? buildEdgeSegments(existingEdges, existingNodes, measuredSizes)
@@ -448,34 +452,28 @@ export function placeNodeWithoutOverlap(
         (b.maxY === undefined || b.minY === undefined || b.maxY - b.minY >= size.height)
     );
 
-  // 1. Dentro de (carril asignado ∩ área visible), sin tapar nodos ni conectores
+  // 1. Prioridad (a): dentro de (carril asignado ∩ área visible), evitando nodos, minimapa/aviso y conectores
   if (hasValidArea(laneVisibleBounds)) {
     const clampedStart = {
       x: Math.min(Math.max(start.x, laneVisibleBounds!.minX!), (laneVisibleBounds!.maxX ?? Infinity) - size.width),
       y: Math.min(Math.max(start.y, laneVisibleBounds!.minY!), (laneVisibleBounds!.maxY ?? Infinity) - size.height)
     };
-    const best = findFreePositionStrict(clampedStart, size, obstacles, laneVisibleBounds, edgeSegments);
-    if (best) return best;
+    const bestClean = findFreePositionStrict(clampedStart, size, obstaclesInVisible, laneVisibleBounds, edgeSegments);
+    if (bestClean) return bestClean;
+
+    // 1b. Dentro de (carril ∩ área visible), evitando nodos y minimapa/aviso (si todo cruza un conector)
+    const inVisNoNodes = findFreePositionStrict(clampedStart, size, obstaclesInVisible, laneVisibleBounds);
+    if (inVisNoNodes) return inVisNoNodes;
   }
 
-  // 2. Dentro del carril asignado completo, sin tapar nodos ni conectores
+  // 2. Prioridad (b): lugar libre más cercano del mismo carril evitando nodos y conectores
   if (edgeSegments && edgeSegments.length > 0) {
-    const bestInLaneClean = findFreePositionStrict(start, size, obstacles, laneBounds, edgeSegments);
+    const bestInLaneClean = findFreePositionStrict(start, size, nodeObstacles, laneBounds, edgeSegments);
     if (bestInLaneClean) return bestInLaneClean;
   }
 
-  // 3. Dentro de (carril asignado ∩ área visible), sin tapar nodos
-  if (hasValidArea(laneVisibleBounds)) {
-    const clampedStart = {
-      x: Math.min(Math.max(start.x, laneVisibleBounds!.minX!), (laneVisibleBounds!.maxX ?? Infinity) - size.width),
-      y: Math.min(Math.max(start.y, laneVisibleBounds!.minY!), (laneVisibleBounds!.maxY ?? Infinity) - size.height)
-    };
-    const inLaneVis = findFreePositionStrict(clampedStart, size, obstacles, laneVisibleBounds);
-    if (inLaneVis) return inLaneVis;
-  }
-
-  // 4. Siempre dentro del carril asignado sin superponerse con tarjetas
-  return findFreePosition(start, size, obstacles, laneBounds);
+  // 3. Fallback dentro del mismo carril evitando superponer tarjetas
+  return findFreePosition(start, size, nodeObstacles, laneBounds);
 }
 
 /** Columna (nivel) de cada nodo: camino más largo desde el inicio, ignorando los retornos (ciclos). */

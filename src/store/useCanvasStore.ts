@@ -31,7 +31,13 @@ import {
   getNextSubProcessCode,
   formatHierarchicalStandardId
 } from '../services/processHierarchyService';
-import { detectLaneIdAtY, estimateNodeSize, placeNodeWithoutOverlap, Size } from '../utils/layoutGeometry';
+import {
+  Box,
+  detectLaneIdAtY,
+  estimateNodeSize,
+  placeNodeWithoutOverlap,
+  Size
+} from '../utils/layoutGeometry';
 import { estimateEdgeEndpointsFromNodes, resolveEdgeControlPoints } from '../utils/edgeControlPoints';
 import { createBridgedSequenceEdge, findSingleBridgeCandidate } from '../utils/flowStitching';
 
@@ -271,7 +277,8 @@ interface CanvasStoreState {
     nodeType: BpmnNodeType,
     position: { x: number; y: number },
     laneId?: string,
-    visibleArea?: { minX: number; minY: number; maxX: number; maxY: number }
+    visibleArea?: { minX: number; minY: number; maxX: number; maxY: number },
+    extraObstacles?: Box[]
   ) => void;
   addConnectedNode: (sourceNodeId: string, nodeType: BpmnNodeType, targetPosition?: { x: number; y: number }) => string | undefined;
   updateNodeData: (nodeId: string, updates: Partial<BpmnNodeData>) => void;
@@ -1116,7 +1123,8 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     nodeType: BpmnNodeType,
     position: { x: number; y: number },
     laneId?: string,
-    visibleArea?: { minX: number; minY: number; maxX: number; maxY: number }
+    visibleArea?: { minX: number; minY: number; maxX: number; maxY: number },
+    extraObstacles?: Box[]
   ) => {
     const projectStore = useProjectStore.getState();
     const currentProject = projectStore.currentProject;
@@ -1137,7 +1145,8 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
       targetLaneId,
       measuredSizes,
       visibleArea,
-      active.edges
+      active.edges,
+      extraObstacles
     );
 
     // Hierarchical Standard ID
@@ -1540,7 +1549,23 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     if (!targetNode) return;
     if (currentCanvasPermission === 'COMMENTS' && targetNode.type !== 'StickyNote') return;
 
-    useProjectStore.getState().pushSnapshot('Modificar elemento');
+    const TEXT_MERGEABLE_KEYS = new Set([
+      'title',
+      'description',
+      'responsible',
+      'roleName',
+      'itSystem',
+      'legalFramework',
+      'link',
+      'standardId',
+      'qualityCheckpoint'
+    ]);
+    const updateKeys = Object.keys(updates).sort();
+    const isTextBurst =
+      updateKeys.length > 0 && updateKeys.every((k) => TEXT_MERGEABLE_KEYS.has(k));
+    const mergeKey = isTextBurst ? `text:node:${nodeId}:${updateKeys.join(',')}` : undefined;
+
+    useProjectStore.getState().pushSnapshot('Modificar elemento', mergeKey);
     const nextNodes = active.nodes.map((node) => {
       if (node.id === nodeId) {
         return {
@@ -1733,7 +1758,12 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     if (currentCanvasPermission === 'READ_ONLY' || currentCanvasPermission === 'COMMENTS') return;
 
     if (pushSnapshot) {
-      useProjectStore.getState().pushSnapshot('Modificar conector');
+      const updateKeys = Object.keys(updates).sort();
+      const mergeKey =
+        updateKeys.length === 1 && updateKeys[0] === 'conditionText'
+          ? `text:edge:${edgeId}:conditionText`
+          : undefined;
+      useProjectStore.getState().pushSnapshot('Modificar conector', mergeKey);
     }
     const active = get().getActiveGraph();
     const nextEdges = active.edges.map((edge) => {

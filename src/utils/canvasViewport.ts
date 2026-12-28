@@ -12,6 +12,10 @@ import { SHEET_SNAP_FRACTIONS } from './bottomSheetSnap';
 /** Ancho del panel derecho superpuesto en tablet. */
 export const TABLET_PANEL_WIDTH = 380;
 
+/** Ancho por defecto del panel derecho abierto y su mini-dock contraído en escritorio. */
+export const DESKTOP_RIGHT_PANEL_WIDTH = 360;
+export const DESKTOP_RIGHT_DOCK_WIDTH = 48;
+
 export interface ScreenRect {
   left: number;
   top: number;
@@ -67,6 +71,20 @@ export function getCanvasScreenRect(): ScreenRect {
   return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
 }
 
+const toScreenRect = (el: Element | null): ScreenRect | null => {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+};
+
+export interface CanvasUiOverlays {
+  breadcrumbsRect?: ScreenRect | null;
+  minimapRect?: ScreenRect | null;
+  toastRect?: ScreenRect | null;
+  obstructions?: CanvasObstructions;
+}
+
 const readObstructions = (): Required<CanvasObstructions> => ({
   bottomTops: Array.from(document.querySelectorAll('[data-canvas-obstruction="bottom"]')).map(
     (el) => el.getBoundingClientRect().top
@@ -75,6 +93,16 @@ const readObstructions = (): Required<CanvasObstructions> => ({
     (el) => el.getBoundingClientRect().left
   )
 });
+
+export function readCanvasUiOverlays(): CanvasUiOverlays {
+  if (typeof document === 'undefined') return {};
+  return {
+    breadcrumbsRect: toScreenRect(document.querySelector('[data-canvas-breadcrumbs="true"]')),
+    minimapRect: toScreenRect(document.querySelector('.react-flow__minimap')),
+    toastRect: toScreenRect(document.querySelector('[role="status"]')),
+    obstructions: readObstructions()
+  };
+}
 
 /** Centro en pantalla de la zona del lienzo que hoy se ve (descuenta los paneles abiertos). */
 export function getVisibleCanvasCenter(): { x: number; y: number } {
@@ -108,6 +136,210 @@ export function computeVisibleFlowRect(
     maxX: (visible.right - canvasRect.left - viewport.x) / zoom,
     maxY: (visible.bottom - canvasRect.top - viewport.y) / zoom
   };
+}
+
+function screenRectToFlowBox(
+  rect: ScreenRect,
+  canvasRect: ScreenRect,
+  viewport: { x: number; y: number; zoom: number }
+): ViewportBox {
+  const zoom = viewport.zoom > 0 ? viewport.zoom : 1;
+  return {
+    x: (rect.left - canvasRect.left - viewport.x) / zoom,
+    y: (rect.top - canvasRect.top - viewport.y) / zoom,
+    width: Math.max(0, rect.right - rect.left) / zoom,
+    height: Math.max(0, rect.bottom - rect.top) / zoom
+  };
+}
+
+function rectsOverlap(a: ScreenRect, b: ScreenRect, pad = 0): boolean {
+  return (
+    a.left < b.right + pad &&
+    b.left < a.right + pad &&
+    a.top < b.bottom + pad &&
+    b.top < a.bottom + pad
+  );
+}
+
+/**
+ * Calcula el área visible segura al agregar elementos desde la paleta o móvil,
+ * descontando el panel derecho YA abierto (predictivo si todavía está cerrado), migas, minimapa y aviso (PST-207).
+ */
+export function computeProjectedInsertionArea(params: {
+  canvasRect: ScreenRect;
+  viewport: { x: number; y: number; zoom: number };
+  layoutMode: 'desktop' | 'tablet' | 'mobile';
+  isRightPanelOpen: boolean;
+  viewportHeight?: number;
+  overlays?: CanvasUiOverlays;
+}): {
+  safeScreenRect: ScreenRect;
+  visibleFlowArea: { minX: number; minY: number; maxX: number; maxY: number };
+  uiObstaclesFlow: ViewportBox[];
+} {
+  const {
+    canvasRect,
+    viewport,
+    layoutMode,
+    isRightPanelOpen,
+    viewportHeight = 800,
+    overlays = {}
+  } = params;
+
+  const extraRightLefts = [...(overlays.obstructions?.rightLefts ?? [])];
+  const extraBottomTops = [...(overlays.obstructions?.bottomTops ?? [])];
+
+  // Si el panel derecho está por abrirse tras el clic, descontar el ancho que va a ocupar
+  if (layoutMode === 'desktop' && !isRightPanelOpen) {
+    extraRightLefts.push(canvasRect.right - (DESKTOP_RIGHT_PANEL_WIDTH - DESKTOP_RIGHT_DOCK_WIDTH));
+  } else if (layoutMode === 'tablet' && !isRightPanelOpen) {
+    extraRightLefts.push(canvasRect.right - TABLET_PANEL_WIDTH);
+  } else if (layoutMode === 'mobile' && !isRightPanelOpen) {
+    extraBottomTops.push(viewportHeight * (1 - SHEET_SNAP_FRACTIONS.peek));
+  }
+
+  const baseVisible = computeVisibleCanvasRect(canvasRect, {
+    rightLefts: extraRightLefts,
+    bottomTops: extraBottomTops
+  });
+
+  // Descontar franja superior de migas dentro del canvas
+  const crumbsBottom =
+    overlays.breadcrumbsRect && overlays.breadcrumbsRect.bottom > baseVisible.top
+      ? Math.min(baseVisible.bottom - 80, overlays.breadcrumbsRect.bottom + 10)
+      : baseVisible.top + 48;
+
+  const safeScreenRect: ScreenRect = {
+    left: baseVisible.left + 8,
+    top: Math.max(baseVisible.top + 8, crumbsBottom),
+    right: baseVisible.right - 8,
+    bottom: baseVisible.bottom - 8
+  };
+
+  const visibleFlowArea = computeVisibleFlowRect(canvasRect, viewport, {
+    rightLefts: [safeScreenRect.right],
+    bottomTops: [safeScreenRect.bottom]
+  });
+  // Ajustar también minX y minY con safeScreenRect
+  const zoom = viewport.zoom > 0 ? viewport.zoom : 1;
+  visibleFlowArea.minX = (safeScreenRect.left - canvasRect.left - viewport.x) / zoom;
+  visibleFlowArea.minY = (safeScreenRect.top - canvasRect.top - viewport.y) / zoom;
+
+  const uiObstaclesFlow: ViewportBox[] = [];
+  if (overlays.minimapRect) {
+    // Si el panel derecho va a deslizarse hacia la izquierda (desktop), proyectar también la futura posición del MiniMap
+    const shiftX =
+      layoutMode === 'desktop' && !isRightPanelOpen
+        ? -(DESKTOP_RIGHT_PANEL_WIDTH - DESKTOP_RIGHT_DOCK_WIDTH)
+        : 0;
+    uiObstaclesFlow.push(
+      screenRectToFlowBox(
+        {
+          left: overlays.minimapRect.left + shiftX,
+          top: overlays.minimapRect.top,
+          right: overlays.minimapRect.right + shiftX,
+          bottom: overlays.minimapRect.bottom
+        },
+        canvasRect,
+        viewport
+      )
+    );
+  }
+  if (overlays.toastRect && rectsOverlap(overlays.toastRect, safeScreenRect, 8)) {
+    uiObstaclesFlow.push(screenRectToFlowBox(overlays.toastRect, canvasRect, viewport));
+  }
+
+  return { safeScreenRect, visibleFlowArea, uiObstaclesFlow };
+}
+
+/**
+ * Comprueba si un nodo nuevo quedó 100 % visible dentro del área segura (sin cubrirlo panel, migas, minimapa ni aviso).
+ * Si no se ve completo, devuelve el viewport de paneo mínimo necesario conservando exactamente el zoom actual.
+ */
+export function computeViewportPanToRevealBox(params: {
+  box: ViewportBox;
+  canvasRect: ScreenRect;
+  viewport: { x: number; y: number; zoom: number };
+  overlays?: CanvasUiOverlays;
+  paddingPx?: number;
+}): { x: number; y: number; zoom: number } | null {
+  const { box, canvasRect, viewport, overlays = {}, paddingPx = 20 } = params;
+  const zoom = viewport.zoom > 0 ? viewport.zoom : 1;
+  const baseVisible = computeVisibleCanvasRect(canvasRect, overlays.obstructions);
+
+  const safeTop =
+    overlays.breadcrumbsRect && overlays.breadcrumbsRect.bottom > baseVisible.top
+      ? Math.min(baseVisible.bottom - 80, overlays.breadcrumbsRect.bottom + 12)
+      : baseVisible.top + paddingPx;
+
+  const safe: ScreenRect = {
+    left: baseVisible.left + paddingPx,
+    top: safeTop,
+    right: baseVisible.right - paddingPx,
+    bottom: baseVisible.bottom - paddingPx
+  };
+
+  const screenBox: ScreenRect = {
+    left: canvasRect.left + viewport.x + box.x * zoom,
+    top: canvasRect.top + viewport.y + box.y * zoom,
+    right: canvasRect.left + viewport.x + (box.x + box.width) * zoom,
+    bottom: canvasRect.top + viewport.y + (box.y + box.height) * zoom
+  };
+
+  const uiBlockers: ScreenRect[] = [];
+  if (overlays.minimapRect) uiBlockers.push(overlays.minimapRect);
+  if (overlays.toastRect) uiBlockers.push(overlays.toastRect);
+
+  const fitsSafeBounds =
+    screenBox.left >= safe.left &&
+    screenBox.right <= safe.right &&
+    screenBox.top >= safe.top &&
+    screenBox.bottom <= safe.bottom;
+  const hitsOverlay = uiBlockers.some((b) => rectsOverlap(screenBox, b, 10));
+
+  if (fitsSafeBounds && !hitsOverlay) {
+    return null;
+  }
+
+  let nextX = viewport.x;
+  let nextY = viewport.y;
+
+  const safeW = Math.max(40, safe.right - safe.left);
+  const safeH = Math.max(40, safe.bottom - safe.top);
+  const boxScreenW = box.width * zoom;
+  const boxScreenH = box.height * zoom;
+
+  if (boxScreenW >= safeW) {
+    nextX = (safe.left + safe.right) / 2 - canvasRect.left - (box.x + box.width / 2) * zoom;
+  } else if (screenBox.right > safe.right) {
+    nextX -= screenBox.right - safe.right;
+  } else if (screenBox.left < safe.left) {
+    nextX += safe.left - screenBox.left;
+  }
+
+  if (boxScreenH >= safeH) {
+    nextY = (safe.top + safe.bottom) / 2 - canvasRect.top - (box.y + box.height / 2) * zoom;
+  } else if (screenBox.bottom > safe.bottom) {
+    nextY -= screenBox.bottom - safe.bottom;
+  } else if (screenBox.top < safe.top) {
+    nextY += safe.top - screenBox.top;
+  }
+
+  // Si tras ajustar aún queda encima del minimapa o del aviso, centrar en el área libre sin esas esquinas
+  const shiftedBox: ScreenRect = {
+    left: canvasRect.left + nextX + box.x * zoom,
+    top: canvasRect.top + nextY + box.y * zoom,
+    right: canvasRect.left + nextX + (box.x + box.width) * zoom,
+    bottom: canvasRect.top + nextY + (box.y + box.height) * zoom
+  };
+  if (uiBlockers.some((b) => rectsOverlap(shiftedBox, b, 10))) {
+    const centerScreenX = (safe.left + safe.right) / 2 - (overlays.minimapRect ? Math.min(80, (overlays.minimapRect.right - overlays.minimapRect.left) * 0.35) : 0);
+    const centerScreenY = (safe.top + safe.bottom) / 2;
+    nextX = centerScreenX - canvasRect.left - (box.x + box.width / 2) * zoom;
+    nextY = centerScreenY - canvasRect.top - (box.y + box.height / 2) * zoom;
+  }
+
+  return { x: nextX, y: nextY, zoom };
 }
 
 /**

@@ -101,7 +101,7 @@ interface ProjectStoreState {
   updateDocumentationGlobalNotes: (notes: string) => void;
 
   // Undo / Redo Actions
-  pushSnapshot: (description?: string) => void;
+  pushSnapshot: (description?: string, mergeKey?: string) => void;
   undo: () => boolean;
   redo: () => boolean;
   clearHistory: () => void;
@@ -845,7 +845,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     get().setProjectData(updatedProject);
   },
 
-  pushSnapshot: (description?: string) => {
+  pushSnapshot: (description?: string, mergeKey?: string) => {
     const { currentProject, past } = get();
     if (!currentProject) return;
 
@@ -856,7 +856,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       description,
       {
         edgeStyle: currentProject.edgeStyle,
-        defaultRoutingMode: currentProject.defaultRoutingMode
+        defaultRoutingMode: currentProject.defaultRoutingMode,
+        mergeKey
       }
     );
     const nextPast = pushToHistory(past, snap);

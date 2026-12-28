@@ -255,11 +255,25 @@ export function useAdaptiveNodeTextClamp(
   useEffect(() => {
     if (!hasExplicitHeight || typeof document === 'undefined' || !document.fonts?.ready) return;
     let cancelled = false;
+    let rafId = 0;
+    const scheduleMeasure = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        if (!cancelled) measure();
+      });
+    };
     void document.fonts.ready.then(() => {
-      if (!cancelled) measure();
+      if (!cancelled) scheduleMeasure();
     });
+    const fonts = document.fonts as FontFaceSet & {
+      addEventListener?: (type: string, listener: EventListener) => void;
+      removeEventListener?: (type: string, listener: EventListener) => void;
+    };
+    fonts.addEventListener?.('loadingdone', scheduleMeasure);
     return () => {
       cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      fonts.removeEventListener?.('loadingdone', scheduleMeasure);
     };
   }, [measure, hasExplicitHeight]);
 
@@ -365,11 +379,25 @@ export function useAdaptiveSingleTextClamp(
   useEffect(() => {
     if (!hasExplicitHeight || typeof document === 'undefined' || !document.fonts?.ready) return;
     let cancelled = false;
+    let rafId = 0;
+    const scheduleMeasure = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        if (!cancelled) measure();
+      });
+    };
     void document.fonts.ready.then(() => {
-      if (!cancelled) measure();
+      if (!cancelled) scheduleMeasure();
     });
+    const fonts = document.fonts as FontFaceSet & {
+      addEventListener?: (type: string, listener: EventListener) => void;
+      removeEventListener?: (type: string, listener: EventListener) => void;
+    };
+    fonts.addEventListener?.('loadingdone', scheduleMeasure);
     return () => {
       cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      fonts.removeEventListener?.('loadingdone', scheduleMeasure);
     };
   }, [measure, hasExplicitHeight]);
 

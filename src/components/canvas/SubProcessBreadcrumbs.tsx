@@ -76,6 +76,7 @@ export const SubProcessBreadcrumbs: React.FC = () => {
       className="absolute top-3 left-3 right-[4.25rem] max-lg:[@media(max-height:520px)]:right-[24rem] lg:left-4 lg:right-auto z-30 flex flex-col items-start gap-1 pointer-events-none"
     >
       <div
+        data-canvas-breadcrumbs="true"
         className="pointer-events-auto flex items-center bg-theme-surface/95 border border-theme-border/80 backdrop-blur-md px-3 pt-1.5 pb-2 rounded-xl shadow-xl gap-1.5 text-xs select-none animate-in fade-in slide-in-from-top-2 duration-200 max-w-full lg:max-w-[580px]"
         title="Navegación de Procesos (Desplaza horizontalmente con la rueda del ratón)"
       >

@@ -4,7 +4,13 @@ vi.mock('../src/services/masterCatalogsService', () => ({
   MasterCatalogsService: { getCatalogsSync: () => ({ roles: [] }) }
 }));
 
-import { computeProjectOpenViewport, computeVisibleFlowRect } from '../src/utils/canvasViewport';
+import {
+  computeProjectOpenViewport,
+  computeProjectedInsertionArea,
+  computeViewportPanToRevealBox,
+  computeVisibleFlowRect
+} from '../src/utils/canvasViewport';
+import { createSnapshot, pushToHistory } from '../src/services/historyManager';
 import { boxOf, estimateNodeSize, findOverlaps, placeNodeWithoutOverlap } from '../src/utils/layoutGeometry';
 import { getPanelPreferencesStorageKey, readPanelPreferences, writePanelPreferences } from '../src/utils/panelPreferences';
 import { resolveAuditFocusField, runProjectQualityAudit } from '../src/services/qualityLinter';
@@ -369,5 +375,190 @@ describe('Etapa 1 Usabilidad (PST-207)', () => {
     });
     expect(res.descMaxLines).toBe(2);
     expect(fourLines.descMaxLines).toBe(4);
+  });
+});
+
+describe('Etapa 1 — Cierre QA V 03.20.02 (área visible predictiva, paneo sin cambiar zoom y agrupación Undo)', () => {
+  it('1 (V 03.20.02): computeProjectedInsertionArea + paneo sin cambiar zoom mantienen visibles 6 nodos seguidos dentro del carril a 1205 px y zoom 0.6', () => {
+    // Escenario real 1205x768: paleta izquierda 260px, dock derecho 48px -> canvasRect inicial [260..1157]
+    const closedCanvasRect = { left: 260, top: 56, right: 1157, bottom: 768 };
+    const openedCanvasRect = { left: 260, top: 56, right: 845, bottom: 768 }; // tras abrir panel derecho 360px
+    let viewport = { x: 40, y: 120, zoom: 0.6 };
+
+    const closedOverlays = {
+      breadcrumbsRect: { left: 260, top: 56, right: 1157, bottom: 96 },
+      minimapRect: { left: 1000, top: 610, right: 1140, bottom: 750 },
+      toastRect: { left: 460, top: 700, right: 740, bottom: 752 }
+    };
+    const openedOverlays = {
+      breadcrumbsRect: { left: 260, top: 56, right: 845, bottom: 96 },
+      minimapRect: { left: 688, top: 610, right: 828, bottom: 750 },
+      toastRect: { left: 460, top: 700, right: 740, bottom: 752 }
+    };
+
+    const initialProjected = computeProjectedInsertionArea({
+      canvasRect: closedCanvasRect,
+      viewport,
+      layoutMode: 'desktop',
+      isRightPanelOpen: false,
+      viewportHeight: 768,
+      overlays: closedOverlays
+    });
+
+    // El panel derecho (360px total = 312px adicionales sobre el dock de 48px) debe quedar descontado -> safe right <= 845 - 8 = 837
+    expect(initialProjected.safeScreenRect.right).toBeLessThanOrEqual(837);
+    expect(initialProjected.safeScreenRect.top).toBeGreaterThanOrEqual(106);
+
+    const lane: Node<BpmnNodeData> = {
+      id: 'lane_1',
+      type: 'PoolLane',
+      position: { x: 0, y: 0 },
+      style: { width: 2600, height: 320 },
+      data: { standardId: 'CAR-01', title: 'Área', description: '', nodeType: 'PoolLane', laneId: 'lane_1' }
+    };
+    const nodes: Node<BpmnNodeData>[] = [lane];
+
+    for (let i = 0; i < 6; i++) {
+      const isRightPanelOpen = i > 0;
+      const currentCanvasRect = isRightPanelOpen ? openedCanvasRect : closedCanvasRect;
+      const currentOverlays = isRightPanelOpen ? openedOverlays : closedOverlays;
+
+      const projected = computeProjectedInsertionArea({
+        canvasRect: currentCanvasRect,
+        viewport,
+        layoutMode: 'desktop',
+        isRightPanelOpen,
+        viewportHeight: 768,
+        overlays: currentOverlays
+      });
+
+      const size = estimateNodeSize({ type: 'UserTask' });
+      const centerX = Math.round((projected.visibleFlowArea.minX + projected.visibleFlowArea.maxX) / 2 - size.width / 2);
+      const centerY = Math.round((projected.visibleFlowArea.minY + projected.visibleFlowArea.maxY) / 2 - size.height / 2);
+
+      const pos = placeNodeWithoutOverlap(
+        { x: centerX, y: centerY },
+        'UserTask',
+        nodes,
+        'lane_1',
+        undefined,
+        projected.visibleFlowArea,
+        [],
+        projected.uiObstaclesFlow
+      );
+      nodes.push({
+        id: `t_seq_${i}`,
+        type: 'UserTask',
+        position: pos,
+        data: { standardId: `TSK-0${i + 1}`, title: '', description: '', nodeType: 'UserTask', laneId: 'lane_1' }
+      });
+
+      // Tras el clic se abre el panel derecho y ProcessCanvas verifica si hace falta panear sin tocar zoom
+      const box = { x: pos.x, y: pos.y, width: size.width, height: size.height };
+      const pan = computeViewportPanToRevealBox({
+        box,
+        canvasRect: openedCanvasRect,
+        viewport,
+        overlays: openedOverlays
+      });
+      if (pan) {
+        expect(pan.zoom).toBe(0.6);
+        viewport = pan;
+      }
+
+      // Al terminar el frame (panel derecho abierto + posible pan), los 6 nodos quedan 100 % visibles
+      const screenLeft = openedCanvasRect.left + viewport.x + box.x * viewport.zoom;
+      const screenRight = openedCanvasRect.left + viewport.x + (box.x + box.width) * viewport.zoom;
+      const screenTop = openedCanvasRect.top + viewport.y + box.y * viewport.zoom;
+      const screenBottom = openedCanvasRect.top + viewport.y + (box.y + box.height) * viewport.zoom;
+
+      expect(viewport.zoom).toBe(0.6);
+      expect(screenLeft).toBeGreaterThanOrEqual(openedCanvasRect.left);
+      expect(screenRight).toBeLessThanOrEqual(openedCanvasRect.right);
+      expect(screenTop).toBeGreaterThanOrEqual(openedOverlays.breadcrumbsRect.bottom);
+      expect(screenBottom).toBeLessThanOrEqual(openedCanvasRect.bottom);
+      expect(pos.y).toBeGreaterThanOrEqual(0);
+      expect(pos.y + size.height).toBeLessThanOrEqual(320);
+    }
+
+    expect(findOverlaps(nodes.filter((n) => n.type !== 'PoolLane'), 0)).toEqual([]);
+  });
+
+  it('1 (V 03.20.02): computeViewportPanToRevealBox panea suavemente sin alterar el zoom cuando el nodo quedó fuera del área segura o sobre el minimapa', () => {
+    const canvasRect = { left: 260, top: 56, right: 845, bottom: 768 }; // con panel derecho ya abierto
+    const viewport = { x: 40, y: 120, zoom: 0.6 };
+
+    const insideBox = { x: 100, y: 40, width: 220, height: 130 };
+    expect(computeViewportPanToRevealBox({ box: insideBox, canvasRect, viewport })).toBeNull();
+
+    const outsideRightBox = { x: 1100, y: 40, width: 220, height: 130 };
+    const panned = computeViewportPanToRevealBox({ box: outsideRightBox, canvasRect, viewport });
+    expect(panned).not.toBeNull();
+    expect(panned?.zoom).toBe(0.6); // Nunca modifica el zoom actual
+
+    // Al aplicar el nuevo viewport, todo el nodo queda dentro del área visible [280..825]
+    const newRightEdge = canvasRect.left + panned!.x + (outsideRightBox.x + outsideRightBox.width) * panned!.zoom;
+    const newLeftEdge = canvasRect.left + panned!.x + outsideRightBox.x * panned!.zoom;
+    expect(newRightEdge).toBeLessThanOrEqual(825 + 1);
+    expect(newLeftEdge).toBeGreaterThanOrEqual(280 - 1);
+  });
+
+  it('2 (V 03.20.02): pushToHistory agrupa escritura continua con mismo mergeKey dentro de 1500 ms en un solo paso de Undo y separa cambios de campo o pausas largas', () => {
+    const baseNode: Node<BpmnNodeData> = {
+      id: 'n1',
+      type: 'UserTask',
+      position: { x: 100, y: 100 },
+      data: { standardId: 'TSK-01', title: 'Inicio', description: '', nodeType: 'UserTask' }
+    };
+
+    const s1 = createSnapshot([baseNode], [], [], 'Actualizar título', { mergeKey: 'text:node:n1:title' });
+    s1.timestamp = 1000;
+    const s2 = createSnapshot(
+      [{ ...baseNode, data: { ...baseNode.data, title: 'I' } }],
+      [],
+      [],
+      'Actualizar título',
+      { mergeKey: 'text:node:n1:title' }
+    );
+    s2.timestamp = 1200;
+    const s3 = createSnapshot(
+      [{ ...baseNode, data: { ...baseNode.data, title: 'In' } }],
+      [],
+      [],
+      'Actualizar título',
+      { mergeKey: 'text:node:n1:title' }
+    );
+    s3.timestamp = 1450;
+
+    let history = pushToHistory([], s1);
+    history = pushToHistory(history, s2);
+    history = pushToHistory(history, s3);
+
+    // Las 3 pulsaciones consecutivas (< 1500 ms) conservan el snapshot inicial ('Inicio') en 1 único paso
+    expect(history).toHaveLength(1);
+    expect(history[0].nodes[0].data.title).toBe('Inicio');
+
+    // Al cambiar de campo o superar la ventana de 1500 ms se abre un paso nuevo
+    const sOtherField = createSnapshot(
+      [{ ...baseNode, data: { ...baseNode.data, title: 'Informe', description: 'D' } }],
+      [],
+      [],
+      'Actualizar descripción',
+      { mergeKey: 'text:node:n1:description' }
+    );
+    sOtherField.timestamp = 1600;
+    history = pushToHistory(history, sOtherField);
+    expect(history).toHaveLength(2);
+
+    const sAfterPause = createSnapshot(
+      [{ ...baseNode, data: { ...baseNode.data, description: 'Desc final' } }],
+      [],
+      [],
+      'Actualizar descripción',
+      { mergeKey: 'text:node:n1:description' }
+    );
+    sAfterPause.timestamp = 4000;
+    history = pushToHistory(history, sAfterPause);
+    expect(history).toHaveLength(3);
   });
 });
